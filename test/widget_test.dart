@@ -1,30 +1,131 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:skylar_desktop/main.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:skylar_desktop/app.dart';
+import 'package:skylar_desktop/core/settings/settings_controller.dart';
+import 'package:skylar_desktop/features/chats/application/chat_providers.dart';
+import 'package:skylar_desktop/features/chats/data/chat_repository.dart';
+import 'package:skylar_desktop/features/chats/data/mock_chat_repository.dart';
+import 'package:skylar_desktop/features/chats/presentation/conversation_pane.dart';
+import 'package:skylar_desktop/features/linking/application/linking_controller.dart';
+import 'package:skylar_desktop/features/linking/data/linking_service.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  late FakeLinkingService linking;
+  late ProviderContainer container;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  Future<void> pumpApp(WidgetTester tester, {Locale? locale}) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    linking = FakeLinkingService(approvalDelay: Duration.zero);
+    container = ProviderContainer(
+      overrides: [
+        linkingServiceProvider.overrideWithValue(linking),
+        chatRepositoryProvider.overrideWith((ref) {
+          final ChatRepository repo = MockChatRepository(
+            tickDelay: const Duration(milliseconds: 10),
+            autoReply: false,
+          );
+          ref.onDispose(repo.dispose);
+          return repo;
+        }),
+      ],
+    );
+    if (locale != null) {
+      container.read(settingsProvider.notifier).setLocale(locale);
+    }
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const SkylarApp()),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Must run inside the test body: flutter_test checks for pending timers
+  /// before addTearDown callbacks run.
+  Future<void> shutdown(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    linking.dispose();
+    container.dispose();
+  }
+
+  Future<void> link(WidgetTester tester) async {
+    linking.simulateScan();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('starts on the QR link screen until the phone approves', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('Use Skylar on this computer'), findsOneWidget);
+
+    await link(tester);
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.text('Select a chat to start messaging'), findsOneWidget);
+    expect(find.text('Rahim Uddin'), findsOneWidget);
+    await shutdown(tester);
+  });
+
+  testWidgets('opens a chat and sends a message with Enter', (tester) async {
+    await pumpApp(tester);
+    await link(tester);
+
+    await tester.tap(find.text('Rahim Uddin'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationPane), findsOneWidget);
+    expect(
+      find.text('Perfect. Does linking with the phone work yet?'),
+      findsWidgets,
+    );
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ConversationPane),
+        matching: find.byType(TextField),
+      ),
+      'Hello from desktop',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    // Shown in the bubble and as the chat list preview.
+    expect(find.text('Hello from desktop'), findsNWidgets(2));
+    expect(find.byIcon(Icons.done_all), findsWidgets);
+    await shutdown(tester);
+  });
+
+  testWidgets('Arabic lays the app out right to left', (tester) async {
+    await pumpApp(tester, locale: const Locale('ar'));
+    await link(tester);
+
+    final dir = Directionality.of(tester.element(find.byType(NavigationRail)));
+    expect(dir, TextDirection.rtl);
+    expect(find.text('الدردشات'), findsOneWidget);
+
+    // Navigation rail sits on the right in RTL.
+    final railX = tester.getCenter(find.byType(NavigationRail)).dx;
+    expect(railX, greaterThan(640));
+    await shutdown(tester);
+  });
+
+  testWidgets('unlinking returns to the link screen', (tester) async {
+    await pumpApp(tester);
+    await link(tester);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log out of this computer'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(linkingControllerProvider), isA<LinkShowingCode>());
+    expect(find.byType(QrImageView), findsOneWidget);
+    await shutdown(tester);
   });
 }

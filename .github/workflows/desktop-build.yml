@@ -57,6 +57,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
 
+      # GitHub-hosted runners ship rustup; pin the toolchain to stable and add
+      # the extra target the universal macOS build needs. Cargokit compiles
+      # rust/skylar_bridge during the Flutter build.
+      - name: Set up Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if [ "${{ matrix.target }}" = "macos" ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          fi
+
+      - name: Test Rust bridge
+        working-directory: rust/skylar_bridge
+        run: cargo test --locked
+
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
@@ -84,7 +100,7 @@ jobs:
 
       - name: Package macOS
         if: matrix.target == 'macos'
-        run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/skylar_desktop.app skylar_desktop-macos.zip
+        run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/Skylar.app skylar_desktop-macos.zip
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

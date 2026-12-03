@@ -1,0 +1,43 @@
+{
+  "@@locale": "ar",
+  "appTitle": "Skylar",
+  "navChats": "الدردشات",
+  "navCalls": "المكالمات",
+  "navSettings": "الإعدادات",
+
+  "linkTitle": "استخدم Skylar على هذا الكمبيوتر",
+  "linkStep1": "افتح Skylar على هاتفك",
+  "linkStep2": "اضغط على الإعدادات، ثم الأجهزة المرتبطة",
+  "linkStep3": "اضغط على ربط جهاز ووجّه هاتفك نحو هذه الشاشة",
+  "linkQrRefreshes": "يتجدد الرمز خلال {seconds} ث",
+  "linkWaiting": "جارٍ الربط… أبقِ Skylar مفتوحًا على هاتفك",
+  "linkFailed": "فشل الربط. حاول مرة أخرى.",
+  "linkRetry": "حاول مرة أخرى",
+  "linkDevSimulate": "محاكاة مسح الهاتف (للتطوير فقط)",
+
+  "chatsSearchHint": "ابحث في الدردشات",
+  "chatsEmpty": "لا توجد دردشات بعد",
+  "chatsSelectPrompt": "اختر دردشة لبدء المراسلة",
+  "chatsEncryptedNote": "الرسائل مشفرة من طرف إلى طرف",
+  "chatsYou": "أنت",
+  "chatsTyping": "يكتب…",
+  "chatsOnline": "متصل",
+  "chatsLastSeen": "آخر ظهور {time}",
+  "chatsMembers": "{count, plural, =1{عضو واحد} other{{count} أعضاء}}",
+  "composerHint": "اكتب رسالة",
+  "composerSend": "إرسال",
+  "composerAttach": "إرفاق",
+  "callVoice": "مكالمة صوتية",
+  "callVideo": "مكالمة فيديو",
+
+  "callsComingSoon": "ستتوفر المكالمات مع دمج LiveKit",
+
+  "settingsTheme": "المظهر",
+  "settingsThemeSystem": "النظام",
+  "settingsThemeLight": "فاتح",
+  "settingsThemeDark": "داكن",
+  "settingsLanguage": "اللغة",
+  "settingsLanguageSystem": "لغة النظام",
+  "settingsUnlink": "تسجيل الخروج من هذا الكمبيوتر",
+  "settingsLinkedAs": "مرتبط باسم {deviceName}"
+}

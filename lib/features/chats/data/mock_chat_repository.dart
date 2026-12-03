@@ -1,0 +1,298 @@
+import 'dart:async';
+
+import '../domain/models.dart';
+import 'chat_repository.dart';
+
+/// In-memory chats for building the UI before XMPP exists.
+///
+/// Sent messages walk through sending → sent → delivered → read, and direct
+/// chats get a canned reply with a typing indicator first, so every UI state
+/// can be seen without a server.
+class MockChatRepository implements ChatRepository {
+  MockChatRepository({
+    DateTime Function()? clock,
+    this.tickDelay = const Duration(milliseconds: 600),
+    this.autoReply = true,
+  }) : _now = clock ?? DateTime.now {
+    _seed();
+  }
+
+  static const String selfJid = 'me@skylar';
+
+  final DateTime Function() _now;
+  final Duration tickDelay;
+  final bool autoReply;
+
+  final Map<String, Chat> _chats = {};
+  final Map<String, List<Message>> _messages = {};
+  final _changes = StreamController<void>.broadcast();
+  final List<Timer> _timers = [];
+  int _nextId = 0;
+  bool _disposed = false;
+
+  @override
+  Stream<List<Chat>> watchChats() => _watch(_sortedChats);
+
+  @override
+  Stream<List<Message>> watchMessages(String chatId) =>
+      _watch(() => List.unmodifiable(_messages[chatId] ?? const <Message>[]));
+
+  @override
+  Future<void> sendText(String chatId, String text) async {
+    final chat = _chats[chatId];
+    final trimmed = text.trim();
+    if (chat == null || trimmed.isEmpty) return;
+
+    final message = Message(
+      id: 'm${_nextId++}',
+      chatId: chatId,
+      senderJid: selfJid,
+      text: trimmed,
+      sentAt: _now(),
+      outgoing: true,
+      status: MessageStatus.sending,
+    );
+    _append(message);
+
+    var delay = tickDelay;
+    for (final status in [
+      MessageStatus.sent,
+      MessageStatus.delivered,
+      MessageStatus.read,
+    ]) {
+      _later(delay, () => _setStatus(message, status));
+      delay += tickDelay;
+    }
+
+    if (autoReply && chat.kind == ChatKind.direct && chat.peer != null) {
+      _later(delay, () => _setTyping(chatId, true));
+      _later(delay + tickDelay * 3, () {
+        _setTyping(chatId, false);
+        _append(
+          Message(
+            id: 'm${_nextId++}',
+            chatId: chatId,
+            senderJid: chat.peer!.jid,
+            text: 'Got it 👍',
+            sentAt: _now(),
+            outgoing: false,
+          ),
+        );
+      });
+    }
+  }
+
+  @override
+  Future<void> markRead(String chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null || chat.unreadCount == 0) return;
+    _chats[chatId] = chat.copyWith(unreadCount: 0);
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _changes.close();
+  }
+
+  // --- internals -----------------------------------------------------------
+
+  /// Emits the current snapshot, then a fresh one after every change.
+  Stream<T> _watch<T>(T Function() snapshot) {
+    late final StreamController<T> controller;
+    StreamSubscription<void>? sub;
+    controller = StreamController<T>(
+      onListen: () {
+        controller.add(snapshot());
+        sub = _changes.stream.listen(
+          (_) => controller.add(snapshot()),
+          onDone: controller.close,
+        );
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
+  }
+
+  List<Chat> _sortedChats() {
+    final list = _chats.values.toList()
+      ..sort((a, b) {
+        final at = a.lastActivity, bt = b.lastActivity;
+        if (at == null && bt == null) return a.title.compareTo(b.title);
+        if (at == null) return 1;
+        if (bt == null) return -1;
+        return bt.compareTo(at);
+      });
+    return List.unmodifiable(list);
+  }
+
+  void _append(Message m) {
+    (_messages[m.chatId] ??= []).add(m);
+    final chat = _chats[m.chatId]!;
+    _chats[m.chatId] = chat.copyWith(
+      lastMessage: m,
+      unreadCount: m.outgoing ? chat.unreadCount : chat.unreadCount + 1,
+    );
+    _notify();
+  }
+
+  void _setStatus(Message m, MessageStatus status) {
+    final list = _messages[m.chatId];
+    if (list == null) return;
+    final i = list.indexWhere((x) => x.id == m.id);
+    if (i < 0) return;
+    final updated = list[i].copyWith(status: status);
+    list[i] = updated;
+    final chat = _chats[m.chatId]!;
+    if (chat.lastMessage?.id == m.id) {
+      _chats[m.chatId] = chat.copyWith(lastMessage: updated);
+    }
+    _notify();
+  }
+
+  void _setTyping(String chatId, bool typing) {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    _chats[chatId] = chat.copyWith(typing: typing);
+    _notify();
+  }
+
+  void _later(Duration d, void Function() f) {
+    _timers.add(
+      Timer(d, () {
+        if (!_disposed) f();
+      }),
+    );
+  }
+
+  void _notify() {
+    if (!_disposed) _changes.add(null);
+  }
+
+  void _seed() {
+    final now = _now();
+    const rahim = Contact(
+      jid: 'rahim@skylar',
+      name: 'Rahim Uddin',
+      online: true,
+    );
+    final nadia = Contact(
+      jid: 'nadia@skylar',
+      name: 'Nadia Islam',
+      lastSeen: now.subtract(const Duration(minutes: 42)),
+    );
+    final omar = Contact(
+      jid: 'omar@skylar',
+      name: 'Omar Faruk',
+      lastSeen: now.subtract(const Duration(hours: 5)),
+    );
+    const layla = Contact(jid: 'layla@skylar', name: 'ليلى حسن', online: true);
+
+    void chat(
+      Chat c,
+      List<(String sender, String text, Duration ago)> msgs, {
+      int unread = 0,
+    }) {
+      _chats[c.id] = c;
+      for (final (sender, text, ago) in msgs) {
+        final outgoing = sender == selfJid;
+        _append(
+          Message(
+            id: 'm${_nextId++}',
+            chatId: c.id,
+            senderJid: sender,
+            text: text,
+            sentAt: now.subtract(ago),
+            outgoing: outgoing,
+            status: outgoing ? MessageStatus.read : MessageStatus.sent,
+          ),
+        );
+      }
+      _chats[c.id] = _chats[c.id]!.copyWith(unreadCount: unread);
+    }
+
+    chat(
+      const Chat(
+        id: 'c1',
+        kind: ChatKind.direct,
+        title: 'Rahim Uddin',
+        peer: rahim,
+      ),
+      [
+        (
+          rahim.jid,
+          'Are we still on for the demo tomorrow?',
+          const Duration(minutes: 30),
+        ),
+        (
+          selfJid,
+          'Yes, 11am. I will bring the desktop build.',
+          const Duration(minutes: 28),
+        ),
+        (
+          rahim.jid,
+          'Perfect. Does linking with the phone work yet?',
+          const Duration(minutes: 3),
+        ),
+      ],
+      unread: 1,
+    );
+    chat(
+      Chat(id: 'c2', kind: ChatKind.direct, title: 'Nadia Islam', peer: nadia),
+      [
+        (selfJid, 'Sent you the LiveKit notes', const Duration(hours: 2)),
+        (
+          nadia.jid,
+          'Thanks! Reading them now',
+          const Duration(hours: 1, minutes: 50),
+        ),
+      ],
+    );
+    chat(
+      const Chat(
+        id: 'c3',
+        kind: ChatKind.group,
+        title: 'Skylar desktop team',
+        memberCount: 6,
+      ),
+      [
+        (
+          omar.jid,
+          'CI is green on all three OSes 🎉',
+          const Duration(hours: 3),
+        ),
+        (
+          nadia.jid,
+          'Nice. Linux packaging next?',
+          const Duration(hours: 2, minutes: 55),
+        ),
+        (
+          omar.jid,
+          'Yes, AppImage or deb, still deciding',
+          const Duration(hours: 2, minutes: 40),
+        ),
+      ],
+      unread: 3,
+    );
+    chat(
+      const Chat(
+        id: 'c4',
+        kind: ChatKind.direct,
+        title: 'ليلى حسن',
+        peer: layla,
+      ),
+      [
+        (layla.jid, 'مرحبا! هل وصلتك الملفات؟', const Duration(days: 1)),
+        (selfJid, 'نعم، شكرًا', const Duration(days: 1)),
+      ],
+    );
+    chat(
+      Chat(id: 'c5', kind: ChatKind.direct, title: 'Omar Faruk', peer: omar),
+      [(omar.jid, 'Call me when you are free', const Duration(days: 3))],
+    );
+  }
+}

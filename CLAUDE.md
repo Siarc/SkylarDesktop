@@ -1,5 +1,21 @@
 # Project rules
 
+## Target platforms
+
+This project is the Skylar desktop app. It targets only:
+
+- macOS
+- Windows
+- Linux
+- Web, as a secondary target, only where it works without compromising the desktop app
+
+Mobile (Android and iOS) is out of scope. The blueprint (`docs/Skylar Messenger Blueprint.md`) covers mobile, but the phone apps are separate native projects, not this one.
+
+- Do not write Android- or iOS-specific code, platform channels, plugins, configuration or build steps.
+- Do not add packages that support only mobile. When choosing a package, check that it supports macOS, Windows and Linux.
+- Do not add mobile builds to CI.
+- Web support is best-effort. If a feature cannot work on web (for example native FFI to the Rust core, xmpp-rs, or OS key storage), keep it desktop-only behind a `kIsWeb` check or conditional import rather than blocking desktop work. The blueprint plans the production web client as a separate React app, so do not bend the desktop architecture to fit Flutter web.
+
 ## Never commit secrets
 
 Sensitive information must never be stored in this repository or shipped inside the app bundle. This covers, among others:
