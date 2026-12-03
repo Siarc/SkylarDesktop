@@ -46,3 +46,23 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Secrets and credentials - never commit these (see CLAUDE.md)
+.env
+.env.*
+!.env.example
+secrets.json
+*.secret
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+key.properties
+*-credentials.json
+service-account*.json
