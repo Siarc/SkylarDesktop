@@ -19,6 +19,19 @@ How to handle them instead:
 - Before committing, check `git diff --staged` for anything that looks like a key or token.
 - If a secret is committed by mistake, treat it as leaked: revoke and rotate it first, then remove it from history. Deleting it in a later commit is not enough.
 
+### Pre-commit secret check
+
+`.githooks/pre-commit` runs gitleaks on staged changes and blocks the commit if it finds a secret. Every developer must enable it once per clone:
+
+```bash
+brew install gitleaks            # or: winget install gitleaks / release binary on Linux
+git config core.hooksPath .githooks
+```
+
+Do not bypass it with `git commit --no-verify`. For a confirmed false positive, add a `gitleaks:allow` comment on that line.
+
+### CI secret check
+
 The `secret-scan` job in `.github/workflows/desktop-build.yml` runs gitleaks whenever code reaches `main` and fails the build if it finds a secret. Since it does not run on `develop`, check your own commits before pushing there.
 
 ## Branches

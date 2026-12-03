@@ -1,0 +1,22 @@
+#!/bin/sh
+# Blocks a commit when the staged changes contain secrets (keys, tokens,
+# passwords, private keys). Uses gitleaks: https://github.com/gitleaks/gitleaks
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed, so staged changes cannot be scanned for secrets."
+  echo "Install it, then commit again:"
+  echo "  macOS:   brew install gitleaks"
+  echo "  Linux:   https://github.com/gitleaks/gitleaks/releases"
+  echo "  Windows: winget install gitleaks"
+  exit 1
+fi
+
+if ! gitleaks git --pre-commit --staged --redact --verbose --exit-code 1 .; then
+  echo ""
+  echo "pre-commit: commit blocked because gitleaks found a possible secret in the staged changes."
+  echo "Remove it from the staged files (keep it in an ignored file such as .env), then commit again."
+  echo "If it is a confirmed false positive, add 'gitleaks:allow' as a comment on that line."
+  exit 1
+fi
