@@ -12,15 +12,15 @@ What it takes to turn Skylar into a WhatsApp-class messenger on Android, iOS, Wi
 
 **4 apps**native Android and iOS, Flutter desktop, React web, one Rust core
 
-**Per-sender key**call media locked on the phones, key replaced every 10–30 seconds
+**Per-sender key**call media locked on the phones, key replaced every 30–60 seconds and on every join and leave
 
-**Triple Ratchet**post-quantum at every step, in place at launch
+**Post-quantum from day one**PQXDH and the Double Ratchet at launch; the Triple Ratchet follows as protocol v3
 
 ## How Skylar works, end to end
 
 One picture of the whole system, three ways through it. **Make a call** shows every part of Skylar working together, from tapping Call to hanging up. **Send a message** follows a message to every device: device lists, sessions, groups and receipts. **How encryption works** opens up the Rust core and shows how a message is locked and unlocked, from first contact to the post-quantum Triple Ratchet. Alice's phone is on the left, the Skylar server in the middle and Bob's phone on the right. Press Play, or step through with Next and Back. Green means locked end to end: only the phones can open it, never the server.
 
-**Decided.** The Triple Ratchet (PQXDH, Double Ratchet and SPQR) is in place at launch. No AGPL code: we write our own Rust core from the published specifications and open-source it, while the apps and server stay closed. An external security audit is done before launch. Calls use a **per-sender call key**: LiveKit’s built-in frame encryption locks each sender’s voice and video with their own key, replaced on every join and leave and every 10–30 seconds (see [Call encryption](#call-options)).
+**Decided.** Launch uses the v2 protocol that Android runs today (PQXDH and the Double Ratchet, with sender keys for groups), ported from the skylar-crypto C++ library to our own Rust core. The Triple Ratchet (adding SPQR) follows as protocol v3; the version in every header lets apps upgrade without breaking older ones. No AGPL code: we write the Rust core from the published specifications and our own C++ code, and open-source it, while the apps and server stay closed. An external security audit is done before launch. Calls use a **per-sender call key**: LiveKit’s built-in frame encryption (AES-256) locks each sender’s voice and video with their own key, derived from a fresh seed on every join and leave and every 30–60 seconds (see [Call encryption](#call-options)). *Updated 7 Dec 2026.*
 
 Step 1 of 18
 
@@ -35,12 +35,12 @@ Call steps in writing1:1 and group
 1. Both apps keep an XMPP connection to ejabberd: TLS to the server, signed in with the phone's login pass, or a linked device's device pass (phone-to-server only)
 2. Tap the call icon in chat
 3. App sends a start-call request over XMPP (an IQ to calls.skylar: the Skylar API, connected to ejabberd as a component); the API opens a LiveKit room, notes in Redis who is in the call, makes a **room pass** for each person, and sends back, as the IQ reply, one package locked with the caller's public key: the caller's pass, the callee's pass locked for the callee, the call ID and the callee's **public keys**
-4. First call between them: the caller's Rust core starts an end-to-end session (PQXDH, then the Triple Ratchet) with each of the callee's devices; the invite carries the handshake, and the session is complete when the callee opens it
+4. First call between them: the caller's Rust core starts an end-to-end session (PQXDH, then the Double Ratchet; the Triple Ratchet in v3) with each of the callee's devices; the invite carries the handshake, and the session is complete when the callee opens it
 5. Caller unlocks the pass and joins; the phone makes its **call key** and gives it to LiveKit's encryption
 6. The **call ID, the callee's locked pass and the call key** go to the callee inside an E2EE invite through ejabberd (never in plain text)
 7. All of the callee's devices ring (push if the app is closed)
 8. The device that answers opens the invite and its **room pass** with its private key, joins and sends its own call key back E2EE (only if the pass has expired does it ask the API for a fresh one, over XMPP); the others stop ringing
-9. Media flows through LiveKit; every frame is locked with the sender's call key, and each side sends a fresh key every 10–30 seconds. The room pass only opens the door
+9. Media flows through LiveKit; every frame is locked with the sender's call key, and each side sends a fresh key every 30–60 seconds. The room pass only opens the door
 10. Call ends → call entry in chat and call log
 
 ### Group call
@@ -48,14 +48,14 @@ Call steps in writing1:1 and group
 1. Tap call in a group → the same XMPP request to calls.skylar; the API creates a LiveKit room and a **room pass** for each member, each locked with that member's public key, and sends the caller one package locked with her public key
 2. Invite with the call ID, that member's locked pass and the caller's call key goes to each member device as an E2EE message through ejabberd
 3. Members open their own **room pass** and join (late joiners ask the API for one with the same XMPP request); each member sends their own call key to the others the same way
-4. When someone joins or leaves, and every 10–30 seconds, every sender makes a fresh call key and sends it E2EE
+4. When someone joins or leaves, and every 30–60 seconds, every sender makes a fresh call key and sends it E2EE
 5. Banner shows the ongoing call; anyone can rejoin
 
 Notes3 points
 
 **Three lanes, three jobs**Call setup (Skylar API) decides who may join. Chat (ejabberd) carries the invite. The call room (LiveKit) carries the voice and video. Each lane goes to its own server part, so the diagram reads row by row.
 
-**Pass and keys, two jobs**The room pass only opens the door to the room; the server locks it with its owner's public key. The call key locks the voice and video. Every sender has their own, and it is replaced when someone joins or leaves and every 10–30 seconds. The call keys travel inside locked chat messages, so the server passes them on without being able to read them.
+**Pass and keys, two jobs**The room pass only opens the door to the room; the server locks it with its owner's public key. The call key locks the voice and video. Every sender has their own, and it is replaced when someone joins or leaves and every 30–60 seconds. The call keys travel inside locked chat messages, so the server passes them on without being able to read them.
 
 **Group calls**These work the same way with up to 32 people. The server gives every member their own locked room pass, and each sender's call key goes to every member device as a locked message, like sender keys in group chats. When someone joins or leaves, every sender makes a new key, so a newcomer can't hear earlier talk and a leaver can't hear later talk.
 
@@ -65,7 +65,7 @@ Green is locked end to end: only the phones can open it. A lock on a moving dot 
 
 Notes3 points
 
-**Chat (XMPP)**The first message to each device uses that device's public keys (PQXDH, post-quantum) to start a session. After that the Triple Ratchet makes a fresh key for every message, so one leaked key can't open older or newer messages. Group chats use sender keys, shared through these one-to-one sessions. A message's body is locked once; each of Bob's devices, and Alice's own other devices, gets a small key locked through its own session.
+**Chat (XMPP)**The first message to each device uses that device's public keys (PQXDH, post-quantum) to start a session. After that the Double Ratchet (the Triple Ratchet from v3) makes a fresh key for every message, so one leaked key can't open older or newer messages. Group chats use sender keys, shared through these one-to-one sessions. A message's body is locked once; each of Bob's devices, and Alice's own other devices, gets a small key locked through its own session.
 
 **Typing, receipts, presence**Typing indicators and read and delivery receipts travel inside the locked envelope like any message, so the server sees only that a small message passed. Presence (online, last seen) stays visible to the server, which needs it to route messages, and follows the user's privacy settings.
 
@@ -95,22 +95,22 @@ Voice and video are locked on the phones before they reach LiveKit. Each person 
 
 |  | How it works |
 | --- | --- |
-| How keys are made | The Rust core makes a random key for each sender. A fresh random key (not derived from the old one) replaces it when someone joins or leaves and every 10–30 seconds, and goes to everyone else in the call as a small locked chat message. |
-| Who locks the frames | LiveKit’s built-in frame encryption (AES-GCM), fed with our keys through its custom key provider (16 key slots). |
-| If a key leaks | It opens that sender’s media until the next change, at most 10–30 seconds. Used keys are deleted, so earlier media stays safe. |
+| How keys are made | The Rust core makes a random 32-byte seed for each sender and derives the frame key from it (HKDF-SHA256). A fresh random seed (not derived from the old one) replaces it when someone joins or leaves and at a random interval of 30–60 seconds, and goes to everyone else in the call as a small locked chat message. The first seeds travel in the encrypted call invite and accept. |
+| Who locks the frames | LiveKit’s built-in frame encryption (AES-256-GCM), fed with our keys through its key provider (16 key slots), configured identically on every client: per-participant keys, raw key bytes, HKDF, 256-bit, ratchet salt `"SkylarCallFrameKey/v1"`, LiveKit’s own ratchet off, VP8 video and Opus without RED. |
+| If a key leaks | It opens that sender’s media until the next change, at most 30–60 seconds. Used keys are deleted, so earlier media stays safe. |
 | Joiners and leavers | New keys on every join and leave: newcomers can’t hear earlier talk, leavers can’t hear later talk. |
-| Work per platform | Small key-provider code on each platform using official LiveKit SDK calls. No forks. |
+| Work per platform | Small key-provider code on each platform using official LiveKit SDK calls. One exception: LiveKit’s Flutter plugin (`flutter_webrtc`) does not pass the 256-bit key size to WebRTC, so desktop carries a small patch until it is upstreamed (see the note below). |
 | Upkeep | Follows LiveKit’s normal releases. Known pitfall: after setting a new key, each sender’s key index must be switched too, only once everyone has the new key. |
-| Key size | AES-128 on LiveKit’s native SDKs, the only size they support. |
-| Server message load | Every sender sends a new key to everyone in the call every 10–30 seconds. At 10 million users this adds roughly 10–15K messages per second through ejabberd at peak (see the Scaling plan). |
+| Key size | AES-256 on every client, with HKDF key derivation. LiveKit Android (2.31+) and the Apple WebRTC framework support it today; Flutter needs the patch above, and on Windows and Linux also a rebuilt WebRTC library. |
+| Server message load | Every sender sends a new key to everyone in the call every 30–60 seconds. At 10 million users this adds roughly 5–7K messages per second through ejabberd at peak (see the Scaling plan). |
 
 Notes and research3 points · sources
 
 **What others do**The IETF standard for encrypting call frames, SFrame (RFC 9605), keeps frame encryption separate from key management and requires every key to belong to one sender. As far as we know, most encrypted calling replaces per-sender keys on join, leave and over time rather than every frame; this was not confirmed for every product.
 
-**Why a per-sender key**It works on every platform through LiveKit’s official SDKs, with no forks to maintain. Because each new key is random, a phone whose memory leaked is locked out again within 10–30 seconds. A new key for every frame would add little real protection: whoever can read one frame key from memory can usually read what makes the next ones.
+**Why a per-sender key**It works on every platform through LiveKit’s official SDKs, with no forks to maintain once the 256-bit key size reaches LiveKit’s Flutter plugin. Because each new key comes from a fresh random seed, a phone whose memory leaked is locked out again within 30–60 seconds. The interval was 10–30 seconds in the first plan; 30–60 seconds halves the message load, and joins and leaves still change keys at once. A new key for every frame would add little real protection: whoever can read one frame key from memory can usually read what makes the next ones.
 
-**Check before building**Whether LiveKit’s Flutter SDK supports its encryption on Windows and Linux (`lkPlatformSupportsE2EE`), and how key changes behave on each platform.
+**Checked (Dec 2026)**LiveKit’s Flutter SDK supports its encryption on Windows, macOS and Linux (`lkPlatformSupportsE2EE`), and its native layer supports HKDF. The 256-bit key size is the gap: the Apple WebRTC framework accepts it but `flutter_webrtc` never passes it, and the prebuilt WebRTC library for Windows and Linux (m150.7871.09) has no key-size option at all. Desktop therefore needs a patched `flutter_webrtc`, plus a rebuilt or upstream-fixed WebRTC library for Windows and Linux. Details in `docs/spikes/livekit-e2ee-desktop.md`.
 
 Research, Nov 2026: [LiveKit encryption](https://docs.livekit.io/transport/encryption/start/) · [LiveKit key provider options](https://docs.livekit.io/reference/client-sdk-js/types/KeyProviderOptions.html) · [LiveKit e2ee reference](https://docs.livekit.io/reference/python/livekit/rtc/e2ee.html) · [key index pitfall](https://github.com/mindroom-ai/mindroom/pull/4240) · [flutter-webrtc E2EE](https://github.com/flutter-webrtc/flutter-webrtc/blob/main/Documentation/E2EE.md) · [WebRTC Android FrameEncryptor](https://webrtc.googlesource.com/src/+/HEAD/sdk/android/api/org/webrtc/FrameEncryptor.java) · [WebRTC iOS RTCRtpSender](https://webrtc.googlesource.com/src/+/HEAD/sdk/objc/api/peerconnection/RTCRtpSender+Native.h) · [RFC 9605 SFrame](https://www.rfc-editor.org/rfc/rfc9605) · [Signal group calls](https://signal.org/blog/how-to-build-encrypted-group-calls/)
 
@@ -122,11 +122,11 @@ One Rust library holds the whole encryption protocol, for messages and call keys
 
 Notes6 points
 
-**Our own implementation**The protocol (PQXDH, Triple Ratchet with SPQR, sender keys, envelope) is written by us from Signal’s published specifications, clean-room: the people writing it don’t read libsignal’s AGPL code. The core is published as open source under Apache-2.0 or MIT, so anyone can check the encryption; the apps, server and API stay closed.
+**Our own implementation**The protocol (PQXDH, the Double Ratchet, sender keys, envelope; SPQR and the Triple Ratchet in v3) is written by us from Signal’s published specifications and ported from our own skylar-crypto C++ v2 engine, which Android runs today. Clean-room: the people writing it don’t read libsignal’s AGPL code; the open-source crates libsignal depends on are fine to use. The core is published as open source under Apache-2.0 or MIT, so anyone can check the encryption; the apps, server and API stay closed.
 
 **Why Rust**One codebase builds for every platform. It is memory-safe when it reads messages from other people, and the pure-Rust crypto crates compile to WebAssembly without extra work. The core also builds and reads the `<skylar-enc>` envelope, so all four XMPP libraries (Smack, Martin, xmpp-rs and the web's JavaScript library) carry identical bytes.
 
-**Call key manager**Makes each sender's call key, replaces it on join, leave and every 10–30 seconds, packs it into a locked key-update message for ejabberd, and hands the key and its slot number to LiveKit's key provider (see [Call encryption](#call-options)).
+**Call key manager**Makes each sender's call seed and key, replaces them on join, leave and every 30–60 seconds, packs it into a locked key-update message for ejabberd, and hands the key and its slot number to LiveKit's key provider (see [Call encryption](#call-options)).
 
 **Chat client outside the core**The core does no networking. Android, iOS and web use their own XMPP libraries; only the Flutter desktop app uses a Rust XMPP client, xmpp-rs, kept as a separate Rust package next to the core.
 
@@ -153,7 +153,7 @@ How we keep it safe7 rules
 - **Test vectors and cross-platform tests:** the same input gives the same bytes on Android, iOS, desktop and web
 - **Fuzzing and constant-time checks** on everything that reads data from other people
 - **Keys in secure hardware** where the platform has it; `zeroize` everywhere else
-- **External audit before launch** (for example NCC Group, Trail of Bits or Cure53), booked early. The Triple Ratchet with SPQR is required at launch, so the audit covers all of it
+- **External audit before launch** (for example NCC Group, Trail of Bits or Cure53), booked early. It covers the v2 protocol shipped at launch; the Triple Ratchet (v3) gets its own audit before it ships
 
 ## User flows
 
@@ -329,10 +329,10 @@ Things to plan forencryption load, call keys, reconnect storms, regions · 4
 
 ### Call key traffic
 
-- Every sender sends a new call key to everyone in the call every 10–30 seconds, as a locked message through ejabberd
-- A 1:1 call adds about 0.1 messages per second; a 32-person call about 50
-- At 10 million users that is roughly 10–15K extra messages per second at peak, close to doubling ejabberd’s peak load
-- Ways to cut it: a longer timer (60 seconds halves it), the timer only in group calls, or sending key updates over LiveKit’s data channel, still locked end to end
+- Every sender sends a new call key to everyone in the call every 30–60 seconds, as a locked message through ejabberd
+- A 1:1 call adds about 0.05 messages per second; a 32-person call about 25
+- At 10 million users that is roughly 5–7K extra messages per second at peak, about a third on top of ejabberd’s peak load
+- Ways to cut it further: an even longer timer (the interval is one constant in the Rust core, tuned after load tests), the timer only in group calls, or sending key updates over LiveKit’s data channel, still locked end to end
 - Call start and key requests also go through ejabberd: one IQ and one reply per call start, device list or bundle fetch, handed to the Skylar API connected as a component. Small next to messages, but run the component connection from several API copies and check that ejabberd spreads requests across them
 
 ### Reconnect storms
@@ -482,7 +482,7 @@ All 52 features20 Have 9 Partial 21 To build 2 Later
 ### Security & privacy
 
 - End-to-end encrypted messages (post-quantum)Have
-- Triple Ratchet core (own Rust)To build
+- Rust encryption core (v2 port; Triple Ratchet later)To build
 - End-to-end encrypted callsTo build
 - Verify a contact (safety number, QR)Partial
 - Encrypted backupPartial

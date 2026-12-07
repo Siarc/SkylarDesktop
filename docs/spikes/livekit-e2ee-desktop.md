@@ -2,6 +2,24 @@
 
 Date: 2026-12-03. Status: source-code research only. Nothing here has been run on a real Windows, Linux or macOS machine.
 
+> **Update 2026-12-07: parts of this spike are superseded.** Android already runs encrypted LiveKit calls (skylar-crypto 0.6.0-lk1, LiveKit Android 2.31.0), and desktop must match its settings exactly. The decided configuration, and what it means for Flutter:
+>
+> - **Key derivation and size:** raw 32-byte key bytes through `setRawKey`, **HKDF** (not PBKDF2), **256-bit** keys (not 128), ratchet salt `"SkylarCallFrameKey/v1"`. This replaces the Q3 recommendation (ASCII keys with PBKDF2) and verdict item 2 below.
+> - **Rotation:** fresh seeds from the Rust core every 30–60 s and on every join/leave; the frame key is derived from the seed with HKDF-SHA256. LiveKit's own ratchet is off (`ratchetWindowSize: 0`). The Android team adopts the same scheme.
+> - **Media settings:** per-participant keys (`sharedKey: false`), `failureTolerance: -1`, `discardFrameWhenCryptorNotReady: true`, VP8 video and Opus without RED, LiveKit identity `"<bare JID>#<hex>"`.
+>
+> **What Flutter supports, re-checked on `livekit_client` 2.15.0, which pins `flutter_webrtc` 1.7.0 and libwebrtc m150.7871.09:**
+>
+> | Layer | HKDF | 256-bit keys |
+> |---|---|---|
+> | `livekit_client` 2.15.0 `BaseKeyProvider.create` | Not exposed. Workaround without a fork: create the provider with `frameCryptorFactory.createDefaultKeyProvider` and wrap it in the public `BaseKeyProvider(keyProvider, options)` constructor | No option |
+> | `webrtc_interface` `KeyProviderOptions` | Has `keyDerivationAlgorithm` | No field. Workaround without a fork: a subclass whose `toJson()` adds `keySize` |
+> | `flutter_webrtc` 1.7.0 native code (Objective-C and C++) | Reads it | **Never reads or passes a key size**, so this needs a patch (a fork through `dependency_overrides`, sent upstream) |
+> | macOS WebRTC framework (WebRTC-SDK pod) | Yes | **Yes**: `initWithRatchetSalt:…keyDerivationAlgorithm:keySize:` (128 or 256) |
+> | Prebuilt libwebrtc for Windows and Linux (`webrtc-sdk/webrtc-build` m150.7871.09, x64; checksums verified) | Yes (`key_derivation_algorithm`) | **No**: `KeyProviderOptions` in `include/rtc_frame_cryptor.h` has no key-size field (identical header on Windows and Linux) |
+>
+> So macOS needs only the small `flutter_webrtc` patch. Windows and Linux also need the libwebrtc wrapper changed to carry a key size down to WebRTC's frame cryptor and the binaries rebuilt, or LiveKit to ship that upstream. Until then, desktop calls on Windows and Linux cannot decrypt Android's AES-256 media.
+
 ## Scope and versions checked
 
 The question: can our Flutter desktop app (Windows, macOS, Linux) use LiveKit's built-in AES-GCM frame encryption with keys from our Rust core? Each sender has its own key. The core rotates it on every join or leave and every 10-30 s, and delivers it inside our E2EE chat messages. The desktop app must interoperate with native Android and iOS apps and a React web client.
@@ -106,7 +124,7 @@ The derivation parameters match across SDKs. What can diverge is **which bytes r
 1. **JS trap:** passing raw key bytes as an `ArrayBuffer` selects HKDF on the web while desktop and phones default to PBKDF2. The result is silent decryption failure. The JS docstring itself says a string with PBKDF2 is "recommended for maximum compatibility across SDKs" (KeyProvider.ts#L102-L108).
 2. **Android trap:** the public `BaseKeyProvider.setKey(String)` UTF-8-encodes. A Latin-1 string built from raw bytes would be re-encoded for bytes 0x80 and above, so Android would derive a different key than desktop.
 
-**Recommendation (decision for the Rust core API):** have the Rust core hand every client the per-sender key as **ASCII text** (for example base64url or hex of the 16 random bytes) and pass that text as the key material on every platform, with PBKDF2 everywhere. ASCII bytes are identical in Dart `codeUnits`, Kotlin `toByteArray()`, Swift `.utf8` and JS `TextEncoder`, so all five derive the same AES key. Alternatives:
+**Superseded on 2026-12-07 (see the update at the top): we use raw key bytes with HKDF and 256-bit keys, as Android does.** Original recommendation, kept for the record: have the Rust core hand every client the per-sender key as **ASCII text** (for example base64url or hex of the 16 random bytes) and pass that text as the key material on every platform, with PBKDF2 everywhere. ASCII bytes are identical in Dart `codeUnits`, Kotlin `toByteArray()`, Swift `.utf8` and JS `TextEncoder`, so all five derive the same AES key. Alternatives:
 - **HKDF everywhere, with raw bytes.** HKDF is cheaper and more appropriate for random keys than 100k-iteration PBKDF2. Flutter desktop needs `rtc.KeyProviderOptions(keyDerivationAlgorithm: rtc.KeyDerivationAlgorithm.kHKDF, ...)` passed to `BaseKeyProvider(rtcProvider, options)`, because the constructor is public (key_provider.dart#L73). Swift supports it (`keyDerivationAlgorithm: .hkdf`), Android takes it as a constructor parameter, and JS needs `ArrayBuffer` / HKDF material. This works, but it is off the documented default path and needs its own interop test.
 - PBKDF2 at 100k iterations costs roughly tens of milliseconds per `setKey` (not measured). At our rotation rate that is fine. Set `ratchetWindowSize: 0` so that decrypt failures never multiply it (Q2).
 
@@ -214,7 +232,7 @@ Notes on the sketch:
 
 Caveats that apply to all three, and to our design:
 1. Pass `sharedKey: false, ratchetWindowSize: 0, failureTolerance: -1` and the same `keyRingSize` everywhere.
-2. Use the same key-material bytes and KDF on every client. Recommendation: ASCII-encoded keys with PBKDF2. Watch the JS `ArrayBuffer`-means-HKDF trap and the Android UTF-8 trap.
+2. Use the same key-material bytes and KDF on every client. *Superseded: raw bytes with HKDF and 256-bit keys, matching Android (see the update at the top).* Original recommendation: ASCII-encoded keys with PBKDF2. Watch the JS `ArrayBuffer`-means-HKDF trap and the Android UTF-8 trap.
 3. Install our own new key only at the moment of switching. New tracks and encrypted data packets follow the *latest set* index (Flutter, and JS too).
 4. Do not use AV1 with E2EE. Prefer VP8; H.264 interop is unverified.
 5. Cross-SDK interop is code-level agreement only; untested.

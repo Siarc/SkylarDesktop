@@ -32,7 +32,7 @@ None right now.
 ## Phases
 
 ### 0. Housekeeping
-- Update the blueprint's crypto and call sections and `docs/spikes/livekit-e2ee-desktop.md` (its key-derivation advice and "128-bit only" verdict are outdated).
+- ~~Update the blueprint's crypto and call sections and the LiveKit spike~~ (done 2026-12-07).
 - Windows and Linux CI builds, exercised by merging to `main`.
 
 ### 1. Rust encryption core
@@ -41,11 +41,12 @@ None right now.
 3. Bindings: `flutter_rust_bridge` (desktop), `uniffi` (Android, iOS), `wasm-bindgen` later.
 
 ### 2. Calls matching Android
-1. Check whether LiveKit's prebuilt libwebrtc for Windows/Linux accepts a key size (this decides the size of the job).
-2. Patch `flutter_webrtc` 1.7.0 to pass `keySize`, and move to `livekit_client` 2.15.0.
-3. Configure the key provider as above; derive keys with the Rust core from the seeds in the encrypted `call_inv` / `call_acc` messages; rotate every 30–60 s and on join/leave, as decided.
-4. Ringing and an incoming-call window, call history, group calls (up to 32).
-5. Prove it with skylar-crypto's known-answer vector and a real desktop↔Android call.
+1. ~~Check whether LiveKit's prebuilt libwebrtc for Windows/Linux accepts a key size.~~ Checked 2026-12-07: **it does not** (m150.7871.09 has no key-size field in `KeyProviderOptions`). macOS does.
+2. Patch `flutter_webrtc` 1.7.0 to pass `keySize` (macOS: a few lines), and move to `livekit_client` 2.15.0.
+3. Windows and Linux: either patch the libwebrtc wrapper and rebuild its binaries (large: a full WebRTC build per OS and architecture), or ask LiveKit to add the key size upstream and wait. Decide which; raising it with LiveKit costs nothing, so do that either way.
+4. Configure the key provider as above; derive keys with the Rust core from the seeds in the encrypted `call_inv` / `call_acc` messages; rotate every 30–60 s and on join/leave, as decided.
+5. Ringing and an incoming-call window, call history, group calls (up to 32).
+6. Prove it with skylar-crypto's known-answer vector and a real desktop↔Android call.
 
 ### 3. XMPP layer (xmpp-rs)
 1. Answer server queries (ping, disco#info, caps), add timeouts on every request, add reconnect jitter, stop on a wrong password.
@@ -69,7 +70,5 @@ QR linking where the phone signs the device list, history transfer, a device pas
 - Shipping: auto-update, signing and notarization, Linux packages, the other 8 languages, accessibility.
 
 ## Next up
-1. Phase 0 doc updates.
-2. The Windows/Linux libwebrtc key-size check.
-3. Phase 1: Rust core primitives and test vectors.
-4. Alongside it, phase 2: the `flutter_webrtc` patch on macOS.
+1. Phase 1: Rust core primitives and test vectors.
+2. Alongside it, phase 2: the `flutter_webrtc` patch on macOS, and raising the Windows/Linux key size with LiveKit.
