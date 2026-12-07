@@ -10,6 +10,11 @@ use crate::{XmppEvent, XmppEventKind};
 
 pub(crate) const CHAT_MARKERS: &str = "urn:xmpp:chat-markers:0";
 
+/// Skylar call signals: `<call xmlns="urn:skylar:call:0">payload</call>` in a
+/// chat message without a body, so other XMPP clients show nothing. The
+/// payload is the app's (JSON today); this crate only carries it.
+pub(crate) const SKYLAR_CALL: &str = "urn:skylar:call:0";
+
 pub(crate) fn chat_message(to: Jid) -> Message {
     Message::new_with_type(MessageType::Chat, Some(to))
 }
@@ -25,6 +30,16 @@ pub(crate) fn outgoing_chat(id: String, to: Jid, body: String) -> Message {
     message
         .payloads
         .push(Element::builder("markable", CHAT_MARKERS).build());
+    message
+}
+
+/// A call signal carrying `payload`.
+pub(crate) fn call_signal(id: String, to: Jid, payload: String) -> Message {
+    let mut message = chat_message(to);
+    message.id = Some(Id(id));
+    message
+        .payloads
+        .push(Element::builder("call", SKYLAR_CALL).append(payload).build());
     message
 }
 
@@ -69,6 +84,17 @@ pub(crate) fn handle_message(mut m: Message) -> Vec<(Option<Message>, Option<Xmp
     // Only person-to-person messages become chat messages; headlines (server
     // notices) and group messages are not handled yet.
     let is_chat = matches!(m.type_, MessageType::Chat | MessageType::Normal);
+
+    if let Some(call) = m.payloads.iter().find(|p| p.is("call", SKYLAR_CALL)) {
+        if is_chat {
+            let mut e = XmppEvent::new(XmppEventKind::CallSignal);
+            e.jid = from_str;
+            e.id = id;
+            e.text = Some(call.text());
+            out.push((None, Some(e)));
+        }
+        return out;
+    }
 
     if let Ok(Some(received)) = m.extract_payload::<Received>() {
         let mut e = XmppEvent::new(XmppEventKind::Delivered);
@@ -204,6 +230,28 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, XmppEventKind::ChatState);
         assert_eq!(events[0].text.as_deref(), Some("composing"));
+    }
+
+    #[test]
+    fn call_signal_round_trips_its_payload() {
+        let payload = r#"{"t":"call_inv","room":"call-ab","video":true,"at":1}"#;
+        let m = call_signal("c1".into(), jid("bob@localhost"), payload.into());
+        assert!(m.bodies.is_empty(), "no body: other clients show nothing");
+        let out = handle_message(from(m, "alice@localhost/desk"));
+        let events = events(&out);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, XmppEventKind::CallSignal);
+        assert_eq!(events[0].jid.as_deref(), Some("alice@localhost/desk"));
+        assert_eq!(events[0].id.as_deref(), Some("c1"));
+        assert_eq!(events[0].text.as_deref(), Some(payload));
+        assert!(out[0].0.is_none(), "no receipt for a call signal");
+    }
+
+    #[test]
+    fn call_signal_in_a_headline_is_ignored() {
+        let mut m = call_signal("c2".into(), jid("bob@localhost"), "{}".into());
+        m.type_ = MessageType::Headline;
+        assert!(handle_message(from(m, "localhost")).is_empty());
     }
 
     #[test]

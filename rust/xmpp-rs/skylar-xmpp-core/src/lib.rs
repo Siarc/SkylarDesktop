@@ -9,7 +9,7 @@
 //! Scope for now: sign in, keep the connection alive (tokio-xmpp handles
 //! reconnect and XEP-0198 resumption), announce presence, send and receive
 //! plain chat messages with receipts (XEP-0184), read markers (XEP-0333) and
-//! typing (XEP-0085), and ping the server (XEP-0199). Message history,
+//! typing (XEP-0085), carry call signals, and ping the server (XEP-0199). Message history,
 //! carbons and group chats come later. Encryption is not part of this crate:
 //! it lives in the Skylar encryption core, and XMPP only carries its payloads.
 //!
@@ -85,6 +85,11 @@ pub enum XmppEventKind {
     Presence,
     /// The session ended after `close()`.
     Closed,
+    /// A call signal (ring, accept, decline, cancel, hang-up) arrived from
+    /// `jid`. `id` is the message id, `text` the signal's payload exactly as
+    /// the sender passed it to `send_call_signal`. The payload is opaque to
+    /// this crate; the app defines and parses it.
+    CallSignal,
 }
 
 /// Flat event struct (rather than an enum with data) so every binding layer

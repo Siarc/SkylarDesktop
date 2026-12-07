@@ -96,6 +96,21 @@ impl XmppSession {
         Ok(id)
     }
 
+    /// Sends a call signal and returns its message id. `payload` is opaque
+    /// to this crate (the app's JSON today) and arrives unchanged as the
+    /// `text` of a `CallSignal` event. Plain text until the Skylar envelope
+    /// exists, so it must not carry secrets.
+    pub fn send_call_signal(&self, to: &str, payload: &str) -> anyhow::Result<String> {
+        let to = parse_jid(to)?;
+        let id = new_message_id();
+        self.send(Command::CallSignal {
+            id: id.clone(),
+            to,
+            payload: payload.to_owned(),
+        })?;
+        Ok(id)
+    }
+
     /// Typing notification (XEP-0085). `state`: composing, paused, active,
     /// inactive or gone.
     pub fn send_chat_state(&self, to: &str, state: &str) -> anyhow::Result<()> {

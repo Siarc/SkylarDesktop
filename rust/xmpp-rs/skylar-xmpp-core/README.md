@@ -15,11 +15,12 @@ Encryption is not part of this crate. It lives in the Skylar encryption core; XM
 - Automatic reconnect and XEP-0198 stream resumption (from tokio-xmpp), server acks per message.
 - Presence: announces itself, reports contacts' presence.
 - 1:1 chat messages with delivery receipts (XEP-0184), read markers (XEP-0333) and typing (XEP-0085).
+- Call signals: `<call xmlns="urn:skylar:call:0">` in a body-less chat message, payload opaque to the crate.
 - Ping (XEP-0199).
 
 ## API
 
-`XmppSession::new(config)`, then `start(on_event)` to connect. Events arrive as flat `XmppEvent` values (`kind`, `jid`, `id`, `text`, `resumed`, `available`). Commands: `send_message`, `send_chat_state`, `send_displayed`, `ping`, `close`. The crate runs its own tokio runtime, so callers need none.
+`XmppSession::new(config)`, then `start(on_event)` to connect. Events arrive as flat `XmppEvent` values (`kind`, `jid`, `id`, `text`, `resumed`, `available`). Commands: `send_message`, `send_call_signal`, `send_chat_state`, `send_displayed`, `ping`, `close`. The crate runs its own tokio runtime, so callers need none.
 
 ## Tests
 

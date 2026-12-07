@@ -16,11 +16,12 @@ use tokio_xmpp::stanzastream::{StanzaStage, StanzaState};
 use tokio_xmpp::xmlstream::Timeouts;
 use tokio_xmpp::{Client, Event, IqRequest, IqResponse, Stanza};
 
-use crate::message::{chat_message, displayed_marker, handle_message, outgoing_chat};
+use crate::message::{call_signal, chat_message, displayed_marker, handle_message, outgoing_chat};
 use crate::{XmppConfig, XmppEvent, XmppEventKind};
 
 pub(crate) enum Command {
     Send { id: String, to: Jid, body: String },
+    CallSignal { id: String, to: Jid, payload: String },
     ChatState { to: Jid, state: ChatState },
     Displayed { to: Jid, id: String },
     Ping(oneshot::Sender<anyhow::Result<u64>>),
@@ -104,6 +105,14 @@ pub(crate) async fn run(
                             ev.id = Some(id);
                             emit(ev);
                         }
+                    }
+                }
+                Some(Command::CallSignal { id, to, payload }) => {
+                    if let Err(e) = client.send_stanza(call_signal(id.clone(), to, payload).into()).await {
+                        log::warn!("call signal failed: {e}");
+                        let mut ev = XmppEvent::new(XmppEventKind::SendFailed);
+                        ev.id = Some(id);
+                        emit(ev);
                     }
                 }
                 Some(Command::ChatState { to, state }) => {
@@ -265,6 +274,22 @@ mod tests {
         .unwrap();
         let read = wait_for(&mut alice_events, XmppEventKind::Displayed).await;
         assert_eq!(read.id.as_deref(), Some("test-1"));
+
+        let payload = format!(r#"{{"t":"call_inv","room":"call-test-{}"}}"#, std::process::id());
+        alice
+            .send(Command::CallSignal {
+                id: "call-1".into(),
+                to: Jid::new("bob@localhost").unwrap(),
+                payload: payload.clone(),
+            })
+            .unwrap();
+        loop {
+            let signal = wait_for(&mut bob_events, XmppEventKind::CallSignal).await;
+            if signal.text.as_deref() == Some(payload.as_str()) {
+                assert!(signal.jid.unwrap().starts_with("alice@localhost"));
+                break;
+            }
+        }
 
         alice.send(Command::Close).unwrap();
         bob.send(Command::Close).unwrap();
