@@ -66,3 +66,6 @@ service-account*.json
 
 # Local dev server settings, including the LiveKit dev secret
 /config/dev.json
+
+# Local reference copies of other Skylar repos (large, may hold local secrets)
+/skylar reference/

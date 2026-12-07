@@ -16,6 +16,24 @@ Mobile (Android and iOS) is out of scope. The blueprint (`docs/Skylar Messenger 
 - Do not add mobile builds to CI.
 - Web support is best-effort. If a feature cannot work on web (for example native FFI to the Rust core, xmpp-rs, or OS key storage), keep it desktop-only behind a `kIsWeb` check or conditional import rather than blocking desktop work. The blueprint plans the production web client as a separate React app, so do not bend the desktop architecture to fit Flutter web.
 
+## Updating the XMPP library
+
+The XMPP client is xmpp-rs (`tokio-xmpp` + `xmpp-parsers`), pinned to exact versions in `rust/skylar_bridge/Cargo.toml`. It ships a breaking release roughly once a year. An update is never Rust-only: always carry it through to the app side in the same change.
+
+- **Rust:** `rust/skylar_bridge/src/api/xmpp.rs` is the only file that may use xmpp-rs. Keep its public API (`XmppSession`, `XmppConfig`, `XmppEvent`, `XmppEventKind`) stable where possible, and absorb library changes inside it.
+- **Bindings:** if that API changes, run `flutter_rust_bridge_codegen generate` and commit the regenerated `lib/src/rust/` and `rust/skylar_bridge/src/frb_generated.rs`.
+- **Dart:** update everything that consumes the API:
+  - `lib/features/xmpp/` (`XmppClient`, `XmppController`);
+  - `lib/features/chats/data/xmpp_chat_repository.dart`;
+  - the UI that shows connection state (Settings dev panel, sidebar).
+- **Fakes:** update the test fakes that implement those interfaces (`test/xmpp_controller_test.dart`, `test/xmpp_chat_repository_test.dart`).
+- **Verify against the dev server, not only unit tests:**
+  - `cargo test -- --ignored` in `rust/skylar_bridge` (with `SKYLAR_XMPP_HOST` set);
+  - `flutter test`;
+  - `integration_test/dev_server_test.dart` and `integration_test/app_e2e_test.dart` on macOS.
+- **Other platforms:** check that the native build still works on Windows and Linux, since earlier xmpp-rs releases broke the Windows build.
+- **Docs:** note behaviour changes (reconnect, stream resumption, new or removed features) in `docs/spikes/xmpp-rs-features.md`.
+
 ## Never commit secrets
 
 Sensitive information must never be stored in this repository or shipped inside the app bundle. This covers, among others:

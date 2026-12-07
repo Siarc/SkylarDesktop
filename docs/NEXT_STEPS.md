@@ -1,18 +1,68 @@
-# Next steps (as of 2026-12-03)
+# Skylar Desktop plan (updated 2026-12-07)
 
-## State
-- UI redesigned (sidebar, chat list, conversation, calls stage, link screen, settings; light and dark).
-- Developer sign-in to the local ejabberd; chats run over XMPP in plain text with real ticks (server ack, delivery receipt, read marker) and typing indicators.
-- LiveKit calls: the call button in a chat joins room `dm-<a>-<b>`; tested with two participants.
-- Tests passing: `flutter test` (19), `integration_test/dev_server_test.dart` (3), `integration_test/app_e2e_test.dart` (UI end to end), and the Rust tests, including the `--ignored` live-server tests.
-- **Not committed yet.** Everything since commit `b2a1aa6` is uncommitted on `develop`.
+## Where we are
+- Modern UI shell in light and dark (sidebar, chat list, conversation, call stage, link screen, settings).
+- Developer sign-in to the local comm-sdk ejabberd (debug builds, `config/dev.json`). Chats run over XMPP (xmpp-rs / tokio-xmpp 6.0) in plain text, with server acks, delivery receipts, read markers and typing indicators.
+- LiveKit test calls (`livekit_client` 2.14.0) with dev-signed tokens, not encrypted yet.
+- Tests: `flutter test`, the integration tests against the dev servers (`integration_test/`), and the Rust tests (`cargo test -- --ignored` for the live ones).
 
-## To do
-1. Review and commit the current work to `develop`.
-2. Presence: contacts never show "online" because there are no roster subscriptions. Add roster fetch and subscription (or a shared roster on the dev server).
-3. Message history (MAM) and persistence: chats are lost on restart.
-4. Call invite and ringing over XMPP. Today both sides must press call to meet in the same room.
-5. Check a real camera and microphone call by hand (the tests join without media to avoid the permission prompts).
-6. Windows and Linux builds of the Rust XMPP and LiveKit parts: untested, needs CI on `main` or a machine.
-7. Decide the call encryption design: the blueprint's per-sender key via LiveKit's key provider, or Android's `skylar-callcrypto`.
-8. Wire spec plus the Rust encryption core (needed before talking to the Android app in its own encrypted format).
+## Decisions so far
+- **Encryption core:** a new Rust core, ported from skylar-crypto's C++ v2 engine (reference copy in `../skylar reference/skylar-crypto`). It becomes the single core for desktop, Android, iOS and later web. It uses the open-source crates libsignal depends on (libcrux ML-KEM, dalek, RustCrypto), never libsignal's own code.
+- **Protocol:** port v2 now (PQXDH, Double Ratchet, groups, attachments), and add the Triple Ratchet later as protocol v3.
+- **Calls:** LiveKit's own frame encryption with per-sender keys, configured exactly like Android:
+  - HKDF, 256-bit keys, salt `"SkylarCallFrameKey/v1"`;
+  - VP8 video, Opus audio without RED;
+  - raw keys per identity `"<bare JID>#<hex>"`.
+- **Key rotation:** the blueprint's design stays: a fresh key every 10–30 s and on join/leave, sent over the encrypted chat, switching index once everyone has it, with LiveKit's own ratchet off. Android will adopt the same.
+- **AES-256 on Flutter:** `livekit_client` and `webrtc_interface` stay unmodified; we use the public `BaseKeyProvider` constructor and a `KeyProviderOptions` subclass that adds `keySize`. Only `flutter_webrtc`'s native code needs a patch (a fork through `dependency_overrides`, sent upstream), because it never passes a key size to WebRTC. The macOS WebRTC framework already supports 256-bit.
+- **XMPP:** keep xmpp-rs, pinned. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
+
+## Open decisions
+1. Where the Rust core lives: a new `skylar-core` repo (recommended, open source) or inside this repo.
+2. Rotation payload: a fresh seed through the core (keeps Android's HKDF derivation) or a raw random key.
+3. Who coordinates Android adopting the 10–30 s rotation.
+
+## Phases
+
+### 0. Housekeeping
+- Update the blueprint's crypto and call sections and `docs/spikes/livekit-e2ee-desktop.md` (its key-derivation advice and "128-bit only" verdict are outdated).
+- Windows and Linux CI builds, exercised by merging to `main`.
+
+### 1. Rust encryption core
+1. Port in order: primitives → identity, bundles, trust → PQXDH and Double Ratchet session → envelope (padding, sealed sender) → groups (sender keys) → attachments → local at rest, history archives, recovery codes → call key schedule (seed to LiveKit key).
+2. Prove it with the C++ test vectors and Wycheproof, live Rust↔C++ conversations through the C API (for phones still on the C++ build), fuzzing and `zeroize`.
+3. Bindings: `flutter_rust_bridge` (desktop), `uniffi` (Android, iOS), `wasm-bindgen` later.
+
+### 2. Calls matching Android
+1. Check whether LiveKit's prebuilt libwebrtc for Windows/Linux accepts a key size (this decides the size of the job).
+2. Patch `flutter_webrtc` 1.7.0 to pass `keySize`, and move to `livekit_client` 2.15.0.
+3. Configure the key provider as above; derive keys with the Rust core from the seeds in the encrypted `call_inv` / `call_acc` messages; rotate as decided.
+4. Ringing and an incoming-call window, call history, group calls (up to 32).
+5. Prove it with skylar-crypto's known-answer vector and a real desktop↔Android call.
+
+### 3. XMPP layer (xmpp-rs)
+1. Answer server queries (ping, disco#info, caps), add timeouts on every request, add reconnect jitter, stop on a wrong password.
+2. Roster and the per-device presence map (contacts never show online today).
+3. Carbons, then message history (MAM) with duplicate removal.
+4. Group chats: occupants, rejoin after reconnect, admin lists.
+5. File upload (encrypted first) and avatars.
+6. Move receipts, typing, corrections and replies into the encrypted envelope.
+
+### 4. Desktop security and storage (needs phase 1)
+- OS key storage (Keychain, DPAPI, Secret Service with a fallback).
+- An encrypted local database and local full-text search.
+- A key directory client (HTTP keydir v2 today) and safety-number verification.
+
+### 5. Real device linking (blocked on the Skylar API and the phone app)
+QR linking where the phone signs the device list, history transfer, a device pass instead of a password, unlinking, and auto-logout after 14 days.
+
+### 6. Feature parity and polish
+- Android features: delete for everyone, reactions, polls, view-once, disappearing messages, voice notes, link previews.
+- Desktop integration: notifications with reply, tray icon and badge.
+- Shipping: auto-update, signing and notarization, Linux packages, the other 8 languages, accessibility.
+
+## Next up
+1. Phase 0 doc updates.
+2. The Windows/Linux libwebrtc key-size check.
+3. Phase 1: Rust core primitives and test vectors.
+4. Alongside it, phase 2: the `flutter_webrtc` patch on macOS.
