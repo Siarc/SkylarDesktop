@@ -167,9 +167,16 @@ class XmppController extends Notifier<XmppState>
 
   /// Signs in to the dev server from [DevConfig]. Completes with the bound
   /// JID, or throws a [StateError] with a readable reason.
+  ///
+  /// With [token] (the per-device "device pass" from phone sign-in) the
+  /// session logs in with SASL X-OAUTH2 and [password] is ignored. With
+  /// [resource] (the device id) it binds exactly that resource; otherwise
+  /// the server picks one.
   Future<String> signIn({
     required String username,
-    required String password,
+    String password = '',
+    String? token,
+    String? resource,
   }) async {
     final server = ref.read(xmppServerProvider);
     if (server == null) {
@@ -187,6 +194,8 @@ class XmppController extends Notifier<XmppState>
       XmppConfig(
         jid: account,
         password: password,
+        token: token,
+        resource: resource,
         host: server.host,
         port: server.port,
         allowPlaintext: server.plaintext,
@@ -194,7 +203,11 @@ class XmppController extends Notifier<XmppState>
       ),
     );
     state = XmppConnecting(account);
-    _log.add('Connecting to ${server.host}:${server.port} as $account');
+    _log.add(
+      'Connecting to ${server.host}:${server.port} as $account'
+      '${resource != null ? '/$resource' : ''}'
+      '${token != null ? ' with a device token' : ''}',
+    );
 
     final first = _pendingSignIn = Completer<String>();
     _sub = client.events().listen(

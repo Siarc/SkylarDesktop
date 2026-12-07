@@ -5,6 +5,7 @@
 
 import 'api/call_crypto.dart';
 import 'api/core.dart';
+import 'api/e2ee.dart';
 import 'api/xmpp.dart';
 
 import 'dart:async';
@@ -71,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -171061649;
+  int get rustContentHash => -1331937627;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -117,10 +118,20 @@ abstract class RustLibApi extends BaseApi {
 
   CoreInfo crateApiCoreCoreInfo();
 
+  Future<CreatedDevice> crateApiE2EeCreateDevice({
+    required String user,
+    required String deviceId,
+    required BigInt now,
+  });
+
   Uint8List crateApiCallCryptoDeriveLivekitKey({
     required List<int> seed,
     required String callId,
     required int keyIndex,
+  });
+
+  Future<DeviceBundle> crateApiE2EeDeviceBundle({
+    required List<int> deviceKeys,
   });
 
   Uint8List crateApiCallCryptoGenerateCallSeed();
@@ -128,6 +139,17 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiCoreInitApp();
 
   String crateApiCallCryptoLivekitRatchetSalt();
+
+  Future<MaintainedDevice> crateApiE2EeMaintainDevice({
+    required List<int> deviceKeys,
+    required BigInt now,
+  });
+
+  Future<NewOneTimeKeys> crateApiE2EeNewOneTimeKeys({
+    required List<int> deviceKeys,
+    required OneTimeKeyKind kind,
+    required int count,
+  });
 
   BigInt crateApiCallCryptoNextRotationDelayMs();
 
@@ -431,6 +453,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "core_info", argNames: []);
 
   @override
+  Future<CreatedDevice> crateApiE2EeCreateDevice({
+    required String user,
+    required String deviceId,
+    required BigInt now,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(user, serializer);
+          sse_encode_String(deviceId, serializer);
+          sse_encode_u_64(now, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_created_device,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiE2EeCreateDeviceConstMeta,
+        argValues: [user, deviceId, now],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiE2EeCreateDeviceConstMeta => const TaskConstMeta(
+    debugName: "create_device",
+    argNames: ["user", "deviceId", "now"],
+  );
+
+  @override
   Uint8List crateApiCallCryptoDeriveLivekitKey({
     required List<int> seed,
     required String callId,
@@ -443,7 +501,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(seed, serializer);
           sse_encode_String(callId, serializer);
           sse_encode_u_32(keyIndex, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -463,12 +521,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<DeviceBundle> crateApiE2EeDeviceBundle({
+    required List<int> deviceKeys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(deviceKeys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_device_bundle,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiE2EeDeviceBundleConstMeta,
+        argValues: [deviceKeys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiE2EeDeviceBundleConstMeta =>
+      const TaskConstMeta(debugName: "device_bundle", argNames: ["deviceKeys"]);
+
+  @override
   Uint8List crateApiCallCryptoGenerateCallSeed() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -493,7 +581,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 14,
             port: port_,
           );
         },
@@ -517,7 +605,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -534,12 +622,82 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "livekit_ratchet_salt", argNames: []);
 
   @override
+  Future<MaintainedDevice> crateApiE2EeMaintainDevice({
+    required List<int> deviceKeys,
+    required BigInt now,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(deviceKeys, serializer);
+          sse_encode_u_64(now, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_maintained_device,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiE2EeMaintainDeviceConstMeta,
+        argValues: [deviceKeys, now],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiE2EeMaintainDeviceConstMeta => const TaskConstMeta(
+    debugName: "maintain_device",
+    argNames: ["deviceKeys", "now"],
+  );
+
+  @override
+  Future<NewOneTimeKeys> crateApiE2EeNewOneTimeKeys({
+    required List<int> deviceKeys,
+    required OneTimeKeyKind kind,
+    required int count,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(deviceKeys, serializer);
+          sse_encode_one_time_key_kind(kind, serializer);
+          sse_encode_u_16(count, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_new_one_time_keys,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiE2EeNewOneTimeKeysConstMeta,
+        argValues: [deviceKeys, kind, count],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiE2EeNewOneTimeKeysConstMeta => const TaskConstMeta(
+    debugName: "new_one_time_keys",
+    argNames: ["deviceKeys", "kind", "count"],
+  );
+
+  @override
   BigInt crateApiCallCryptoNextRotationDelayMs() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
@@ -634,9 +792,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CreatedDevice dco_decode_created_device(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CreatedDevice(
+      deviceKeys: dco_decode_list_prim_u_8_strict(arr[0]),
+      bundle: dco_decode_list_prim_u_8_strict(arr[1]),
+      bundleExpires: dco_decode_u_64(arr[2]),
+    );
+  }
+
+  @protected
+  DeviceBundle dco_decode_device_bundle(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return DeviceBundle(
+      bundle: dco_decode_list_prim_u_8_strict(arr[0]),
+      expires: dco_decode_u_64(arr[1]),
+    );
+  }
+
+  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  List<OneTimeKeyUpload> dco_decode_list_one_time_key_upload(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_one_time_key_upload).toList();
   }
 
   @protected
@@ -649,6 +838,66 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  MaintainedDevice dco_decode_maintained_device(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MaintainedDevice(
+      deviceKeys: dco_decode_list_prim_u_8_strict(arr[0]),
+      bundleChanged: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
+  NewOneTimeKeys dco_decode_new_one_time_keys(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return NewOneTimeKeys(
+      deviceKeys: dco_decode_list_prim_u_8_strict(arr[0]),
+      batch: dco_decode_one_time_key_batch(arr[1]),
+    );
+  }
+
+  @protected
+  OneTimeKeyBatch dco_decode_one_time_key_batch(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return OneTimeKeyBatch(
+      batchId: dco_decode_u_32(arr[0]),
+      kind: dco_decode_one_time_key_kind(arr[1]),
+      count: dco_decode_u_16(arr[2]),
+      root: dco_decode_list_prim_u_8_strict(arr[3]),
+      signature: dco_decode_list_prim_u_8_strict(arr[4]),
+      keys: dco_decode_list_one_time_key_upload(arr[5]),
+    );
+  }
+
+  @protected
+  OneTimeKeyKind dco_decode_one_time_key_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return OneTimeKeyKind.values[raw as int];
+  }
+
+  @protected
+  OneTimeKeyUpload dco_decode_one_time_key_upload(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return OneTimeKeyUpload(
+      index: dco_decode_u_16(arr[0]),
+      keyId: dco_decode_u_32(arr[1]),
+      key: dco_decode_list_prim_u_8_strict(arr[2]),
+      path: dco_decode_list_prim_u_8_strict(arr[3]),
+    );
   }
 
   @protected
@@ -697,15 +946,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   XmppConfig dco_decode_xmpp_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return XmppConfig(
       jid: dco_decode_String(arr[0]),
       password: dco_decode_String(arr[1]),
-      host: dco_decode_String(arr[2]),
-      port: dco_decode_u_16(arr[3]),
-      allowPlaintext: dco_decode_bool(arr[4]),
-      connectTimeoutSecs: dco_decode_u_32(arr[5]),
+      token: dco_decode_opt_String(arr[2]),
+      resource: dco_decode_opt_String(arr[3]),
+      host: dco_decode_String(arr[4]),
+      port: dco_decode_u_16(arr[5]),
+      allowPlaintext: dco_decode_bool(arr[6]),
+      connectTimeoutSecs: dco_decode_u_32(arr[7]),
     );
   }
 
@@ -815,9 +1066,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CreatedDevice sse_decode_created_device(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_deviceKeys = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_bundle = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_bundleExpires = sse_decode_u_64(deserializer);
+    return CreatedDevice(
+      deviceKeys: var_deviceKeys,
+      bundle: var_bundle,
+      bundleExpires: var_bundleExpires,
+    );
+  }
+
+  @protected
+  DeviceBundle sse_decode_device_bundle(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bundle = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_expires = sse_decode_u_64(deserializer);
+    return DeviceBundle(bundle: var_bundle, expires: var_expires);
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  List<OneTimeKeyUpload> sse_decode_list_one_time_key_upload(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <OneTimeKeyUpload>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_one_time_key_upload(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -832,6 +1118,68 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  MaintainedDevice sse_decode_maintained_device(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_deviceKeys = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_bundleChanged = sse_decode_bool(deserializer);
+    return MaintainedDevice(
+      deviceKeys: var_deviceKeys,
+      bundleChanged: var_bundleChanged,
+    );
+  }
+
+  @protected
+  NewOneTimeKeys sse_decode_new_one_time_keys(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_deviceKeys = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_batch = sse_decode_one_time_key_batch(deserializer);
+    return NewOneTimeKeys(deviceKeys: var_deviceKeys, batch: var_batch);
+  }
+
+  @protected
+  OneTimeKeyBatch sse_decode_one_time_key_batch(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_batchId = sse_decode_u_32(deserializer);
+    var var_kind = sse_decode_one_time_key_kind(deserializer);
+    var var_count = sse_decode_u_16(deserializer);
+    var var_root = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_signature = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_keys = sse_decode_list_one_time_key_upload(deserializer);
+    return OneTimeKeyBatch(
+      batchId: var_batchId,
+      kind: var_kind,
+      count: var_count,
+      root: var_root,
+      signature: var_signature,
+      keys: var_keys,
+    );
+  }
+
+  @protected
+  OneTimeKeyKind sse_decode_one_time_key_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return OneTimeKeyKind.values[inner];
+  }
+
+  @protected
+  OneTimeKeyUpload sse_decode_one_time_key_upload(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_index = sse_decode_u_16(deserializer);
+    var var_keyId = sse_decode_u_32(deserializer);
+    var var_key = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_path = sse_decode_list_prim_u_8_strict(deserializer);
+    return OneTimeKeyUpload(
+      index: var_index,
+      keyId: var_keyId,
+      key: var_key,
+      path: var_path,
+    );
   }
 
   @protected
@@ -885,6 +1233,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_jid = sse_decode_String(deserializer);
     var var_password = sse_decode_String(deserializer);
+    var var_token = sse_decode_opt_String(deserializer);
+    var var_resource = sse_decode_opt_String(deserializer);
     var var_host = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_allowPlaintext = sse_decode_bool(deserializer);
@@ -892,6 +1242,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return XmppConfig(
       jid: var_jid,
       password: var_password,
+      token: var_token,
+      resource: var_resource,
       host: var_host,
       port: var_port,
       allowPlaintext: var_allowPlaintext,
@@ -1020,9 +1372,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_created_device(CreatedDevice self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.deviceKeys, serializer);
+    sse_encode_list_prim_u_8_strict(self.bundle, serializer);
+    sse_encode_u_64(self.bundleExpires, serializer);
+  }
+
+  @protected
+  void sse_encode_device_bundle(DeviceBundle self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.bundle, serializer);
+    sse_encode_u_64(self.expires, serializer);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_list_one_time_key_upload(
+    List<OneTimeKeyUpload> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_one_time_key_upload(item, serializer);
+    }
   }
 
   @protected
@@ -1045,6 +1424,61 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_maintained_device(
+    MaintainedDevice self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.deviceKeys, serializer);
+    sse_encode_bool(self.bundleChanged, serializer);
+  }
+
+  @protected
+  void sse_encode_new_one_time_keys(
+    NewOneTimeKeys self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.deviceKeys, serializer);
+    sse_encode_one_time_key_batch(self.batch, serializer);
+  }
+
+  @protected
+  void sse_encode_one_time_key_batch(
+    OneTimeKeyBatch self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.batchId, serializer);
+    sse_encode_one_time_key_kind(self.kind, serializer);
+    sse_encode_u_16(self.count, serializer);
+    sse_encode_list_prim_u_8_strict(self.root, serializer);
+    sse_encode_list_prim_u_8_strict(self.signature, serializer);
+    sse_encode_list_one_time_key_upload(self.keys, serializer);
+  }
+
+  @protected
+  void sse_encode_one_time_key_kind(
+    OneTimeKeyKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_one_time_key_upload(
+    OneTimeKeyUpload self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self.index, serializer);
+    sse_encode_u_32(self.keyId, serializer);
+    sse_encode_list_prim_u_8_strict(self.key, serializer);
+    sse_encode_list_prim_u_8_strict(self.path, serializer);
   }
 
   @protected
@@ -1097,6 +1531,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.jid, serializer);
     sse_encode_String(self.password, serializer);
+    sse_encode_opt_String(self.token, serializer);
+    sse_encode_opt_String(self.resource, serializer);
     sse_encode_String(self.host, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_bool(self.allowPlaintext, serializer);

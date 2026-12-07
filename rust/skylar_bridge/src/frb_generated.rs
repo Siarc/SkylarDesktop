@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -171061649;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1331937627;
 
 // Section: executor
 
@@ -483,6 +483,44 @@ fn wire__crate__api__core__core_info_impl(
         },
     )
 }
+fn wire__crate__api__e2ee__create_device_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "create_device",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_user = <String>::sse_decode(&mut deserializer);
+            let api_device_id = <String>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::e2ee::create_device(api_user, api_device_id, api_now)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__call_crypto__derive_livekit_key_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -518,6 +556,41 @@ fn wire__crate__api__call_crypto__derive_livekit_key_impl(
                     std::result::Result::Ok(output_ok)
                 })(),
             )
+        },
+    )
+}
+fn wire__crate__api__e2ee__device_bundle_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "device_bundle",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::e2ee::device_bundle(api_device_keys)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -612,6 +685,84 @@ fn wire__crate__api__call_crypto__livekit_ratchet_salt_impl(
                 let output_ok = Ok::<_, ()>(crate::api::call_crypto::livekit_ratchet_salt())?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__e2ee__maintain_device_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "maintain_device",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::e2ee::maintain_device(api_device_keys, api_now)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__new_one_time_keys_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "new_one_time_keys",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::e2ee::OneTimeKeyKind>::sse_decode(&mut deserializer);
+            let api_count = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::e2ee::new_one_time_keys(
+                            api_device_keys,
+                            api_kind,
+                            api_count,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -722,10 +873,50 @@ impl SseDecode for crate::api::core::CoreInfo {
     }
 }
 
+impl SseDecode for crate::api::e2ee::CreatedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_deviceKeys = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_bundle = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_bundleExpires = <u64>::sse_decode(deserializer);
+        return crate::api::e2ee::CreatedDevice {
+            device_keys: var_deviceKeys,
+            bundle: var_bundle,
+            bundle_expires: var_bundleExpires,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::DeviceBundle {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bundle = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_expires = <u64>::sse_decode(deserializer);
+        return crate::api::e2ee::DeviceBundle {
+            bundle: var_bundle,
+            expires: var_expires,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for Vec<crate::api::e2ee::OneTimeKeyUpload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::e2ee::OneTimeKeyUpload>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
     }
 }
 
@@ -738,6 +929,78 @@ impl SseDecode for Vec<u8> {
             ans_.push(<u8>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::e2ee::MaintainedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_deviceKeys = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_bundleChanged = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::MaintainedDevice {
+            device_keys: var_deviceKeys,
+            bundle_changed: var_bundleChanged,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::NewOneTimeKeys {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_deviceKeys = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_batch = <crate::api::e2ee::OneTimeKeyBatch>::sse_decode(deserializer);
+        return crate::api::e2ee::NewOneTimeKeys {
+            device_keys: var_deviceKeys,
+            batch: var_batch,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_batchId = <u32>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::e2ee::OneTimeKeyKind>::sse_decode(deserializer);
+        let mut var_count = <u16>::sse_decode(deserializer);
+        let mut var_root = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_signature = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_keys = <Vec<crate::api::e2ee::OneTimeKeyUpload>>::sse_decode(deserializer);
+        return crate::api::e2ee::OneTimeKeyBatch {
+            batch_id: var_batchId,
+            kind: var_kind,
+            count: var_count,
+            root: var_root,
+            signature: var_signature,
+            keys: var_keys,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::e2ee::OneTimeKeyKind::X25519,
+            1 => crate::api::e2ee::OneTimeKeyKind::MlKem768,
+            _ => unreachable!("Invalid variant for OneTimeKeyKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyUpload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_index = <u16>::sse_decode(deserializer);
+        let mut var_keyId = <u32>::sse_decode(deserializer);
+        let mut var_key = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_path = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::e2ee::OneTimeKeyUpload {
+            index: var_index,
+            key_id: var_keyId,
+            key: var_key,
+            path: var_path,
+        };
     }
 }
 
@@ -797,6 +1060,8 @@ impl SseDecode for crate::api::xmpp::XmppConfig {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_jid = <String>::sse_decode(deserializer);
         let mut var_password = <String>::sse_decode(deserializer);
+        let mut var_token = <Option<String>>::sse_decode(deserializer);
+        let mut var_resource = <Option<String>>::sse_decode(deserializer);
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_allowPlaintext = <bool>::sse_decode(deserializer);
@@ -804,6 +1069,8 @@ impl SseDecode for crate::api::xmpp::XmppConfig {
         return crate::api::xmpp::XmppConfig {
             jid: var_jid,
             password: var_password,
+            token: var_token,
+            resource: var_resource,
             host: var_host,
             port: var_port,
             allow_plaintext: var_allowPlaintext,
@@ -865,7 +1132,11 @@ fn pde_ffi_dispatcher_primary_impl(
     match func_id {
         2 => wire__crate__api__xmpp__XmppSession_events_impl(port, ptr, rust_vec_len, data_len),
         4 => wire__crate__api__xmpp__XmppSession_ping_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__e2ee__create_device_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__e2ee__device_bundle_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__e2ee__maintain_device_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__e2ee__new_one_time_keys_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -885,10 +1156,10 @@ fn pde_ffi_dispatcher_sync_impl(
         7 => wire__crate__api__xmpp__XmppSession_send_displayed_impl(ptr, rust_vec_len, data_len),
         8 => wire__crate__api__xmpp__XmppSession_send_message_impl(ptr, rust_vec_len, data_len),
         9 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
-        14 => {
+        11 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
+        18 => {
             wire__crate__api__call_crypto__next_rotation_delay_ms_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -930,11 +1201,167 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::CoreInfo> for crate::ap
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::CreatedDevice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device_keys.into_into_dart().into_dart(),
+            self.bundle.into_into_dart().into_dart(),
+            self.bundle_expires.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::CreatedDevice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::CreatedDevice>
+    for crate::api::e2ee::CreatedDevice
+{
+    fn into_into_dart(self) -> crate::api::e2ee::CreatedDevice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::DeviceBundle {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.bundle.into_into_dart().into_dart(),
+            self.expires.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::DeviceBundle
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::DeviceBundle>
+    for crate::api::e2ee::DeviceBundle
+{
+    fn into_into_dart(self) -> crate::api::e2ee::DeviceBundle {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::MaintainedDevice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device_keys.into_into_dart().into_dart(),
+            self.bundle_changed.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::MaintainedDevice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::MaintainedDevice>
+    for crate::api::e2ee::MaintainedDevice
+{
+    fn into_into_dart(self) -> crate::api::e2ee::MaintainedDevice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::NewOneTimeKeys {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device_keys.into_into_dart().into_dart(),
+            self.batch.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::NewOneTimeKeys
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::NewOneTimeKeys>
+    for crate::api::e2ee::NewOneTimeKeys
+{
+    fn into_into_dart(self) -> crate::api::e2ee::NewOneTimeKeys {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyBatch {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.batch_id.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.root.into_into_dart().into_dart(),
+            self.signature.into_into_dart().into_dart(),
+            self.keys.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyBatch
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyBatch>
+    for crate::api::e2ee::OneTimeKeyBatch
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyBatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::X25519 => 0.into_dart(),
+            Self::MlKem768 => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyKind>
+    for crate::api::e2ee::OneTimeKeyKind
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyUpload {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.index.into_into_dart().into_dart(),
+            self.key_id.into_into_dart().into_dart(),
+            self.key.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyUpload
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyUpload>
+    for crate::api::e2ee::OneTimeKeyUpload
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyUpload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::xmpp::XmppConfig {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.jid.into_into_dart().into_dart(),
             self.password.into_into_dart().into_dart(),
+            self.token.into_into_dart().into_dart(),
+            self.resource.into_into_dart().into_dart(),
             self.host.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.allow_plaintext.into_into_dart().into_dart(),
@@ -1062,10 +1489,37 @@ impl SseEncode for crate::api::core::CoreInfo {
     }
 }
 
+impl SseEncode for crate::api::e2ee::CreatedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.device_keys, serializer);
+        <Vec<u8>>::sse_encode(self.bundle, serializer);
+        <u64>::sse_encode(self.bundle_expires, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::DeviceBundle {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.bundle, serializer);
+        <u64>::sse_encode(self.expires, serializer);
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for Vec<crate::api::e2ee::OneTimeKeyUpload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::e2ee::OneTimeKeyUpload>::sse_encode(item, serializer);
+        }
     }
 }
 
@@ -1076,6 +1530,60 @@ impl SseEncode for Vec<u8> {
         for item in self {
             <u8>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::e2ee::MaintainedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.device_keys, serializer);
+        <bool>::sse_encode(self.bundle_changed, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::NewOneTimeKeys {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.device_keys, serializer);
+        <crate::api::e2ee::OneTimeKeyBatch>::sse_encode(self.batch, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.batch_id, serializer);
+        <crate::api::e2ee::OneTimeKeyKind>::sse_encode(self.kind, serializer);
+        <u16>::sse_encode(self.count, serializer);
+        <Vec<u8>>::sse_encode(self.root, serializer);
+        <Vec<u8>>::sse_encode(self.signature, serializer);
+        <Vec<crate::api::e2ee::OneTimeKeyUpload>>::sse_encode(self.keys, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::e2ee::OneTimeKeyKind::X25519 => 0,
+                crate::api::e2ee::OneTimeKeyKind::MlKem768 => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyUpload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u16>::sse_encode(self.index, serializer);
+        <u32>::sse_encode(self.key_id, serializer);
+        <Vec<u8>>::sse_encode(self.key, serializer);
+        <Vec<u8>>::sse_encode(self.path, serializer);
     }
 }
 
@@ -1137,6 +1645,8 @@ impl SseEncode for crate::api::xmpp::XmppConfig {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.jid, serializer);
         <String>::sse_encode(self.password, serializer);
+        <Option<String>>::sse_encode(self.token, serializer);
+        <Option<String>>::sse_encode(self.resource, serializer);
         <String>::sse_encode(self.host, serializer);
         <u16>::sse_encode(self.port, serializer);
         <bool>::sse_encode(self.allow_plaintext, serializer);

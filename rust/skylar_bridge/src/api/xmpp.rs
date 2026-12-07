@@ -15,10 +15,20 @@ use skylar_xmpp_core as core;
 use crate::frb_generated::StreamSink;
 
 /// How to reach and sign in to the server.
+///
+/// Sign in with the account `password` (dev server), or with the per-device
+/// OAuth `token` Skylar's server issues at phone sign-in (SASL X-OAUTH2).
 pub struct XmppConfig {
-    /// Account, e.g. `alice@localhost`.
+    /// Account, e.g. `alice@localhost` (bare JID, no resource).
     pub jid: String,
+    /// Account password. Ignored when `token` is set.
     pub password: String,
+    /// Per-device ejabberd OAuth token ("device pass"). When set, sign in
+    /// with SASL X-OAUTH2 only; `password` is ignored.
+    pub token: Option<String>,
+    /// Resource to bind, e.g. the device id. When set, the session binds
+    /// exactly this resource; when null, the server picks one.
+    pub resource: Option<String>,
     /// Host or IP to connect to. Separate from the JID domain: the dev server
     /// uses domain `localhost` but is reached on the Mac's LAN IP.
     pub host: String,
@@ -35,6 +45,8 @@ impl From<XmppConfig> for core::XmppConfig {
         core::XmppConfig {
             jid: c.jid,
             password: c.password,
+            token: c.token,
+            resource: c.resource,
             host: c.host,
             port: c.port,
             allow_plaintext: c.allow_plaintext,
@@ -47,7 +59,8 @@ impl From<XmppConfig> for core::XmppConfig {
 pub enum XmppEventKind {
     /// Connecting, or reconnecting after the link dropped.
     Connecting,
-    /// Signed in. `jid` is the full bound JID, `resumed` tells whether a
+    /// Signed in. `jid` is the full bound JID (its resource is
+    /// `XmppConfig::resource` when that was set), `resumed` tells whether a
     /// dropped stream was resumed (XEP-0198) rather than started fresh.
     Online,
     /// The first sign-in failed; `text` says why. The session has stopped.
@@ -183,5 +196,38 @@ impl XmppSession {
     #[flutter_rust_bridge::frb(sync)]
     pub fn close(&self) {
         self.inner.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(token: Option<&str>, resource: Option<&str>) -> XmppConfig {
+        XmppConfig {
+            jid: "alice@localhost".into(),
+            password: "pw".into(),
+            token: token.map(Into::into),
+            resource: resource.map(Into::into),
+            host: "10.0.0.5".into(),
+            port: 5222,
+            allow_plaintext: true,
+            connect_timeout_secs: 10,
+        }
+    }
+
+    #[test]
+    fn config_maps_field_for_field() {
+        let c: core::XmppConfig = config(Some("device-pass"), Some("dev-1")).into();
+        assert_eq!(c.jid, "alice@localhost");
+        assert_eq!(c.password, "pw");
+        assert_eq!(c.token.as_deref(), Some("device-pass"));
+        assert_eq!(c.resource.as_deref(), Some("dev-1"));
+        assert_eq!((c.host.as_str(), c.port), ("10.0.0.5", 5222));
+        assert!(c.allow_plaintext);
+        assert_eq!(c.connect_timeout_secs, 10);
+
+        let c: core::XmppConfig = config(None, None).into();
+        assert!(c.token.is_none() && c.resource.is_none());
     }
 }

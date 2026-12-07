@@ -43,10 +43,23 @@ abstract class XmppSession implements RustOpaqueInterface {
 }
 
 /// How to reach and sign in to the server.
+///
+/// Sign in with the account `password` (dev server), or with the per-device
+/// OAuth `token` Skylar's server issues at phone sign-in (SASL X-OAUTH2).
 class XmppConfig {
-  /// Account, e.g. `alice@localhost`.
+  /// Account, e.g. `alice@localhost` (bare JID, no resource).
   final String jid;
+
+  /// Account password. Ignored when `token` is set.
   final String password;
+
+  /// Per-device ejabberd OAuth token ("device pass"). When set, sign in
+  /// with SASL X-OAUTH2 only; `password` is ignored.
+  final String? token;
+
+  /// Resource to bind, e.g. the device id. When set, the session binds
+  /// exactly this resource; when null, the server picks one.
+  final String? resource;
 
   /// Host or IP to connect to. Separate from the JID domain: the dev server
   /// uses domain `localhost` but is reached on the Mac's LAN IP.
@@ -63,6 +76,8 @@ class XmppConfig {
   const XmppConfig({
     required this.jid,
     required this.password,
+    this.token,
+    this.resource,
     required this.host,
     required this.port,
     required this.allowPlaintext,
@@ -73,6 +88,8 @@ class XmppConfig {
   int get hashCode =>
       jid.hashCode ^
       password.hashCode ^
+      token.hashCode ^
+      resource.hashCode ^
       host.hashCode ^
       port.hashCode ^
       allowPlaintext.hashCode ^
@@ -85,6 +102,8 @@ class XmppConfig {
           runtimeType == other.runtimeType &&
           jid == other.jid &&
           password == other.password &&
+          token == other.token &&
+          resource == other.resource &&
           host == other.host &&
           port == other.port &&
           allowPlaintext == other.allowPlaintext &&
@@ -136,7 +155,8 @@ enum XmppEventKind {
   /// Connecting, or reconnecting after the link dropped.
   connecting,
 
-  /// Signed in. `jid` is the full bound JID, `resumed` tells whether a
+  /// Signed in. `jid` is the full bound JID (its resource is
+  /// `XmppConfig::resource` when that was set), `resumed` tells whether a
   /// dropped stream was resumed (XEP-0198) rather than started fresh.
   online,
 

@@ -77,6 +77,9 @@ void main() {
   test('signs in, completing with the bound JID', () async {
     final result = controller().signIn(username: 'alice', password: 'pw');
     expect(client.config.jid, 'alice@localhost');
+    expect(client.config.password, 'pw');
+    expect(client.config.token, isNull);
+    expect(client.config.resource, isNull);
     expect(client.config.host, '10.0.0.5');
     expect(container.read(xmppControllerProvider), isA<XmppConnecting>());
 
@@ -87,6 +90,28 @@ void main() {
     expect(await controller().ping(), 7);
     controller().sendTestMessage(to: 'bob@localhost', body: 'hi');
     expect(client.sent, [('bob@localhost', 'hi')]);
+  });
+
+  test('signs in with a device token and binds the device id', () async {
+    final result = controller().signIn(
+      username: 'alice',
+      token: 'device-pass',
+      resource: 'dev-1',
+    );
+    expect(client.config.jid, 'alice@localhost');
+    expect(client.config.token, 'device-pass');
+    expect(client.config.resource, 'dev-1');
+    expect(client.config.password, isEmpty);
+
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/dev-1');
+    expect(await result, 'alice@localhost/dev-1');
+    expect(
+      container.read(xmppLogProvider).map((e) => e.text),
+      contains(
+        'Connecting to 10.0.0.5:5222 as alice@localhost/dev-1 '
+        'with a device token',
+      ),
+    );
   });
 
   test(
