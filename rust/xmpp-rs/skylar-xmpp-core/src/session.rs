@@ -159,6 +159,8 @@ mod tests {
         let session = XmppSession::new(XmppConfig {
             jid: "alice@localhost".into(),
             password: String::new(),
+            token: None,
+            resource: None,
             host: "127.0.0.1".into(),
             port: 5222,
             allow_plaintext: true,
@@ -174,6 +176,8 @@ mod tests {
         let session = XmppSession::new(XmppConfig {
             jid: "alice@localhost".into(),
             password: String::new(),
+            token: None,
+            resource: None,
             host: "127.0.0.1".into(),
             port: 1,
             allow_plaintext: true,

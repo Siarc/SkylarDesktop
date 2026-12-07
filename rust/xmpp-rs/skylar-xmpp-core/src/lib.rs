@@ -20,6 +20,8 @@
 //! let session = XmppSession::new(XmppConfig {
 //!     jid: "alice@localhost".into(),
 //!     password: "secret".into(),
+//!     token: None,    // or Some(device token): X-OAUTH2 login
+//!     resource: None, // or Some(device id): bind exactly this resource
 //!     host: "192.168.1.10".into(),
 //!     port: 5222,
 //!     allow_plaintext: false,
@@ -39,11 +41,24 @@ mod worker;
 pub use session::XmppSession;
 
 /// How to reach and sign in to the server.
-#[derive(Debug, Clone)]
+///
+/// Two ways to sign in: with the account `password` (the dev server today),
+/// or with a per-device OAuth `token` that Skylar's server issues at phone
+/// sign-in (SASL X-OAUTH2; revocable per device). Flat `Option` fields
+/// rather than an enum, so every binding layer maps them directly.
+#[derive(Clone)]
 pub struct XmppConfig {
-    /// Account, e.g. `alice@localhost`.
+    /// Account, e.g. `alice@localhost` (bare JID, no resource).
     pub jid: String,
+    /// Account password. Ignored when `token` is set.
     pub password: String,
+    /// Per-device ejabberd OAuth token ("device pass"). When set, sign in
+    /// with SASL X-OAUTH2 and only that; `password` is ignored.
+    pub token: Option<String>,
+    /// Resource to bind, e.g. the device id. When set, the session binds
+    /// exactly this resource (a full JID `jid/resource`); when `None`, the
+    /// server picks one.
+    pub resource: Option<String>,
     /// Host or IP to connect to. Separate from the JID domain: the dev server
     /// uses domain `localhost` but is reached on the Mac's LAN IP.
     pub host: String,
@@ -55,11 +70,29 @@ pub struct XmppConfig {
     pub connect_timeout_secs: u32,
 }
 
+/// Never prints the password or token.
+impl std::fmt::Debug for XmppConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let hidden = |set: bool| if set { "<hidden>" } else { "<none>" };
+        f.debug_struct("XmppConfig")
+            .field("jid", &self.jid)
+            .field("password", &hidden(!self.password.is_empty()))
+            .field("token", &hidden(self.token.is_some()))
+            .field("resource", &self.resource)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("allow_plaintext", &self.allow_plaintext)
+            .field("connect_timeout_secs", &self.connect_timeout_secs)
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XmppEventKind {
     /// Connecting, or reconnecting after the link dropped.
     Connecting,
-    /// Signed in. `jid` is the full bound JID, `resumed` tells whether a
+    /// Signed in. `jid` is the full bound JID (its resource is
+    /// `XmppConfig::resource` when that was set), `resumed` tells whether a
     /// dropped stream was resumed (XEP-0198) rather than started fresh.
     Online,
     /// The first sign-in failed; `text` says why. The session has stopped.
