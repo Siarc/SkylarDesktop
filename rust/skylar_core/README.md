@@ -14,11 +14,28 @@ This crate lives in the Skylar Desktop repo for now, but is set up so it can mov
 ## Rules
 
 - Written from the published specifications and our own C++ code. Never from libsignal's code (AGPL). Using the crates libsignal depends on is fine: libcrux ML-KEM, the dalek crates, RustCrypto.
-- Byte-compatible with skylar-crypto v2 while phones still run the C++ build: prove it with its test vectors and live Rust↔C++ tests.
+- Follows skylar-crypto's v2 specification (`MESSAGE_CRYPTO_V2_DESIGN.md`, `MESSAGE_CRYPTO_V2_FORMATS.md`). Working with the C++ engine is not a goal right now (decided 2026-12-07): the Rust core must work with itself. The spec's reference vectors are still checked, as an independent proof that the implementation is right.
 - Every key type wipes itself on drop (`zeroize`).
+
+## What works (phase 1, first part)
+
+- Primitives: SHA-256, HMAC, HKDF, AES-256-GCM, X25519, Ed25519 (`primitives`), ML-KEM-768 and ML-DSA-65 through libcrux (`pq`).
+- Device keys: X25519 identity, ML-DSA-65 signing key, signed prekeys and last-resort ML-KEM prekeys that rotate every 7 days, sealed-sender keys, one-time prekey batches signed once through a Merkle root (`v2::keys`, `v2::device`).
+- Bundles: signed, checked for user, device, expiry and a pinned signing key ("safety number changed").
+- Session start: PQXDH v2 (X25519 + ML-KEM-768), signed by the initiator with ML-DSA-65 (`v2::session_start`).
+- Double Ratchet v2 with a post-quantum step every 50 messages or 24 hours per direction, out-of-order delivery (up to 2,000 skipped keys), replay refusal, and transactional state: a refused message never changes the state (`v2::ratchet`).
+- Padding to size buckets, and storage formats for device keys and sessions.
+- Call key schedule (`call`).
+
+Apps use `v2::Device` (own keys and bundles) and `v2::Session` (one per peer device): `Session::initiate`, `Device::accept`, `Session::encrypt` / `decrypt`, and `encode` / `decode` for storage.
+
+Not yet: sealed sender, groups, attachments, archives, local storage encryption, safety-number display.
 
 ## Test
 
 ```bash
 cargo test
 ```
+
+- `tests/vectors_v1.rs`, `tests/vectors_v2.rs`: the spec's reference vectors, byte for byte (ML-KEM, ML-DSA, encoding, every derivation, bundles, batches, session start, a 26-step ratchet conversation including every stored state).
+- `tests/conversation.rs`: two devices talking through the public API with real randomness: restarts, loss, reordering, duplicates, tampering, handshake replay, a changed signing key, post-quantum steps and key rotation.
