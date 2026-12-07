@@ -25,19 +25,29 @@ Mobile (Android and iOS) is out of scope. The blueprint (`docs/Skylar Messenger 
 - Commit changes to `rust/skylar_core/` separately from app changes, so `git subtree split` gives it a clean history.
 - Never copy or read libsignal's code (AGPL). Its dependency crates (libcrux, dalek, RustCrypto) are fine.
 
+## Rust XMPP core
+
+`rust/xmpp-rs` is a copy of the xmpp-rs repository (no upstream history) plus Skylar's XMPP crate, `rust/xmpp-rs/skylar-xmpp-core`. The desktop, Android and iOS apps share that crate. Like the encryption core, it lives here for now but must stay ready to move to its own repository, separate from the encryption core:
+
+- `skylar-xmpp-core` holds all XMPP logic and never depends on Flutter, flutter_rust_bridge, `skylar_bridge`, the encryption core or any other part of this repo. Binding layers (flutter_rust_bridge here, UniFFI for mobile later) only forward calls and events.
+- Everything Skylar adds stays inside `rust/xmpp-rs/`.
+- `rust/xmpp-rs/SKYLAR_UPSTREAM.md` records the upstream commit the copy is based on and every Skylar change to an upstream file. Update it in the same commit as the change.
+- Keep edits to upstream crates small and self-contained. Prefer putting code in `skylar-xmpp-core` over changing upstream files.
+- Commit upstream imports (`git subtree pull --squash`) on their own, separate from Skylar edits and from app changes. Commit changes inside `rust/xmpp-rs/` separately from app changes.
+
 ## Updating the XMPP library
 
-The XMPP client is xmpp-rs (`tokio-xmpp` + `xmpp-parsers`), pinned to exact versions in `rust/skylar_bridge/Cargo.toml`. It ships a breaking release roughly once a year. An update is never Rust-only: always carry it through to the app side in the same change.
+Taking a newer upstream xmpp-rs (`tokio-xmpp` + `xmpp-parsers`) follows `rust/xmpp-rs/SKYLAR_UPSTREAM.md`. Upstream ships a breaking release roughly once a year. An update is never Rust-only: always carry it through to the app side in the same change.
 
-- **Rust:** `rust/skylar_bridge/src/api/xmpp.rs` is the only file that may use xmpp-rs. Keep its public API (`XmppSession`, `XmppConfig`, `XmppEvent`, `XmppEventKind`) stable where possible, and absorb library changes inside it.
-- **Bindings:** if that API changes, run `flutter_rust_bridge_codegen generate` and commit the regenerated `lib/src/rust/` and `rust/skylar_bridge/src/frb_generated.rs`.
+- **Rust:** `skylar-xmpp-core` is the only crate that may use xmpp-rs; `rust/skylar_bridge/src/api/xmpp.rs` only uses `skylar-xmpp-core`. Keep the core's public API (`XmppSession`, `XmppConfig`, `XmppEvent`, `XmppEventKind`) stable where possible, and absorb library changes inside it. The bridge mirrors those types field for field.
+- **Bindings:** if the bridge API changes, run `flutter_rust_bridge_codegen generate` and commit the regenerated `lib/src/rust/` and `rust/skylar_bridge/src/frb_generated.rs`.
 - **Dart:** update everything that consumes the API:
   - `lib/features/xmpp/` (`XmppClient`, `XmppController`);
   - `lib/features/chats/data/xmpp_chat_repository.dart`;
   - the UI that shows connection state (Settings dev panel, sidebar).
 - **Fakes:** update the test fakes that implement those interfaces (`test/xmpp_controller_test.dart`, `test/xmpp_chat_repository_test.dart`).
 - **Verify against the dev server, not only unit tests:**
-  - `cargo test -- --ignored` in `rust/skylar_bridge` (with `SKYLAR_XMPP_HOST` set);
+  - `cargo test -p skylar-xmpp-core -- --ignored` in `rust/xmpp-rs` (with `SKYLAR_XMPP_HOST` set);
   - `flutter test`;
   - `integration_test/dev_server_test.dart` and `integration_test/app_e2e_test.dart` on macOS.
 - **Other platforms:** check that the native build still works on Windows and Linux, since earlier xmpp-rs releases broke the Windows build.

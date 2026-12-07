@@ -19,7 +19,11 @@
   - A rotation sends the new key to everyone over the encrypted chat at the next index. The sender switches with `setKeyIndex` only once everyone has it. Old keys are deleted; indices wrap in LiveKit's 16-slot ring.
   - LiveKit's own ratchet is off (`ratchetWindowSize: 0`). Android must adopt the same scheme and range; today it ratchets in place every 5 min.
 - **AES-256 on Flutter:** `livekit_client` and `webrtc_interface` stay unmodified; we use the public `BaseKeyProvider` constructor and a `KeyProviderOptions` subclass that adds `keySize`. Only `flutter_webrtc`'s native code needs a patch (a fork through `dependency_overrides`, sent upstream), because it never passes a key size to WebRTC. The macOS WebRTC framework already supports 256-bit.
-- **XMPP:** keep xmpp-rs, pinned. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
+- **XMPP:** keep xmpp-rs. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
+- **XMPP core and repositories (decided 2026-12-07):** one Rust XMPP core for desktop, Android and iOS, in a different repository from the encryption core.
+  - The whole xmpp-rs repository is copied into `rust/xmpp-rs` without upstream history, at upstream commit `1710a6f` (tokio-xmpp 6.0.0). `rust/xmpp-rs/SKYLAR_UPSTREAM.md` records the base commit and every Skylar change, so upstream updates can be merged later.
+  - Skylar's XMPP logic lives in `rust/xmpp-rs/skylar-xmpp-core`, with no Flutter code. Each app has a thin binding (flutter_rust_bridge here, UniFFI for mobile).
+  - Each app links both cores into one native library (here `skylar_bridge`; on mobile a small glue crate), to avoid duplicate Rust runtimes and iOS link errors.
 
 - **Where the core lives (decided 2026-12-07):** inside this repo at `rust/skylar_core`, kept standalone so it can move to its own repository unchanged (see its README).
 - **Rotation payload (decided 2026-12-07):** each rotation sends a fresh 32-byte seed; the Rust core derives the LiveKit key from it with HKDF, as Android does today.
@@ -73,6 +77,7 @@ QR linking where the phone signs the device list, history transfer, a device pas
 - **Rust core started** (`rust/skylar_core`): primitives (SHA-256, HMAC, HKDF, AES-256-GCM, X25519, Ed25519) match skylar-crypto's v1 BouncyCastle vectors; the call key schedule matches its known answers (the same ones Android checks). Key material is zeroized.
 - **Call encryption on**: `flutter_webrtc` 1.7.0 vendored and patched (`packages/flutter_webrtc/SKYLAR_PATCH.md`), `livekit_client` 2.15.0, key provider with HKDF and 256-bit keys, VP8 and Opus without RED, identities `"<bare JID>#<hex>"`, unencrypted remote tracks refused. Verified on macOS (encrypted end-to-end test). Windows and Linux refuse 256-bit and fail closed until LiveKit's libwebrtc supports the key size.
 - **Seeds are still dev seeds** (`dev_call_seeds.dart`, debug builds only, not secure). Real seeds need call invite/accept signalling over XMPP inside the Skylar envelope, and rotation every 30–60 s.
+- **XMPP core extracted** (`rust/xmpp-rs/skylar-xmpp-core`): xmpp-rs copied in at upstream `1710a6f`, our XMPP logic moved out of the Flutter bridge into a shared crate with its own unit tests. The Dart API is unchanged.
 - **Audit done**, findings fixed: key providers disposed after calls, join/leave races, offline messages lost before the chat screen opened, failed messages shown as read, error bounces shown as chats, dev secret compiled out of release builds.
 
 ## Next up

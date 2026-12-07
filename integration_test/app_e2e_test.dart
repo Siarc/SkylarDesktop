@@ -145,10 +145,13 @@ void main() {
           .byWidgetPredicate((w) => w is StatusTicks && w.status == s)
           .evaluate()
           .isNotEmpty;
-      // bob's client sends a delivery receipt automatically.
+      // bob's client sends a delivery receipt automatically. Another bob
+      // client that is already showing this chat (e.g. a copy of the app
+      // left open) may mark it read at once, so read counts too.
       await pumpUntil(
         tester,
-        () => hasTick(MessageStatus.delivered),
+        () =>
+            hasTick(MessageStatus.delivered) || hasTick(MessageStatus.read),
         what: 'delivered ticks',
       );
 

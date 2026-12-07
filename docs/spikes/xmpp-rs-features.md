@@ -2,6 +2,8 @@
 
 Date: 2026-12-03. Target: Flutter desktop (Windows, macOS, Linux) calling Rust via flutter_rust_bridge; server is ejabberd.
 
+> **Update 2026-12-07:** xmpp-rs is no longer pulled from crates.io. The whole repository is copied into `rust/xmpp-rs` at upstream commit `1710a6f` (the release of the versions below), and Skylar's XMPP logic moved into `rust/xmpp-rs/skylar-xmpp-core`, shared by the desktop, Android and iOS apps. Behaviour is unchanged. See `rust/xmpp-rs/SKYLAR_UPSTREAM.md`.
+
 ## Versions examined
 
 | Crate | Latest release | Released | License | Links |
