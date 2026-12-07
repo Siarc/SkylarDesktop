@@ -1,0 +1,101 @@
+{
+  "@@locale": "en",
+  "appTitle": "Skylar",
+  "navChats": "Chats",
+  "navCalls": "Calls",
+  "navSettings": "Settings",
+  "linkTitle": "Use Skylar on this computer",
+  "linkStep1": "Open Skylar on your phone",
+  "linkStep2": "Tap Settings, then Linked devices",
+  "linkStep3": "Tap Link a device and point your phone at this screen",
+  "linkQrRefreshes": "The code refreshes in {seconds} s",
+  "@linkQrRefreshes": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "linkWaiting": "Linking… keep Skylar open on your phone",
+  "linkFailed": "Linking failed. Try again.",
+  "linkRetry": "Try again",
+  "linkDevSimulate": "Simulate phone scan (dev only)",
+  "chatsSearchHint": "Search chats",
+  "chatsEmpty": "No chats yet",
+  "chatsSelectPrompt": "Select a chat to start messaging",
+  "chatsEncryptedNote": "Messages are end-to-end encrypted",
+  "chatsYou": "You",
+  "chatsTyping": "typing…",
+  "chatsOnline": "online",
+  "chatsLastSeen": "last seen {time}",
+  "@chatsLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatsMembers": "{count, plural, =1{1 member} other{{count} members}}",
+  "@chatsMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerHint": "Type a message",
+  "composerSend": "Send",
+  "composerAttach": "Attach",
+  "callVoice": "Voice call",
+  "callVideo": "Video call",
+  "callsComingSoon": "Calls arrive with LiveKit integration",
+  "settingsTheme": "Theme",
+  "settingsThemeSystem": "System",
+  "settingsThemeLight": "Light",
+  "settingsThemeDark": "Dark",
+  "settingsLanguage": "Language",
+  "settingsLanguageSystem": "System default",
+  "settingsUnlink": "Log out of this computer",
+  "settingsLinkedAs": "Linked as {deviceName}",
+  "@settingsLinkedAs": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatsToday": "Today",
+  "chatsYesterday": "Yesterday",
+  "chatsFilterAll": "All",
+  "chatsFilterUnread": "Unread",
+  "chatsFilterGroups": "Groups",
+  "chatsNewChat": "New chat",
+  "chatsNewChatHint": "Account, e.g. bob@localhost",
+  "chatsNewChatOpen": "Open chat",
+  "cancel": "Cancel",
+  "chatsNoMatches": "No chats match your search",
+  "homeWelcomeTitle": "Skylar for desktop",
+  "homeWelcomeBody": "Send and receive messages on your computer. Pick a chat on the left to get started.",
+  "linkHeroTitle": "Your chats, on a bigger screen",
+  "linkHeroBody": "Skylar on your computer stays in sync with your phone. Messages are end-to-end encrypted.",
+  "settingsAccount": "Account",
+  "settingsAppearance": "Appearance",
+  "settingsDeveloper": "Developer",
+  "settingsAbout": "About",
+  "callJoin": "Join call",
+  "callLeave": "Leave",
+  "callMute": "Mute",
+  "callUnmute": "Unmute",
+  "callCameraOff": "Turn camera off",
+  "callCameraOn": "Turn camera on",
+  "callParticipants": "{count, plural, =1{1 participant} other{{count} participants}}",
+  "@callParticipants": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "callWaiting": "Waiting for others to join…",
+  "callYou": "You"
+}

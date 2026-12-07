@@ -1,0 +1,26 @@
+import '../domain/models.dart';
+
+/// Everything the chat UI needs. The mock below backs it today; the real
+/// implementation will sit on xmpp-rs + the Rust core (via
+/// flutter_rust_bridge) and keep the same shape.
+abstract interface class ChatRepository {
+  /// All chats, most recent activity first. Emits on every change.
+  Stream<List<Chat>> watchChats();
+
+  /// Messages of one chat, oldest first. Emits on every change.
+  Stream<List<Message>> watchMessages(String chatId);
+
+  Future<void> sendText(String chatId, String text);
+
+  /// Makes sure a direct chat with [jid] exists and returns its id.
+  String openDirectChat(String jid);
+
+  /// Marks the chat read and, where the transport supports it, tells the
+  /// sender (read marker).
+  Future<void> markRead(String chatId);
+
+  /// Our own typing state in [chatId], for the other side's indicator.
+  void setTyping(String chatId, bool typing);
+
+  void dispose();
+}

@@ -1,0 +1,10 @@
+# gitleaks configuration: all default rules, plus one narrow allowlist.
+# Approved by the project owner on 2026-12-07.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public cryptographic test vectors (keys and nonces there are test data, not secrets)"
+paths = [
+  '''^rust/skylar_core/tests/vectors/''',
+]

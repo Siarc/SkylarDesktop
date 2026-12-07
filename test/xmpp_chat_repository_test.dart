@@ -1,0 +1,174 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:skylar_desktop/features/chats/data/xmpp_chat_repository.dart';
+import 'package:skylar_desktop/features/chats/domain/models.dart';
+import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
+import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
+
+class FakeTransport implements XmppChatTransport {
+  final controller = StreamController<XmppEvent>.broadcast();
+  final sent = <(String to, String body)>[];
+  final states = <(String to, String state)>[];
+  final displayed = <(String to, String id)>[];
+
+  void emit(XmppEventKind kind, {String? jid, String? id, String? text}) =>
+      controller.add(
+        XmppEvent(
+          kind: kind,
+          jid: jid,
+          id: id,
+          text: text,
+          resumed: false,
+          available: kind == XmppEventKind.presence,
+        ),
+      );
+
+  @override
+  Stream<XmppEvent> get events => controller.stream;
+
+  @override
+  String sendChatMessage({required String to, required String body}) {
+    sent.add((to, body));
+    return 'm${sent.length}';
+  }
+
+  @override
+  void sendChatState({required String to, required String state}) =>
+      states.add((to, state));
+
+  @override
+  void sendDisplayed({required String to, required String id}) =>
+      displayed.add((to, id));
+}
+
+void main() {
+  late FakeTransport transport;
+  late XmppChatRepository repo;
+
+  setUp(() {
+    transport = FakeTransport();
+    repo = XmppChatRepository(
+      transport: transport,
+      selfJid: 'alice@localhost',
+      contacts: const ['alice@localhost', 'bob@localhost', 'tonmoy@localhost'],
+    );
+  });
+  tearDown(() => repo.dispose());
+
+  Future<void> tick() => Future<void>.delayed(Duration.zero);
+
+  test('lists the dev contacts except ourselves', () async {
+    final chats = await repo.watchChats().first;
+    expect(chats.map((c) => c.id), ['bob@localhost', 'tonmoy@localhost']);
+    expect(chats.first.title, 'Bob');
+  });
+
+  test('outgoing ticks follow ack, receipt and read marker', () async {
+    await repo.sendText('bob@localhost', ' hello ');
+    expect(transport.sent, [('bob@localhost', 'hello')]);
+    Future<MessageStatus> status() async =>
+        (await repo.watchMessages('bob@localhost').first).single.status;
+
+    expect(await status(), MessageStatus.sending);
+    transport.emit(XmppEventKind.delivered, jid: 'bob@localhost/x', id: 'm1');
+    await tick();
+    expect(await status(), MessageStatus.delivered);
+    // A late server ack must not move it backwards.
+    transport.emit(XmppEventKind.acked, id: 'm1');
+    await tick();
+    expect(await status(), MessageStatus.delivered);
+    transport.emit(XmppEventKind.displayed, jid: 'bob@localhost/x', id: 'm1');
+    await tick();
+    expect(await status(), MessageStatus.read);
+  });
+
+  test(
+    'incoming message: typing clears, unread counts, read marker sent',
+    () async {
+      transport.emit(
+        XmppEventKind.chatState,
+        jid: 'bob@localhost/x',
+        text: 'composing',
+      );
+      await tick();
+      var bob = (await repo.watchChats().first).firstWhere(
+        (c) => c.id == 'bob@localhost',
+      );
+      expect(bob.typing, isTrue);
+
+      transport.emit(
+        XmppEventKind.message,
+        jid: 'bob@localhost/x',
+        id: 'b1',
+        text: 'hi alice',
+      );
+      await tick();
+      bob = (await repo.watchChats().first).first;
+      expect(bob.id, 'bob@localhost');
+      expect(bob.typing, isFalse);
+      expect(bob.unreadCount, 1);
+      expect(bob.lastMessage?.text, 'hi alice');
+
+      await repo.markRead('bob@localhost');
+      expect(transport.displayed, [('bob@localhost', 'b1')]);
+      await repo.markRead('bob@localhost');
+      expect(
+        transport.displayed,
+        hasLength(1),
+        reason: 'sent once per message',
+      );
+    },
+  );
+
+  test('a stranger writing creates a chat', () async {
+    transport.emit(
+      XmppEventKind.message,
+      jid: 'carol@localhost/r',
+      id: 'c1',
+      text: 'hey',
+    );
+    await tick();
+    final chats = await repo.watchChats().first;
+    expect(chats.first.id, 'carol@localhost');
+    expect(chats.first.title, 'Carol');
+  });
+
+  test('our typing state is sent once per change', () {
+    repo.setTyping('bob@localhost', true);
+    repo.setTyping('bob@localhost', true);
+    repo.setTyping('bob@localhost', false);
+    expect(transport.states, [
+      ('bob@localhost', 'composing'),
+      ('bob@localhost', 'paused'),
+    ]);
+  });
+
+  test('a read marker never turns a failed message into read', () async {
+    await repo.sendText('bob@localhost', 'first');
+    await repo.sendText('bob@localhost', 'second');
+    transport.emit(XmppEventKind.sendFailed, id: 'm1');
+    await tick();
+    transport.emit(XmppEventKind.displayed, jid: 'bob@localhost/x', id: 'm2');
+    await tick();
+    final msgs = await repo.watchMessages('bob@localhost').first;
+    expect(msgs[0].status, MessageStatus.failed);
+    expect(msgs[1].status, MessageStatus.read);
+  });
+
+  test('only the recipient can confirm delivery', () async {
+    await repo.sendText('bob@localhost', 'hi');
+    transport.emit(
+      XmppEventKind.delivered,
+      jid: 'tonmoy@localhost/x',
+      id: 'm1',
+    );
+    await tick();
+    var msgs = await repo.watchMessages('bob@localhost').first;
+    expect(msgs.single.status, MessageStatus.sending);
+    transport.emit(XmppEventKind.delivered, jid: 'bob@localhost/x', id: 'm1');
+    await tick();
+    msgs = await repo.watchMessages('bob@localhost').first;
+    expect(msgs.single.status, MessageStatus.delivered);
+  });
+}

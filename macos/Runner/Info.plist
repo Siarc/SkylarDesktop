@@ -28,5 +28,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Skylar uses the camera for video calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Skylar uses the microphone for voice and video calls.</string>
 </dict>
 </plist>

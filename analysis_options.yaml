@@ -12,13 +12,16 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - build/**
-    - android/**
-    - ios/**
+    - lib/l10n/generated/**
+    - lib/src/rust/**
+    - packages/**
+    - rust_builder/**
     - web/**
     - windows/**
     - macos/**
     - linux/**
 
+    - rust_builder/cargokit/**
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`

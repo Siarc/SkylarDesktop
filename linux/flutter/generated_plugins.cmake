@@ -3,9 +3,13 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  flutter_webrtc
+  livekit_client
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  jni
+  skylar_bridge
 )
 
 set(PLUGIN_BUNDLED_LIBRARIES)
