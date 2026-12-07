@@ -8,6 +8,12 @@
 //! bundles, PQXDH and the Double Ratchet, envelope, groups, attachments,
 //! local at rest and archives, call key schedule.
 
+pub mod call;
+pub mod error;
+pub mod primitives;
+
+pub use error::{Error, Result};
+
 /// Version of this crate.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
