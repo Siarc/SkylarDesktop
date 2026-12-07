@@ -24,8 +24,10 @@
 - **Where the core lives (decided 2026-12-07):** inside this repo at `rust/skylar_core`, kept standalone so it can move to its own repository unchanged (see its README).
 - **Rotation payload (decided 2026-12-07):** each rotation sends a fresh 32-byte seed; the Rust core derives the LiveKit key from it with HKDF, as Android does today.
 
+- **Android rotation (decided 2026-12-07):** the Android team adopts the same scheme themselves: fresh seeds every 30–60 s and on join/leave, with LiveKit's ratchet off (`ratchetWindowSize: 0`).
+
 ## Open decisions
-1. Who coordinates Android adopting the 30–60 s fresh-key rotation.
+None right now.
 
 ## Phases
 
