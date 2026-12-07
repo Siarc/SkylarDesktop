@@ -124,11 +124,31 @@ impl StanzaStream {
         timeouts: Timeouts,
         queue_depth: usize,
     ) -> Self {
+        Self::new_c2s_with_secret(
+            server,
+            jid,
+            sasl::common::Secret::password_plain(password),
+            timeouts,
+            queue_depth,
+        )
+    }
+
+    /// Like [`new_c2s`][`Self::new_c2s`], but authenticates with any SASL
+    /// secret, such as an OAuth 2.0 token
+    /// ([`Secret::oauth2_token`][`sasl::common::Secret::oauth2_token`]),
+    /// which is sent only through X-OAUTH2.
+    pub fn new_c2s_with_secret<C: ServerConnector>(
+        server: C,
+        jid: Jid,
+        secret: sasl::common::Secret,
+        timeouts: Timeouts,
+        queue_depth: usize,
+    ) -> Self {
         let reconnector = Box::new(
             move |_preferred_location: Option<String>, slot: oneshot::Sender<Connection>| {
                 let jid = jid.clone();
                 let server = server.clone();
-                let password = password.clone();
+                let secret = secret.clone();
                 tokio::spawn(async move {
                     const MAX_DELAY: Duration = Duration::new(30, 0);
                     let mut delay = Duration::new(1, 0);
@@ -137,7 +157,7 @@ impl StanzaStream {
                         match crate::client::login::client_auth(
                             server.clone(),
                             jid.clone(),
-                            password.clone(),
+                            secret.clone(),
                             timeouts,
                         )
                         .await

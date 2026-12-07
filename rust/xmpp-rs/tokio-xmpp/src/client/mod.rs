@@ -11,6 +11,7 @@ use crate::event::{ensure_stanza_id, Event};
 use crate::stanzastream::{self, StanzaStage, StanzaState, StanzaStream, StanzaToken};
 use crate::xmlstream::Timeouts;
 use crate::Stanza;
+use sasl::common::Secret;
 use std::io;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, Mutex};
@@ -237,6 +238,22 @@ impl Client {
             timeouts,
         )
     }
+
+    /// Like [`new_starttls`][`Self::new_starttls`], but logs in with an
+    /// OAuth 2.0 access token over SASL X-OAUTH2 instead of a password.
+    pub fn new_starttls_with_token<J: Into<Jid>, T: Into<String>>(
+        jid: J,
+        token: T,
+        dns_config: DnsConfig,
+        timeouts: Timeouts,
+    ) -> Self {
+        Self::new_with_connector_and_secret(
+            jid,
+            Secret::oauth2_token(token),
+            StartTlsServerConnector::from(dns_config),
+            timeouts,
+        )
+    }
 }
 
 #[cfg(feature = "insecure-tcp")]
@@ -255,6 +272,22 @@ impl Client {
             timeouts,
         )
     }
+
+    /// Like [`new_plaintext`][`Self::new_plaintext`], but logs in with an
+    /// OAuth 2.0 access token over SASL X-OAUTH2 instead of a password.
+    pub fn new_plaintext_with_token<J: Into<Jid>, T: Into<String>>(
+        jid: J,
+        token: T,
+        dns_config: DnsConfig,
+        timeouts: Timeouts,
+    ) -> Self {
+        Self::new_with_connector_and_secret(
+            jid,
+            Secret::oauth2_token(token),
+            TcpServerConnector::from(dns_config),
+            timeouts,
+        )
+    }
 }
 
 impl Client {
@@ -265,7 +298,24 @@ impl Client {
         connector: C,
         timeouts: Timeouts,
     ) -> Self {
-        let stream = StanzaStream::new_c2s(connector, jid.into(), password.into(), timeouts, 16);
+        Self::new_with_connector_and_secret(
+            jid,
+            Secret::password_plain(password),
+            connector,
+            timeouts,
+        )
+    }
+
+    /// Start a new client that authenticates with any SASL secret: a
+    /// password ([`Secret::password_plain`]) or an OAuth 2.0 token
+    /// ([`Secret::oauth2_token`]), which is sent only through X-OAUTH2.
+    pub fn new_with_connector_and_secret<J: Into<Jid>, C: ServerConnector>(
+        jid: J,
+        secret: Secret,
+        connector: C,
+        timeouts: Timeouts,
+    ) -> Self {
+        let stream = StanzaStream::new_c2s_with_secret(connector, jid.into(), secret, timeouts, 16);
         let (stream_tx, stream_rx) = stream.split();
 
         let iq_response_tracker = iq::IqResponseTracker::new();

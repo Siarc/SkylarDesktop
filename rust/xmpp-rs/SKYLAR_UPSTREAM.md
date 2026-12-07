@@ -23,6 +23,16 @@ Every change Skylar makes to upstream files is listed here, so it can be checked
 | `Cargo.toml` | Added `skylar-xmpp-core` to the workspace `members` | Builds Skylar's crate with the rest of the workspace |
 | `skylar-xmpp-core/` | New crate (not upstream) | Skylar's XMPP client logic, shared by the desktop, Android and iOS apps |
 | `SKYLAR_UPSTREAM.md` | New file (not upstream) | This record |
+| `sasl/src/common/mod.rs` | Added `Secret::OAuth2Token`, `Secret::oauth2_token` and `Credentials::with_oauth2_token` | Lets a device log in with its own revocable ejabberd OAuth token instead of the account password |
+| `sasl/src/client/mod.rs` | Added `MechanismError::XOAuth2RequiresUsername` and `XOAuth2RequiresToken` | Errors for the new X-OAUTH2 mechanism |
+| `sasl/src/client/mechanisms/mod.rs` | Declared and exported `XOAuth2` | Exposes the new mechanism like the others |
+| `sasl/src/client/mechanisms/x_oauth2.rs` | New file: client X-OAUTH2 mechanism (`\0 username \0 token`) with unit tests | Token login against ejabberd |
+| `parsers/src/sasl.rs` | Added `Mechanism::XOAuth2` (`X-OAUTH2`) and a parse/serialise test | tokio-xmpp sends `<auth mechanism='X-OAUTH2'>` through this enum |
+| `tokio-xmpp/src/client/login.rs` | `auth`: with a token secret, tries only X-OAUTH2; otherwise the upstream order (SCRAM-SHA-256, SCRAM-SHA-1, PLAIN, ANONYMOUS). Mechanisms that cannot use the credentials are skipped instead of `unwrap()`-panicking. `client_auth` takes a `Secret` instead of a password and no longer panics on a JID without a local part | Never send a token through PLAIN/SCRAM; a non-password secret used to panic |
+| `tokio-xmpp/src/stanzastream/mod.rs` | Added `StanzaStream::new_c2s_with_secret`; `new_c2s` delegates to it | Carries a token through reconnects |
+| `tokio-xmpp/src/client/mod.rs` | Added `Client::new_with_connector_and_secret`, `new_starttls_with_token`, `new_plaintext_with_token`; `new_with_connector` delegates | Public way to build a token-authenticated `Client`; password constructors unchanged |
+| `tokio-xmpp/src/lib.rs` | `pub use sasl;` | Callers can name `sasl::common::Secret`/`Credentials` without their own `sasl` dependency |
+| `tokio-xmpp/tests/x_oauth2.rs` | New file: offline mechanism-selection tests and ignored live tests against the dev server | Proves token-only X-OAUTH2, unchanged password order, no panics, and a real login |
 
 Upstream files are otherwise unchanged. Keep edits to existing crates small and self-contained, so later upstream merges stay easy and fixes can be offered back to xmpp-rs.
 

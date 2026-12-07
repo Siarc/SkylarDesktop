@@ -58,6 +58,13 @@ impl Credentials {
         self
     }
 
+    /// Creates a new Credentials with the specified OAuth 2.0 access token, for
+    /// token mechanisms such as X-OAUTH2.
+    pub fn with_oauth2_token<T: Into<String>>(mut self, token: T) -> Credentials {
+        self.secret = Secret::oauth2_token(token);
+        self
+    }
+
     /// Creates a new Credentials with the specified channel binding.
     pub fn with_channel_binding(mut self, channel_binding: ChannelBinding) -> Credentials {
         self.channel_binding = channel_binding;
@@ -72,11 +79,19 @@ pub enum Secret {
     None,
     /// Password required.
     Password(Password),
+    /// An OAuth 2.0 access token, for token mechanisms such as X-OAUTH2.
+    ///
+    /// Password mechanisms (PLAIN, SCRAM) refuse it.
+    OAuth2Token(String),
 }
 
 impl Secret {
     pub fn password_plain<S: Into<String>>(password: S) -> Secret {
         Secret::Password(Password::Plain(password.into()))
+    }
+
+    pub fn oauth2_token<S: Into<String>>(token: S) -> Secret {
+        Secret::OAuth2Token(token.into())
     }
 
     pub fn password_pbkdf2<S: Into<String>>(

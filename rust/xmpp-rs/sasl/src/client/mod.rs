@@ -19,6 +19,9 @@ pub enum MechanismError {
     ScramRequiresUsername,
     ScramRequiresPassword,
 
+    XOAuth2RequiresUsername,
+    XOAuth2RequiresToken,
+
     CannotDecodeChallenge,
     NoServerNonce,
     NoServerSalt,
@@ -64,6 +67,9 @@ impl fmt::Display for MechanismError {
                 MechanismError::CannotGenerateNonce => "can't generate nonce",
                 MechanismError::ScramRequiresUsername => "SCRAM requires a username",
                 MechanismError::ScramRequiresPassword => "SCRAM requires a password",
+
+                MechanismError::XOAuth2RequiresUsername => "X-OAUTH2 requires a username",
+                MechanismError::XOAuth2RequiresToken => "X-OAUTH2 requires an OAuth 2.0 token",
 
                 MechanismError::CannotDecodeChallenge => "can't decode challenge",
                 MechanismError::NoServerNonce => "no server nonce",

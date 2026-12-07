@@ -38,6 +38,11 @@ generate_attribute!(
         /// Creates a temporary JID on login, which will be destroyed on
         /// disconnect.
         Anonymous => "ANONYMOUS",
+
+        /// Authenticates with an OAuth 2.0 access token instead of a
+        /// password, in a single step laid out like PLAIN. Offered by
+        /// ejabberd.
+        XOAuth2 => "X-OAUTH2",
     }
 );
 
@@ -232,6 +237,19 @@ mod tests {
         let auth = Auth::try_from(elem).unwrap();
         assert_eq!(auth.mechanism, Mechanism::Plain);
         assert!(auth.data.is_empty());
+    }
+
+    #[test]
+    fn x_oauth2() {
+        let elem: Element =
+            "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='X-OAUTH2'>AGFsaWNlAHRva2Vu</auth>"
+                .parse()
+                .unwrap();
+        let auth = Auth::try_from(elem).unwrap();
+        assert_eq!(auth.mechanism, Mechanism::XOAuth2);
+        assert_eq!(auth.data, b"\0alice\0token");
+        let elem: Element = auth.into();
+        assert_eq!(elem.attr("mechanism"), Some("X-OAUTH2"));
     }
 
     #[test]

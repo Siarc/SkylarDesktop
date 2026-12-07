@@ -108,6 +108,7 @@ compile_error!(
 extern crate alloc;
 
 pub use parsers::{jid, minidom};
+pub use sasl;
 pub use xmpp_parsers as parsers;
 
 #[cfg(any(feature = "ring", feature = "aws_lc_rs", feature = "ktls"))]

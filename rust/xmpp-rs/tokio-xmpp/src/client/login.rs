@@ -1,10 +1,10 @@
 use alloc::borrow::Cow;
 use core::str::FromStr;
 use futures::{SinkExt, StreamExt};
-use sasl::client::mechanisms::{Anonymous, Plain, Scram};
-use sasl::client::Mechanism;
+use sasl::client::mechanisms::{Anonymous, Plain, Scram, XOAuth2};
+use sasl::client::{Mechanism, MechanismError};
 use sasl::common::scram::{Sha1, Sha256};
-use sasl::common::Credentials;
+use sasl::common::{Credentials, Secret};
 use std::collections::BTreeSet;
 use std::io;
 use tokio::io::{AsyncBufRead, AsyncWrite};
@@ -28,20 +28,40 @@ use crate::{
 /// Uses the given `sasl_mechanisms` and `creds` to perform the full
 /// authentication handshake. As authentication ends with a stream reset,
 /// this returns the `stream` as [`InitiatingStream`] on success.
+///
+/// If `creds` hold an OAuth 2.0 token ([`Secret::OAuth2Token`]), only
+/// X-OAUTH2 is tried, so the token is never sent through a password
+/// mechanism. Mechanisms that cannot use `creds` are skipped.
 pub async fn auth<S: AsyncBufRead + AsyncWrite + Unpin>(
     mut stream: XmppStream<S>,
     sasl_mechanisms: BTreeSet<String>,
     creds: Credentials,
 ) -> Result<InitiatingStream<S>, Error> {
-    let local_mechs: Vec<Box<dyn Fn() -> Box<dyn Mechanism + Send + Sync> + Send>> = vec![
-        Box::new(|| Box::new(Scram::<Sha256>::from_credentials(creds.clone()).unwrap())),
-        Box::new(|| Box::new(Scram::<Sha1>::from_credentials(creds.clone()).unwrap())),
-        Box::new(|| Box::new(Plain::from_credentials(creds.clone()).unwrap())),
-        Box::new(|| Box::new(Anonymous::new())),
-    ];
+    type MechanismResult = Result<Box<dyn Mechanism + Send + Sync>, MechanismError>;
+    let local_mechs: Vec<Box<dyn Fn() -> MechanismResult + Send>> =
+        if let Secret::OAuth2Token(_) = creds.secret {
+            vec![Box::new(|| {
+                Ok(Box::new(XOAuth2::from_credentials(creds.clone())?))
+            })]
+        } else {
+            vec![
+                Box::new(|| Ok(Box::new(Scram::<Sha256>::from_credentials(creds.clone())?))),
+                Box::new(|| Ok(Box::new(Scram::<Sha1>::from_credentials(creds.clone())?))),
+                Box::new(|| Ok(Box::new(Plain::from_credentials(creds.clone())?))),
+                Box::new(|| Ok(Box::new(Anonymous::new()))),
+            ]
+        };
 
     for local_mech in local_mechs {
-        let mut mechanism = local_mech();
+        let mut mechanism = match local_mech() {
+            Ok(mechanism) => mechanism,
+            Err(MechanismError::CannotGenerateNonce) => {
+                return Err(AuthError::Sasl(MechanismError::CannotGenerateNonce).into())
+            }
+            // These credentials cannot drive this mechanism (wrong secret
+            // type or no username): try the next one.
+            Err(_) => continue,
+        };
         if sasl_mechanisms.contains(mechanism.name()) {
             let initial = mechanism.initial();
             let mechanism_name =
@@ -110,21 +130,23 @@ pub async fn auth<S: AsyncBufRead + AsyncWrite + Unpin>(
 }
 
 /// Authenticate to an XMPP server, but do not bind a resource.
+///
+/// `secret` is usually a password ([`Secret::password_plain`]) or an OAuth 2.0
+/// token ([`Secret::oauth2_token`]).
 pub async fn client_auth<C: ServerConnector>(
     server: C,
     jid: Jid,
-    password: String,
+    secret: Secret,
     timeouts: Timeouts,
 ) -> Result<(StreamFeatures, XmppStream<C::Stream>), Error> {
-    let username = jid.node().unwrap().as_str();
-
     let (xmpp_stream, channel_binding) = server.connect(&jid, ns::JABBER_CLIENT, timeouts).await?;
     let (features, xmpp_stream) = xmpp_stream.recv_features().await?;
 
-    let creds = Credentials::default()
-        .with_username(username)
-        .with_password(password)
-        .with_channel_binding(channel_binding);
+    let mut creds = Credentials::default().with_channel_binding(channel_binding);
+    if let Some(username) = jid.node() {
+        creds = creds.with_username(username.as_str());
+    }
+    creds.secret = secret;
     // Authenticated (unspecified) stream
     let stream = auth(xmpp_stream, features.sasl_mechanisms, creds).await?;
     let stream = stream
