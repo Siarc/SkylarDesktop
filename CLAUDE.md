@@ -16,6 +16,15 @@ Mobile (Android and iOS) is out of scope. The blueprint (`docs/Skylar Messenger 
 - Do not add mobile builds to CI.
 - Web support is best-effort. If a feature cannot work on web (for example native FFI to the Rust core, xmpp-rs, or OS key storage), keep it desktop-only behind a `kIsWeb` check or conditional import rather than blocking desktop work. The blueprint plans the production web client as a separate React app, so do not bend the desktop architecture to fit Flutter web.
 
+## Rust encryption core
+
+`rust/skylar_core` is the Skylar encryption core. It lives here for now but must stay ready to move to its own repository:
+
+- It never depends on Flutter, flutter_rust_bridge, `skylar_bridge` or any other part of this repo. Apps and bindings depend on it, never the reverse.
+- Everything it needs (tests, test vectors, `Cargo.lock`) stays inside its folder.
+- Commit changes to `rust/skylar_core/` separately from app changes, so `git subtree split` gives it a clean history.
+- Never copy or read libsignal's code (AGPL). Its dependency crates (libcrux, dalek, RustCrypto) are fine.
+
 ## Updating the XMPP library
 
 The XMPP client is xmpp-rs (`tokio-xmpp` + `xmpp-parsers`), pinned to exact versions in `rust/skylar_bridge/Cargo.toml`. It ships a breaking release roughly once a year. An update is never Rust-only: always carry it through to the app side in the same change.

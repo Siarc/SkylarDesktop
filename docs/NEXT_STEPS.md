@@ -21,10 +21,11 @@
 - **AES-256 on Flutter:** `livekit_client` and `webrtc_interface` stay unmodified; we use the public `BaseKeyProvider` constructor and a `KeyProviderOptions` subclass that adds `keySize`. Only `flutter_webrtc`'s native code needs a patch (a fork through `dependency_overrides`, sent upstream), because it never passes a key size to WebRTC. The macOS WebRTC framework already supports 256-bit.
 - **XMPP:** keep xmpp-rs, pinned. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
 
+- **Where the core lives (decided 2026-12-07):** inside this repo at `rust/skylar_core`, kept standalone so it can move to its own repository unchanged (see its README).
+- **Rotation payload (decided 2026-12-07):** each rotation sends a fresh 32-byte seed; the Rust core derives the LiveKit key from it with HKDF, as Android does today.
+
 ## Open decisions
-1. Where the Rust core lives: a new `skylar-core` repo (recommended, open source) or inside this repo.
-2. Rotation payload: a fresh seed through the core (keeps Android's HKDF derivation) or a raw random key.
-3. Who coordinates Android adopting the 30–60 s fresh-key rotation.
+1. Who coordinates Android adopting the 30–60 s fresh-key rotation.
 
 ## Phases
 

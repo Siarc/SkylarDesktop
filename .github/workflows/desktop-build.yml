@@ -69,6 +69,10 @@ jobs:
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
           fi
 
+      - name: Test Rust encryption core
+        working-directory: rust/skylar_core
+        run: cargo test --locked
+
       - name: Test Rust bridge
         working-directory: rust/skylar_bridge
         run: cargo test --locked
