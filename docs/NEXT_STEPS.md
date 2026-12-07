@@ -52,13 +52,62 @@ None right now.
 5. Ringing and an incoming-call window, call history, group calls (up to 32).
 6. Prove it with skylar-crypto's known-answer vector and a real desktop↔Android call.
 
-### 3. XMPP layer (xmpp-rs)
-1. Answer server queries (ping, disco#info, caps), add timeouts on every request, add reconnect jitter, stop on a wrong password.
-2. Roster and the per-device presence map (contacts never show online today).
-3. Carbons, then message history (MAM) with duplicate removal.
-4. Group chats: occupants, rejoin after reconnect, admin lists.
-5. File upload (encrypted first) and avatars.
-6. Move receipts, typing, corrections and replies into the encrypted envelope.
+### 3. XMPP layer (`skylar-xmpp-core`)
+All of this goes into `rust/xmpp-rs/skylar-xmpp-core`, so Android and iOS get it too. Changes to upstream xmpp-rs crates are recorded in `rust/xmpp-rs/SKYLAR_UPSTREAM.md`.
+
+Done so far: sign-in, automatic reconnect and XEP-0198 resumption with server acks, basic presence, 1:1 text with receipts (0184), read markers (0333) and typing (0085), call signals, ping (0199).
+
+**3a. Foundations (cheap, needed by everything else)**
+1. Answer every incoming request from the server (server pings, disco#info), with an error reply for anything unsupported, as XMPP requires.
+2. A general request/reply API with a timeout on every request (only ping has one today).
+3. Detect a wrong or revoked password at any time, not only on the first sign-in, and stop retrying.
+4. Reconnect jitter, "reconnect now" when the OS reports a network change, and a "connection unstable" signal for the UI.
+5. After a fresh (not resumed) session, re-send messages the server never acked; keep unsent messages across app restarts.
+6. Pinned server certificate, and direct TLS (XEP-0368) as an option.
+
+**3b. Encrypted envelope**
+
+7. Send and receive custom payloads in general (only call signals exist today), for the Skylar encrypted envelope.
+8. Move receipts, typing, corrections and replies into the envelope.
+
+**3c. Contacts and presence**
+
+9. Roster: fetch, live updates, subscription requests and approvals (replaces the hard-coded dev contacts).
+10. Presence per device, status text, last seen (0012).
+11. Avatars and profiles (0084 / vCard).
+12. Blocking (0191).
+
+**3d. Multi-device and history**
+
+13. Carbons (0280): own sent messages on other devices.
+14. Message history: MAM (0313) with paging (0059), catch-up after reconnect, duplicates removed by stanza id (0359).
+15. Client state indication (0352) when the app is in the background.
+
+**3e. Message features**
+
+16. Corrections (0308), retraction (0424), replies (0461), reactions (0444).
+
+**3f. Group chats (XEP-0045)**
+
+17. Join and leave, and rejoin after a reconnect.
+18. Group history through MAM.
+19. Members and admins (`muc#admin`; xmpp-parsers has no types for it yet, so we add them).
+20. Room creation and settings, invites, bookmarks (0402).
+
+**3g. Files and discovery**
+
+21. HTTP upload (0363) slots; files encrypted first.
+22. Service discovery and caps (0030, 0115), as replies and queries.
+
+**3h. Testing**
+
+23. Network-fault tests (drop the connection, switch networks, restart the server) with zero lost messages as the pass mark.
+24. Recorded stanza fixtures for unit tests, and the Android parity suite.
+
+**Later, outside the desktop app**
+
+25. Mobile: push registration (0357), UniFFI bindings, Android `.so` and iOS xcframework.
+26. Web: a WebSocket transport (tokio-xmpp has none), only if Flutter web ever needs this core.
 
 ### 4. Desktop security and storage (needs phase 1)
 - OS key storage (Keychain, DPAPI, Secret Service with a fallback).
