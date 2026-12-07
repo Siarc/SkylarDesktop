@@ -58,12 +58,12 @@ void main() {
     container.listen(callControllerProvider, (_, _) {});
     final calls = container.read(callControllerProvider.notifier);
 
-    await calls.join('integration-test', publish: false);
+    await calls.joinTestRoom('integration-test', publish: false);
     final state = container.read(callControllerProvider);
-    expect(state, isA<CallInRoom>(), reason: '$state');
-    final room = (state as CallInRoom).room;
+    expect(state, isA<CallActive>(), reason: '$state');
+    final room = (state as CallActive).room!;
     expect(room.connectionState, ConnectionState.connected);
     expect(room.name, 'integration-test');
-    await calls.leave();
+    await calls.hangUp();
   }, skip: DevConfig.livekitConfigured ? false : 'no dev LiveKit configured');
 }

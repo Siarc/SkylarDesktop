@@ -184,6 +184,7 @@ class XmppChatRepository implements ChatRepository {
           ),
         );
         _notify();
+      case XmppEventKind.callSignal: // handled by the call layer
       case XmppEventKind.connecting:
       case XmppEventKind.online:
       case XmppEventKind.connectFailed:

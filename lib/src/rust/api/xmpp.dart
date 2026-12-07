@@ -23,6 +23,11 @@ abstract class XmppSession implements RustOpaqueInterface {
   /// XEP-0199 ping to the server. Returns the round trip in milliseconds.
   Future<BigInt> ping();
 
+  /// Sends a call signal (ring, accept, decline, cancel, hang-up) and
+  /// returns its message id. `payload` arrives unchanged as the `text` of a
+  /// `CallSignal` event. Plain text for now: must not carry secrets.
+  String sendCallSignal({required String to, required String payload});
+
   /// Typing notification (XEP-0085). `state`: composing, paused, active,
   /// inactive or gone.
   void sendChatState({required String to, required String state});
@@ -166,4 +171,8 @@ enum XmppEventKind {
 
   /// The session ended after `close()`.
   closed,
+
+  /// A call signal arrived from `jid`; `text` is its payload, exactly as
+  /// sent with `send_call_signal`.
+  callSignal,
 }

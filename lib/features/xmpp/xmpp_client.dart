@@ -12,6 +12,10 @@ abstract interface class XmppClient {
   /// `delivered` and `displayed` events with that id.
   String sendMessage({required String to, required String body});
 
+  /// Call signal (ring, accept, decline, cancel, hang-up). [payload] arrives
+  /// unchanged as the `text` of a `callSignal` event. Returns its id.
+  String sendCallSignal({required String to, required String payload});
+
   /// XEP-0085: `composing`, `paused`, `active`, `inactive` or `gone`.
   void sendChatState({required String to, required String state});
 
@@ -38,6 +42,10 @@ class RustXmppClient implements XmppClient {
   @override
   String sendMessage({required String to, required String body}) =>
       _session.sendMessage(to: to, body: body);
+
+  @override
+  String sendCallSignal({required String to, required String payload}) =>
+      _session.sendCallSignal(to: to, payload: payload);
 
   @override
   void sendChatState({required String to, required String state}) =>

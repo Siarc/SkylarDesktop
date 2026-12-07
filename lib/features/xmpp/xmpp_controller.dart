@@ -91,7 +91,18 @@ abstract interface class XmppChatTransport {
   void sendDisplayed({required String to, required String id});
 }
 
-class XmppController extends Notifier<XmppState> implements XmppChatTransport {
+/// What the call layer needs from the XMPP connection.
+abstract interface class XmppCallTransport {
+  /// Every event from the current session (broadcast), replayed from the
+  /// start of the session to a new listener.
+  Stream<XmppEvent> get events;
+
+  /// Sends a call signal; throws when not connected.
+  void sendCallSignal({required String to, required String payload});
+}
+
+class XmppController extends Notifier<XmppState>
+    implements XmppChatTransport, XmppCallTransport {
   XmppClient? _client;
   StreamSubscription<XmppEvent>? _sub;
   Completer<String>? _pendingSignIn;
@@ -138,6 +149,11 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
   @override
   String sendChatMessage({required String to, required String body}) =>
       _connected().sendMessage(to: to, body: body);
+
+  @override
+  void sendCallSignal({required String to, required String payload}) {
+    _connected().sendCallSignal(to: to, payload: payload);
+  }
 
   @override
   void sendChatState({required String to, required String state}) =>
@@ -255,6 +271,8 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
         _log.add('${e.jid} is ${e.available ? 'online' : 'offline'}');
       case XmppEventKind.sendFailed:
         _log.add('Message ${e.id} failed${e.jid != null ? ' (${e.jid})' : ''}');
+      case XmppEventKind.callSignal:
+        _log.add('Call signal from ${e.jid}');
       case XmppEventKind.acked:
       case XmppEventKind.delivered:
       case XmppEventKind.displayed:

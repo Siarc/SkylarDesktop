@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/calls/presentation/call_overlay.dart';
 import '../../features/chats/application/chat_providers.dart';
 import '../../features/chats/presentation/widgets.dart';
 import '../../features/linking/application/linking_controller.dart';
@@ -9,7 +10,8 @@ import '../../features/xmpp/xmpp_controller.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 
-/// App frame: a slim sidebar with the main sections, and the page.
+/// App frame: a slim sidebar with the main sections, and the page. Calls
+/// (ringing, in a call) show over all of it.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.location, required this.child});
 
@@ -19,12 +21,14 @@ class HomeShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Row(
-        children: [
-          _Sidebar(location: location),
-          VerticalDivider(width: 1, color: context.surfaces.border),
-          Expanded(child: child),
-        ],
+      body: CallOverlay(
+        child: Row(
+          children: [
+            _Sidebar(location: location),
+            VerticalDivider(width: 1, color: context.surfaces.border),
+            Expanded(child: child),
+          ],
+        ),
       ),
     );
   }

@@ -2,13 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../calls/application/call_controller.dart';
-import '../../xmpp/xmpp_controller.dart';
 import '../application/chat_providers.dart';
 import '../domain/models.dart';
 import 'widgets.dart';
@@ -84,14 +82,9 @@ class _Header extends ConsumerWidget {
 
   final Chat chat;
 
-  void _call(BuildContext context, WidgetRef ref) {
-    final self = switch (ref.read(xmppControllerProvider)) {
-      XmppOnline(:final account) => account,
-      _ => 'me',
-    };
-    final room = directCallRoom(self, chat.peer?.jid ?? chat.id);
-    context.go(Uri(path: '/calls', queryParameters: {'room': room}).toString());
-  }
+  void _call(WidgetRef ref, {required bool video}) => ref
+      .read(callControllerProvider.notifier)
+      .startCall(chat.peer?.jid ?? chat.id, video: video);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -153,16 +146,18 @@ class _Header extends ConsumerWidget {
               ],
             ),
           ),
-          IconButton(
-            tooltip: l10n.callVideo,
-            icon: const Icon(Icons.videocam_outlined),
-            onPressed: () => _call(context, ref),
-          ),
-          IconButton(
-            tooltip: l10n.callVoice,
-            icon: const Icon(Icons.call_outlined),
-            onPressed: () => _call(context, ref),
-          ),
+          if (chat.kind == ChatKind.direct) ...[
+            IconButton(
+              tooltip: l10n.callVideo,
+              icon: const Icon(Icons.videocam_outlined),
+              onPressed: () => _call(ref, video: true),
+            ),
+            IconButton(
+              tooltip: l10n.callVoice,
+              icon: const Icon(Icons.call_outlined),
+              onPressed: () => _call(ref, video: false),
+            ),
+          ],
         ],
       ),
     );

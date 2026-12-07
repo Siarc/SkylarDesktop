@@ -23,6 +23,7 @@ import 'package:skylar_desktop/features/calls/application/call_controller.dart';
 import 'package:skylar_desktop/features/calls/data/dev_call_seeds.dart';
 import 'package:skylar_desktop/features/calls/data/dev_livekit_token.dart';
 import 'package:skylar_desktop/features/calls/data/skylar_e2ee.dart';
+import 'package:skylar_desktop/features/calls/domain/call_signal.dart';
 import 'package:skylar_desktop/features/chats/domain/models.dart';
 import 'package:skylar_desktop/features/chats/presentation/widgets.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
@@ -150,8 +151,7 @@ void main() {
       // left open) may mark it read at once, so read counts too.
       await pumpUntil(
         tester,
-        () =>
-            hasTick(MessageStatus.delivered) || hasTick(MessageStatus.read),
+        () => hasTick(MessageStatus.delivered) || hasTick(MessageStatus.read),
         what: 'delivered ticks',
       );
 
@@ -190,23 +190,55 @@ void main() {
       await shot(tester, '3_conversation');
 
       // --- calling -----------------------------------------------------
+      // alice places a video call from the chat header; it rings bob over
+      // XMPP with a fresh random room.
       await tester.tap(find.byTooltip('Video call'));
       await pumpUntil(
         tester,
-        () => app.read(callControllerProvider) is CallInRoom,
+        () => switch (app.read(callControllerProvider)) {
+          CallActive(:final room?) =>
+            room.connectionState == lk.ConnectionState.connected,
+          _ => false,
+        },
         timeout: const Duration(seconds: 30),
-        what: 'app to join the call',
+        what: 'app to join its room and ring',
       );
-      final room = (app.read(callControllerProvider) as CallInRoom).roomName;
-      expect(room, 'dm-alice-bob');
-      await shot(tester, '4_call_waiting');
-
-      final callState = app.read(callControllerProvider) as CallInRoom;
+      expect(find.text('Calling…'), findsOneWidget);
+      final invite = await () async {
+        final end = DateTime.now().add(const Duration(seconds: 15));
+        while (DateTime.now().isBefore(end)) {
+          for (final e in bobEvents) {
+            final signal = CallSignal.tryParse(e.text);
+            if (e.kind == XmppEventKind.callSignal &&
+                signal?.type == CallSignalType.invite) {
+              return signal!;
+            }
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+        }
+        fail('bob was not rung');
+      }();
+      final room = invite.callId;
+      expect(invite.video, isTrue);
+      expect(CallSignal.isValidCallId(room), isTrue);
+      final callState = app.read(callControllerProvider) as CallActive;
+      expect(callState.callId, room);
       expect(callState.encrypted, isTrue, reason: 'calls are encrypted');
-      expect(callState.room.e2eeManager, isNotNull);
+      expect(callState.room!.e2eeManager, isNotNull);
+      await shot(tester, '4_calling');
 
-      // bob joins with the same encryption settings (256-bit, HKDF) and the
-      // same dev seeds, from this test.
+      // bob answers: accept signal, then joins with the same encryption
+      // settings (256-bit, HKDF) and the same dev seeds, from this test.
+      bobXmpp.sendCallSignal(
+        to: 'alice@localhost',
+        payload: CallSignal(
+          type: CallSignalType.accept,
+          callId: room,
+          at: DateTime.now(),
+        ).encode(),
+      );
       final bobKeys = await tester.runAsync(SkylarE2ee.createKeyProvider);
       final bobRoom = lk.Room(roomOptions: SkylarE2ee.roomOptions(bobKeys!));
       addTearDown(() => tester.runAsync(bobRoom.dispose));
@@ -243,8 +275,11 @@ void main() {
       });
       await pumpUntil(
         tester,
-        () => find.textContaining('2 participants').evaluate().isNotEmpty,
-        what: 'bob to appear in the call',
+        () => switch (app.read(callControllerProvider)) {
+          CallActive(phase: CallPhase.connected) => true,
+          _ => false,
+        },
+        what: 'call to connect',
       );
       expect(
         bobRoom.remoteParticipants.keys.any(
@@ -256,13 +291,32 @@ void main() {
       expect(find.text('End-to-end encrypted (dev keys)'), findsOneWidget);
       await shot(tester, '5_call');
 
-      await tester.tap(find.text('Leave'));
+      // alice hangs up; bob is told.
+      await tester.tap(find.byTooltip('End call'));
       await pumpUntil(
         tester,
         () => app.read(callControllerProvider) is CallIdle,
-        what: 'leave',
+        what: 'hang-up',
+      );
+      await pumpUntil(
+        tester,
+        () => bobEvents.any(
+          (e) =>
+              CallSignal.tryParse(e.text)?.type == CallSignalType.end &&
+              CallSignal.tryParse(e.text)?.callId == room,
+        ),
+        what: 'bob to get the hang-up',
       );
       await tester.runAsync(bobRoom.disconnect);
+
+      // The Calls tab lists it.
+      await tester.tap(find.byTooltip('Calls'));
+      await pumpUntil(
+        tester,
+        () => find.textContaining('Outgoing').evaluate().isNotEmpty,
+        what: 'call history',
+      );
+      await shot(tester, '6_history');
 
       // Dark theme screenshot of the conversation.
       app.read(settingsProvider.notifier).setThemeMode(ThemeMode.dark);

@@ -48,7 +48,6 @@
   "composerAttach": "Attach",
   "callVoice": "Voice call",
   "callVideo": "Video call",
-  "callsComingSoon": "Calls arrive with LiveKit integration",
   "settingsTheme": "Theme",
   "settingsThemeSystem": "System",
   "settingsThemeLight": "Light",
@@ -82,20 +81,31 @@
   "settingsAppearance": "Appearance",
   "settingsDeveloper": "Developer",
   "settingsAbout": "About",
-  "callJoin": "Join call",
-  "callLeave": "Leave",
   "callMute": "Mute",
   "callUnmute": "Unmute",
   "callCameraOff": "Turn camera off",
   "callCameraOn": "Turn camera on",
-  "callParticipants": "{count, plural, =1{1 participant} other{{count} participants}}",
-  "@callParticipants": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "callWaiting": "Waiting for others to join…",
-  "callYou": "You"
+  "callYou": "You",
+  "callHangUp": "End call",
+  "callCalling": "Calling…",
+  "callConnecting": "Connecting…",
+  "callIncomingVoice": "Incoming voice call",
+  "callIncomingVideo": "Incoming video call",
+  "callDecline": "Decline",
+  "callAccept": "Accept",
+  "callAnswerVoice": "Answer with voice",
+  "callAnswerVideo": "Answer with video",
+  "callEncrypted": "End-to-end encrypted (dev keys)",
+  "callNotEncrypted": "Not encrypted",
+  "callsEmpty": "No calls yet",
+  "callsEmptyHint": "Start a voice or video call from any chat.",
+  "callsClear": "Clear history",
+  "callIncoming": "Incoming",
+  "callOutgoing": "Outgoing",
+  "callMissed": "Missed",
+  "callDeclined": "Declined",
+  "callNoAnswer": "No answer",
+  "callBusy": "Busy",
+  "callCancelled": "Cancelled",
+  "callFailed": "Failed"
 }

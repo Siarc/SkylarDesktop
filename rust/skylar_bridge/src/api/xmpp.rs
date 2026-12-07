@@ -73,6 +73,9 @@ pub enum XmppEventKind {
     Presence,
     /// The session ended after `close()`.
     Closed,
+    /// A call signal arrived from `jid`; `text` is its payload, exactly as
+    /// sent with `send_call_signal`.
+    CallSignal,
 }
 
 impl From<core::XmppEventKind> for XmppEventKind {
@@ -90,6 +93,7 @@ impl From<core::XmppEventKind> for XmppEventKind {
             K::SendFailed => Self::SendFailed,
             K::Presence => Self::Presence,
             K::Closed => Self::Closed,
+            K::CallSignal => Self::CallSignal,
         }
     }
 }
@@ -146,6 +150,14 @@ impl XmppSession {
     #[flutter_rust_bridge::frb(sync)]
     pub fn send_message(&self, to: String, body: String) -> anyhow::Result<String> {
         self.inner.send_message(&to, &body)
+    }
+
+    /// Sends a call signal (ring, accept, decline, cancel, hang-up) and
+    /// returns its message id. `payload` arrives unchanged as the `text` of a
+    /// `CallSignal` event. Plain text for now: must not carry secrets.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn send_call_signal(&self, to: String, payload: String) -> anyhow::Result<String> {
+        self.inner.send_call_signal(&to, &payload)
     }
 
     /// Typing notification (XEP-0085). `state`: composing, paused, active,

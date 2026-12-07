@@ -40,6 +40,9 @@ class FakeXmppClient implements XmppClient {
   void sendDisplayed({required String to, required String id}) {}
 
   @override
+  String sendCallSignal({required String to, required String payload}) => 'c1';
+
+  @override
   Future<int> ping() async => 7;
 
   @override
