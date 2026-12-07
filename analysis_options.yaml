@@ -14,6 +14,7 @@ analyzer:
     - build/**
     - lib/l10n/generated/**
     - lib/src/rust/**
+    - packages/**
     - rust_builder/**
     - web/**
     - windows/**

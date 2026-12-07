@@ -20,7 +20,9 @@ import 'package:skylar_desktop/app.dart';
 import 'package:skylar_desktop/core/config/dev_config.dart';
 import 'package:skylar_desktop/core/settings/settings_controller.dart';
 import 'package:skylar_desktop/features/calls/application/call_controller.dart';
+import 'package:skylar_desktop/features/calls/data/dev_call_seeds.dart';
 import 'package:skylar_desktop/features/calls/data/dev_livekit_token.dart';
+import 'package:skylar_desktop/features/calls/data/skylar_e2ee.dart';
 import 'package:skylar_desktop/features/chats/domain/models.dart';
 import 'package:skylar_desktop/features/chats/presentation/widgets.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
@@ -196,30 +198,59 @@ void main() {
       expect(room, 'dm-alice-bob');
       await shot(tester, '4_call_waiting');
 
-      final bobRoom = lk.Room();
+      final callState = app.read(callControllerProvider) as CallInRoom;
+      expect(callState.encrypted, isTrue, reason: 'calls are encrypted');
+      expect(callState.room.e2eeManager, isNotNull);
+
+      // bob joins with the same encryption settings (256-bit, HKDF) and the
+      // same dev seeds, from this test.
+      final bobKeys = await tester.runAsync(SkylarE2ee.createKeyProvider);
+      final bobRoom = lk.Room(roomOptions: SkylarE2ee.roomOptions(bobKeys!));
       addTearDown(() => tester.runAsync(bobRoom.dispose));
-      await tester.runAsync(
-        () => bobRoom.connect(
+      const bobIdentity = 'bob@localhost#e2e00001';
+      const seeds = DevCallSeeds();
+      await tester.runAsync(() async {
+        await SkylarE2ee.installKey(
+          bobKeys,
+          identity: bobIdentity,
+          seed: seeds.seedFor(callId: room, bareJid: 'bob@localhost'),
+          callId: room,
+        );
+        await bobRoom.connect(
           DevConfig.livekitUrl!,
           mintDevLivekitToken(
             apiKey: DevConfig.livekitApiKey!,
             apiSecret: DevConfig.livekitApiSecret!,
             room: room,
-            identity: 'bob@localhost',
+            identity: bobIdentity,
             name: 'bob',
           ),
-        ),
-      );
+        );
+        for (final p in bobRoom.remoteParticipants.values) {
+          await SkylarE2ee.installKey(
+            bobKeys,
+            identity: p.identity,
+            seed: seeds.seedFor(
+              callId: room,
+              bareJid: bareJidOfIdentity(p.identity),
+            ),
+            callId: room,
+          );
+        }
+      });
       await pumpUntil(
         tester,
         () => find.textContaining('2 participants').evaluate().isNotEmpty,
         what: 'bob to appear in the call',
       );
       expect(
-        bobRoom.remoteParticipants.keys,
-        contains('alice@localhost'),
-        reason: 'bob sees alice in the room',
+        bobRoom.remoteParticipants.keys.any(
+          (id) => id.startsWith('alice@localhost#'),
+        ),
+        isTrue,
+        reason: 'bob sees alice, identity "<bare JID>#<hex>"',
       );
+      expect(find.text('End-to-end encrypted (dev keys)'), findsOneWidget);
       await shot(tester, '5_call');
 
       await tester.tap(find.text('Leave'));

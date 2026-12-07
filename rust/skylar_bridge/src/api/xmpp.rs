@@ -71,6 +71,9 @@ pub enum XmppEventKind {
     /// The contact `jid` changed typing state; `text` is `composing`,
     /// `paused`, `active`, `inactive` or `gone` (XEP-0085).
     ChatState,
+    /// Our message `id` could not be delivered: sending failed locally, or
+    /// the server bounced it (`type="error"`).
+    SendFailed,
     /// A contact's presence changed. `jid` is the contact.
     Presence,
     /// The session ended after `close()`.
@@ -238,6 +241,19 @@ fn handle_message(mut m: Message) -> Vec<(Option<Message>, Option<XmppEvent>)> {
     let from_str = from.as_ref().map(|j| j.to_string());
     let id = m.id.as_ref().map(|i| i.0.clone());
 
+    // A bounce carries our own message (body and id) back with type="error":
+    // report it as a failed send, never as an incoming message.
+    if m.type_ == MessageType::Error {
+        let mut e = XmppEvent::new(XmppEventKind::SendFailed);
+        e.jid = from_str;
+        e.id = id;
+        out.push((None, Some(e)));
+        return out;
+    }
+    // Only person-to-person messages become chat messages; headlines (server
+    // notices) and group messages are not handled yet.
+    let is_chat = matches!(m.type_, MessageType::Chat | MessageType::Normal);
+
     if let Ok(Some(received)) = m.extract_payload::<Received>() {
         let mut e = XmppEvent::new(XmppEventKind::Delivered);
         e.jid = from_str.clone();
@@ -257,7 +273,7 @@ fn handle_message(mut m: Message) -> Vec<(Option<Message>, Option<XmppEvent>)> {
     let receipt_requested = matches!(m.extract_payload::<ReceiptRequest>(), Ok(Some(_)));
     let chat_state = m.extract_payload::<ChatState>().ok().flatten();
 
-    if let Some((_, body)) = m.get_best_body_cloned(vec![]) {
+    if let (true, Some((_, body))) = (is_chat, m.get_best_body_cloned(vec![])) {
         let reply = match (receipt_requested, &from, &id) {
             (true, Some(from), Some(id)) => Some(
                 chat_message(from.clone()).with_payload(Received { id: id.clone() }),
@@ -354,16 +370,22 @@ async fn run(
                         Ok(mut token) => {
                             let emit = emit.clone();
                             tokio::spawn(async move {
-                                if let Some(StanzaState::Acked { .. }) =
-                                    token.wait_for(StanzaStage::Acked).await
-                                {
-                                    let mut e = XmppEvent::new(XmppEventKind::Acked);
-                                    e.id = Some(id);
-                                    emit(e);
-                                }
+                                let kind = match token.wait_for(StanzaStage::Acked).await {
+                                    Some(StanzaState::Acked { .. }) => XmppEventKind::Acked,
+                                    Some(StanzaState::Failed { .. }) => XmppEventKind::SendFailed,
+                                    _ => return,
+                                };
+                                let mut e = XmppEvent::new(kind);
+                                e.id = Some(id);
+                                emit(e);
                             });
                         }
-                        Err(e) => log::warn!("send failed: {e}"),
+                        Err(e) => {
+                            log::warn!("send failed: {e}");
+                            let mut ev = XmppEvent::new(XmppEventKind::SendFailed);
+                            ev.id = Some(id);
+                            emit(ev);
+                        }
                     }
                 }
                 Some(Command::ChatState { to, state }) => {

@@ -12,7 +12,15 @@ import 'package:flutter/foundation.dart';
 /// app can be extracted, so a real server secret must never be passed here,
 /// and release builds ignore all of it.
 abstract final class DevConfig {
-  static const _xmppHost = String.fromEnvironment('SKYLAR_XMPP_HOST');
+  /// Dev settings exist only outside release builds. Every value below is a
+  /// compile-time constant that is empty in release, so a release build
+  /// made with `--dart-define-from-file=config/dev.json` still contains no
+  /// dev host or LiveKit secret.
+  static const enabled = !kReleaseMode;
+
+  static const _xmppHost = enabled
+      ? String.fromEnvironment('SKYLAR_XMPP_HOST')
+      : '';
   static const xmppPort = int.fromEnvironment(
     'SKYLAR_XMPP_PORT',
     defaultValue: 5222,
@@ -24,18 +32,19 @@ abstract final class DevConfig {
 
   /// The dev server's certificate is self-signed, so it is reached over plain
   /// TCP. Never true against a real server.
-  static const xmppAllowPlaintext = bool.fromEnvironment(
-    'SKYLAR_XMPP_PLAINTEXT',
-    defaultValue: true,
-  );
+  static const xmppAllowPlaintext =
+      enabled &&
+      bool.fromEnvironment('SKYLAR_XMPP_PLAINTEXT', defaultValue: true);
 
-  static const _livekitUrl = String.fromEnvironment('SKYLAR_LIVEKIT_URL');
-  static const _livekitApiKey = String.fromEnvironment(
-    'SKYLAR_LIVEKIT_API_KEY',
-  );
-  static const _livekitApiSecret = String.fromEnvironment(
-    'SKYLAR_LIVEKIT_API_SECRET',
-  );
+  static const _livekitUrl = enabled
+      ? String.fromEnvironment('SKYLAR_LIVEKIT_URL')
+      : '';
+  static const _livekitApiKey = enabled
+      ? String.fromEnvironment('SKYLAR_LIVEKIT_API_KEY')
+      : '';
+  static const _livekitApiSecret = enabled
+      ? String.fromEnvironment('SKYLAR_LIVEKIT_API_SECRET')
+      : '';
 
   /// Dev accounts shown as chats after a developer sign-in.
   static const _devContacts = String.fromEnvironment(
@@ -43,7 +52,12 @@ abstract final class DevConfig {
     defaultValue: 'alice,bob,tonmoy,topu',
   );
 
-  static bool get enabled => !kReleaseMode;
+  /// Calls use end-to-end encryption unless built with
+  /// `SKYLAR_CALL_E2EE=false`.
+  static const callEncryption = bool.fromEnvironment(
+    'SKYLAR_CALL_E2EE',
+    defaultValue: true,
+  );
 
   static List<String> get devContacts => [
     for (final name in _devContacts.split(','))

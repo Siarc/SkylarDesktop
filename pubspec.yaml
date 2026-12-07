@@ -44,8 +44,15 @@ dependencies:
   skylar_bridge:
     path: rust_builder
   flutter_rust_bridge: 2.13.0
-  livekit_client: 2.14.0
+  livekit_client: 2.15.0
+  flutter_webrtc: 1.7.0
   crypto: ^3.0.8
+
+# Skylar patch: passes the 256-bit frame key size to WebRTC (see
+# packages/flutter_webrtc/SKYLAR_PATCH.md). Must stay at version 1.7.0.
+dependency_overrides:
+  flutter_webrtc:
+    path: packages/flutter_webrtc
 
 dev_dependencies:
   flutter_test:

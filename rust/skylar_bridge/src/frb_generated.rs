@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1190998077;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -442295285;
 
 // Section: executor
 
@@ -429,6 +429,75 @@ fn wire__crate__api__core__core_info_impl(
         },
     )
 }
+fn wire__crate__api__call_crypto__derive_livekit_key_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "derive_livekit_key",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_seed = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_call_id = <String>::sse_decode(&mut deserializer);
+            let api_key_index = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::call_crypto::derive_livekit_key(
+                        api_seed,
+                        api_call_id,
+                        api_key_index,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__call_crypto__generate_call_seed_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "generate_call_seed",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::call_crypto::generate_call_seed()?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__core__init_app_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -460,6 +529,66 @@ fn wire__crate__api__core__init_app_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__call_crypto__livekit_ratchet_salt_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "livekit_ratchet_salt",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::call_crypto::livekit_ratchet_salt())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__call_crypto__next_rotation_delay_ms_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "next_rotation_delay_ms",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::call_crypto::next_rotation_delay_ms()?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
         },
     )
 }
@@ -662,8 +791,9 @@ impl SseDecode for crate::api::xmpp::XmppEventKind {
             5 => crate::api::xmpp::XmppEventKind::Delivered,
             6 => crate::api::xmpp::XmppEventKind::Displayed,
             7 => crate::api::xmpp::XmppEventKind::ChatState,
-            8 => crate::api::xmpp::XmppEventKind::Presence,
-            9 => crate::api::xmpp::XmppEventKind::Closed,
+            8 => crate::api::xmpp::XmppEventKind::SendFailed,
+            9 => crate::api::xmpp::XmppEventKind::Presence,
+            10 => crate::api::xmpp::XmppEventKind::Closed,
             _ => unreachable!("Invalid variant for XmppEventKind: {}", inner),
         };
     }
@@ -680,7 +810,7 @@ fn pde_ffi_dispatcher_primary_impl(
     match func_id {
         2 => wire__crate__api__xmpp__XmppSession_events_impl(port, ptr, rust_vec_len, data_len),
         4 => wire__crate__api__xmpp__XmppSession_ping_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -699,6 +829,12 @@ fn pde_ffi_dispatcher_sync_impl(
         6 => wire__crate__api__xmpp__XmppSession_send_displayed_impl(ptr, rust_vec_len, data_len),
         7 => wire__crate__api__xmpp__XmppSession_send_message_impl(ptr, rust_vec_len, data_len),
         8 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
+        13 => {
+            wire__crate__api__call_crypto__next_rotation_delay_ms_impl(ptr, rust_vec_len, data_len)
+        }
         _ => unreachable!(),
     }
 }
@@ -793,8 +929,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::xmpp::XmppEventKind {
             Self::Delivered => 5.into_dart(),
             Self::Displayed => 6.into_dart(),
             Self::ChatState => 7.into_dart(),
-            Self::Presence => 8.into_dart(),
-            Self::Closed => 9.into_dart(),
+            Self::SendFailed => 8.into_dart(),
+            Self::Presence => 9.into_dart(),
+            Self::Closed => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -975,8 +1112,9 @@ impl SseEncode for crate::api::xmpp::XmppEventKind {
                 crate::api::xmpp::XmppEventKind::Delivered => 5,
                 crate::api::xmpp::XmppEventKind::Displayed => 6,
                 crate::api::xmpp::XmppEventKind::ChatState => 7,
-                crate::api::xmpp::XmppEventKind::Presence => 8,
-                crate::api::xmpp::XmppEventKind::Closed => 9,
+                crate::api::xmpp::XmppEventKind::SendFailed => 8,
+                crate::api::xmpp::XmppEventKind::Presence => 9,
+                crate::api::xmpp::XmppEventKind::Closed => 10,
                 _ => {
                     unimplemented!("");
                 }

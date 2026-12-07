@@ -159,6 +159,10 @@ enum XmppEventKind {
   /// `paused`, `active`, `inactive` or `gone` (XEP-0085).
   chatState,
 
+  /// Our message `id` could not be delivered: sending failed locally, or
+  /// the server bounced it (`type="error"`).
+  sendFailed,
+
   /// A contact's presence changed. `jid` is the contact.
   presence,
 

@@ -143,4 +143,32 @@ void main() {
       ('bob@localhost', 'paused'),
     ]);
   });
+
+  test('a read marker never turns a failed message into read', () async {
+    await repo.sendText('bob@localhost', 'first');
+    await repo.sendText('bob@localhost', 'second');
+    transport.emit(XmppEventKind.sendFailed, id: 'm1');
+    await tick();
+    transport.emit(XmppEventKind.displayed, jid: 'bob@localhost/x', id: 'm2');
+    await tick();
+    final msgs = await repo.watchMessages('bob@localhost').first;
+    expect(msgs[0].status, MessageStatus.failed);
+    expect(msgs[1].status, MessageStatus.read);
+  });
+
+  test('only the recipient can confirm delivery', () async {
+    await repo.sendText('bob@localhost', 'hi');
+    transport.emit(
+      XmppEventKind.delivered,
+      jid: 'tonmoy@localhost/x',
+      id: 'm1',
+    );
+    await tick();
+    var msgs = await repo.watchMessages('bob@localhost').first;
+    expect(msgs.single.status, MessageStatus.sending);
+    transport.emit(XmppEventKind.delivered, jid: 'bob@localhost/x', id: 'm1');
+    await tick();
+    msgs = await repo.watchMessages('bob@localhost').first;
+    expect(msgs.single.status, MessageStatus.delivered);
+  });
 }

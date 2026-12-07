@@ -162,7 +162,10 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.acked:
         _advance(e.id, MessageStatus.sent);
       case XmppEventKind.delivered:
-        _advance(e.id, MessageStatus.delivered);
+        // Only the recipient's own client can confirm delivery.
+        _advance(e.id, MessageStatus.delivered, from: from);
+      case XmppEventKind.sendFailed:
+        _fail(e.id);
       case XmppEventKind.displayed:
         if (from != null && e.id != null) _markReadUpTo(from, e.id!);
       case XmppEventKind.chatState:
@@ -191,15 +194,29 @@ class XmppChatRepository implements ChatRepository {
 
   /// Moves an outgoing message forward, never backwards (a receipt can
   /// arrive before the server ack).
-  void _advance(String? id, MessageStatus status) {
+  void _advance(String? id, MessageStatus status, {String? from}) {
     if (id == null) return;
     for (final entry in _messages.entries) {
+      if (from != null && entry.key != from) continue;
       final list = entry.value;
       final i = list.indexWhere((m) => m.id == id && m.outgoing);
       if (i < 0) continue;
       if (list[i].status.index < status.index &&
           list[i].status != MessageStatus.failed) {
         _replace(entry.key, i, list[i].copyWith(status: status));
+      }
+      return;
+    }
+  }
+
+  void _fail(String? id) {
+    if (id == null) return;
+    for (final entry in _messages.entries) {
+      final list = entry.value;
+      final i = list.indexWhere((m) => m.id == id && m.outgoing);
+      if (i < 0) continue;
+      if (list[i].status != MessageStatus.read) {
+        _replace(entry.key, i, list[i].copyWith(status: MessageStatus.failed));
       }
       return;
     }
@@ -212,7 +229,10 @@ class XmppChatRepository implements ChatRepository {
     if (upTo < 0) return;
     for (var i = 0; i <= upTo; i++) {
       final m = list[i];
-      if (m.outgoing && m.status != MessageStatus.read) {
+      // A failed message never reached the peer, whatever they read later.
+      if (m.outgoing &&
+          m.status != MessageStatus.read &&
+          m.status != MessageStatus.failed) {
         _replace(
           chatId,
           i,

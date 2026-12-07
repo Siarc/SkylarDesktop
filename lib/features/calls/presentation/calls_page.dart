@@ -53,11 +53,20 @@ class _CallsPageState extends ConsumerState<CallsPage> {
   Widget build(BuildContext context) {
     if (!DevConfig.livekitConfigured) return const _NotConfigured();
     return switch (ref.watch(callControllerProvider)) {
-      CallInRoom(:final roomName, :final room, :final joinedAt) => _Stage(
-        roomName: roomName,
-        room: room,
-        joinedAt: joinedAt,
-      ),
+      CallInRoom(
+        :final roomName,
+        :final room,
+        :final joinedAt,
+        :final encrypted,
+        :final warning,
+      ) =>
+        _Stage(
+          roomName: roomName,
+          room: room,
+          joinedAt: joinedAt,
+          encrypted: encrypted,
+          warning: warning,
+        ),
       final state => _Lobby(state: state, initialRoom: widget.room),
     };
   }
@@ -218,7 +227,9 @@ class _LobbyState extends ConsumerState<_Lobby> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Not end-to-end encrypted yet. Anyone using the same '
+                          'Encrypted with 256-bit keys, but the keys are '
+                          'still dev keys anyone could compute; real keys '
+                          'arrive with call invites. Anyone using the same '
                           'room name joins this call.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: surfaces.muted,
@@ -266,11 +277,15 @@ class _Stage extends ConsumerWidget {
     required this.roomName,
     required this.room,
     required this.joinedAt,
+    required this.encrypted,
+    this.warning,
   });
 
   final String roomName;
   final Room room;
   final DateTime joinedAt;
+  final bool encrypted;
+  final String? warning;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -339,13 +354,28 @@ class _Stage extends ConsumerWidget {
                           ),
                           const SizedBox(width: 8),
                         ],
-                        const _Badge(
-                          icon: Icons.lock_open_rounded,
-                          text: 'Not encrypted (dev)',
+                        _Badge(
+                          icon: encrypted
+                              ? Icons.lock_rounded
+                              : Icons.lock_open_rounded,
+                          text: encrypted
+                              ? 'End-to-end encrypted (dev keys)'
+                              : 'Not encrypted',
                         ),
                       ],
                     ),
                   ),
+                  if (warning case final message?)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _Badge(
+                          icon: Icons.warning_amber_rounded,
+                          text: message,
+                        ),
+                      ),
+                    ),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),

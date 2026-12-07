@@ -69,6 +69,12 @@ QR linking where the phone signs the device list, history transfer, a device pas
 - Desktop integration: notifications with reply, tray icon and badge.
 - Shipping: auto-update, signing and notarization, Linux packages, the other 8 languages, accessibility.
 
+## Progress (2026-12-07)
+- **Rust core started** (`rust/skylar_core`): primitives (SHA-256, HMAC, HKDF, AES-256-GCM, X25519, Ed25519) match skylar-crypto's v1 BouncyCastle vectors; the call key schedule matches its known answers (the same ones Android checks). Key material is zeroized.
+- **Call encryption on**: `flutter_webrtc` 1.7.0 vendored and patched (`packages/flutter_webrtc/SKYLAR_PATCH.md`), `livekit_client` 2.15.0, key provider with HKDF and 256-bit keys, VP8 and Opus without RED, identities `"<bare JID>#<hex>"`, unencrypted remote tracks refused. Verified on macOS (encrypted end-to-end test). Windows and Linux refuse 256-bit and fail closed until LiveKit's libwebrtc supports the key size.
+- **Seeds are still dev seeds** (`dev_call_seeds.dart`, debug builds only, not secure). Real seeds need call invite/accept signalling over XMPP inside the Skylar envelope, and rotation every 30–60 s.
+- **Audit done**, findings fixed: key providers disposed after calls, join/leave races, offline messages lost before the chat screen opened, failed messages shown as read, error bounces shown as chats, dev secret compiled out of release builds.
+
 ## Next up
-1. Phase 1: Rust core primitives and test vectors.
-2. Alongside it, phase 2: the `flutter_webrtc` patch on macOS, and raising the Windows/Linux key size with LiveKit.
+1. Phase 1: the rest of the primitives (ML-KEM-768, ML-DSA-65), then identity and bundles, PQXDH and the Double Ratchet.
+2. Phase 2: call invite/accept with real seeds and the 30–60 s rotation; raise the Windows/Linux key size with LiveKit.

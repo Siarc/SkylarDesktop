@@ -121,4 +121,40 @@ void main() {
     expect(client.closed, isTrue);
     expect(container.read(xmppControllerProvider), isA<XmppOffline>());
   });
+
+  test('late subscribers get the session\'s earlier events', () async {
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    client.emit(XmppEventKind.message, jid: 'bob@localhost/x', text: 'offline');
+    await result;
+    await Future<void>.delayed(Duration.zero);
+
+    final seen = <XmppEventKind>[];
+    final sub = controller().events.listen((e) => seen.add(e.kind));
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      seen,
+      containsAllInOrder([XmppEventKind.online, XmppEventKind.message]),
+    );
+    await sub.cancel();
+  });
+
+  test('a second sign-in cancels the first instead of hanging it', () async {
+    final first = controller().signIn(username: 'alice', password: 'pw');
+    final firstClient = client;
+    final second = controller().signIn(username: 'bob', password: 'pw');
+    await expectLater(first, throwsA(isA<StateError>()));
+    expect(firstClient.closed, isTrue);
+    client.emit(XmppEventKind.online, jid: 'bob@localhost/x');
+    expect(await second, 'bob@localhost/x');
+  });
+
+  test('a session that ends on its own is reported, not left online', () async {
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+    await client.events$.close();
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(xmppControllerProvider), isA<XmppFailed>());
+  });
 }

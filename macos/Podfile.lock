@@ -3,17 +3,17 @@ PODS:
     - FlutterMacOS
   - device_info_plus (0.0.1):
     - FlutterMacOS
-  - flutter_webrtc (1.6.3):
+  - flutter_webrtc (1.7.0):
     - FlutterMacOS
-    - WebRTC-SDK (= 150.7871.04)
+    - WebRTC-SDK (= 150.7871.09)
   - FlutterMacOS (1.0.0)
-  - livekit_client (2.14.0):
+  - livekit_client (2.15.0):
     - flutter_webrtc
     - FlutterMacOS
-    - WebRTC-SDK (= 150.7871.04)
+    - WebRTC-SDK (= 150.7871.09)
   - skylar_bridge (0.0.1):
     - FlutterMacOS
-  - WebRTC-SDK (150.7871.04)
+  - WebRTC-SDK (150.7871.09)
 
 DEPENDENCIES:
   - connectivity_plus (from `Flutter/ephemeral/.symlinks/plugins/connectivity_plus/macos`)
@@ -44,11 +44,11 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   connectivity_plus: 4adf20a405e25b42b9c9f87feff8f4b6fde18a4e
   device_info_plus: 4fb280989f669696856f8b129e4a5e3cd6c48f76
-  flutter_webrtc: c7754800cea651bdfa9e8608fdb99b33a0880858
+  flutter_webrtc: e02a78eeadabfe8e907f317e725ef60397fb1e8f
   FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
-  livekit_client: 8ac004009f4c813a2999de1d0932b0faf45659fd
+  livekit_client: 69ca4c9e9e14257aa44f7c9647a6501ce968a3e7
   skylar_bridge: 5d4a40b9e3bc0b55f0ff4b96d54a4964020bb9f8
-  WebRTC-SDK: 71bce2be85c3082d24bbfd1a9930ea07d0c494c1
+  WebRTC-SDK: 53fc94fff62e3d9f523081b49476647bf185119b
 
 PODFILE CHECKSUM: 1e95c36afbfd1cb6423ceca4de7a8e1b256fb6ac
 

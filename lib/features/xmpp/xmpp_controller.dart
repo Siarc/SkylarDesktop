@@ -94,7 +94,14 @@ abstract interface class XmppChatTransport {
 class XmppController extends Notifier<XmppState> implements XmppChatTransport {
   XmppClient? _client;
   StreamSubscription<XmppEvent>? _sub;
+  Completer<String>? _pendingSignIn;
   final _events = StreamController<XmppEvent>.broadcast();
+
+  /// Events of the current session, replayed to late subscribers. The chat
+  /// repository starts listening only once the chat screen opens, after
+  /// ejabberd has already sent offline messages and contact presence.
+  final List<XmppEvent> _sessionEvents = [];
+  static const _maxSessionEvents = 2000;
 
   @override
   XmppState build() {
@@ -105,8 +112,22 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
     return const XmppOffline();
   }
 
+  /// The current session's events so far, then live ones.
   @override
-  Stream<XmppEvent> get events => _events.stream;
+  Stream<XmppEvent> get events {
+    late final StreamController<XmppEvent> controller;
+    StreamSubscription<XmppEvent>? live;
+    controller = StreamController<XmppEvent>(
+      onListen: () {
+        for (final e in List.of(_sessionEvents)) {
+          controller.add(e);
+        }
+        live = _events.stream.listen(controller.add, onDone: controller.close);
+      },
+      onCancel: () => live?.cancel(),
+    );
+    return controller.stream;
+  }
 
   XmppClient _connected() {
     final client = _client;
@@ -159,13 +180,25 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
     state = XmppConnecting(account);
     _log.add('Connecting to ${server.host}:${server.port} as $account');
 
-    final first = Completer<String>();
+    final first = _pendingSignIn = Completer<String>();
     _sub = client.events().listen(
       (event) => _onEvent(account, event, first),
       onError: (Object e) {
         _log.add('Error: $e');
         if (!first.isCompleted) first.completeError(StateError('$e'));
+        _teardown();
         state = XmppFailed('$e');
+      },
+      onDone: () {
+        // The session ended without signOut (closed by the native side).
+        if (!first.isCompleted) {
+          first.completeError(StateError('Connection closed'));
+        }
+        if (identical(_client, client)) {
+          _log.add('Connection closed');
+          _teardown();
+          state = const XmppFailed('Connection closed');
+        }
       },
     );
     return first.future;
@@ -194,6 +227,10 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
   }
 
   void _onEvent(String account, XmppEvent e, Completer<String> first) {
+    _sessionEvents.add(e);
+    if (_sessionEvents.length > _maxSessionEvents) {
+      _sessionEvents.removeRange(0, _sessionEvents.length - _maxSessionEvents);
+    }
     if (!_events.isClosed) _events.add(e);
     switch (e.kind) {
       case XmppEventKind.connecting:
@@ -209,13 +246,15 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
       case XmppEventKind.connectFailed:
         final message = e.text ?? 'Sign-in failed';
         _log.add(message);
+        if (!first.isCompleted) first.completeError(StateError(message));
         state = XmppFailed(message);
         _teardown();
-        if (!first.isCompleted) first.completeError(StateError(message));
       case XmppEventKind.message:
         _log.add('← ${e.jid}: ${e.text}');
       case XmppEventKind.presence:
         _log.add('${e.jid} is ${e.available ? 'online' : 'offline'}');
+      case XmppEventKind.sendFailed:
+        _log.add('Message ${e.id} failed${e.jid != null ? ' (${e.jid})' : ''}');
       case XmppEventKind.acked:
       case XmppEventKind.delivered:
       case XmppEventKind.displayed:
@@ -230,5 +269,11 @@ class XmppController extends Notifier<XmppState> implements XmppChatTransport {
     _sub = null;
     _client?.close();
     _client = null;
+    _sessionEvents.clear();
+    final pending = _pendingSignIn;
+    _pendingSignIn = null;
+    if (pending != null && !pending.isCompleted) {
+      pending.completeError(StateError('Sign-in cancelled'));
+    }
   }
 }
