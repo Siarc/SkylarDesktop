@@ -1,0 +1,15 @@
+[package]
+name = "skylar-xmpp-core"
+version = "0.1.0"
+edition = "2021"
+description = "Skylar's XMPP client logic on tokio-xmpp, shared by the desktop, Android and iOS apps"
+publish = false
+
+[dependencies]
+anyhow = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+log = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+# ring keeps the native (C/asm) footprint small for cross-OS builds;
+# insecure-tcp is for the local dev server only (see XmppConfig::allow_plaintext).
+tokio-xmpp = { version = "6.0", path = "../tokio-xmpp", default-features = false, features = ["starttls", "insecure-tcp", "ring", "rustls-native-certs"] }

@@ -1,0 +1,31 @@
+# skylar-xmpp-core
+
+Skylar's XMPP client logic, built on `tokio-xmpp` and `xmpp-parsers` from this workspace. The desktop, Android and iOS apps all use this one crate.
+
+It contains no app-platform code. Each app reaches it through a thin binding that only forwards calls and events:
+
+- Desktop (Flutter): `rust/skylar_bridge/src/api/xmpp.rs` in SkylarDesktop, through flutter_rust_bridge.
+- Android and iOS: a UniFFI layer, still to be written.
+
+Encryption is not part of this crate. It lives in the Skylar encryption core; XMPP only carries its payloads.
+
+## What it does today
+
+- Sign in (STARTTLS, or plain TCP for the local dev server), with a deadline on the first sign-in.
+- Automatic reconnect and XEP-0198 stream resumption (from tokio-xmpp), server acks per message.
+- Presence: announces itself, reports contacts' presence.
+- 1:1 chat messages with delivery receipts (XEP-0184), read markers (XEP-0333) and typing (XEP-0085).
+- Ping (XEP-0199).
+
+## API
+
+`XmppSession::new(config)`, then `start(on_event)` to connect. Events arrive as flat `XmppEvent` values (`kind`, `jid`, `id`, `text`, `resumed`, `available`). Commands: `send_message`, `send_chat_state`, `send_displayed`, `ping`, `close`. The crate runs its own tokio runtime, so callers need none.
+
+## Tests
+
+```bash
+cd rust/xmpp-rs
+cargo test -p skylar-xmpp-core
+# Against the local dev server (comm-sdk docker ejabberd):
+SKYLAR_XMPP_HOST=<server ip> cargo test -p skylar-xmpp-core -- --ignored
+```

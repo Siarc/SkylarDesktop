@@ -4,6 +4,7 @@ members = [  # alphabetically sorted
   "minidom",
   "parsers",
   "sasl",
+  "skylar-xmpp-core",  # Skylar addition, see SKYLAR_UPSTREAM.md
   "tokio-xmpp",
   "xmpp",
   "xso",
