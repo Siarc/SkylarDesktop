@@ -1,10 +1,11 @@
-# gitleaks configuration: all default rules, plus one narrow allowlist.
-# Approved by the project owner on 2026-12-07.
+# gitleaks configuration: all default rules, plus narrow allowlists.
+# Each entry was approved by the project owner on 2026-12-07.
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Public cryptographic test vectors (keys and nonces there are test data, not secrets)"
+description = "Public test data, not secrets: our crypto test vectors, and the SCRAM test credentials in vendored upstream xmpp-rs"
 paths = [
   '''^rust/skylar_core/tests/vectors/''',
+  '''^rust/xmpp-rs/sasl/src/client/mechanisms/scram\.rs$''',
 ]
