@@ -13,14 +13,18 @@
   - HKDF, 256-bit keys, salt `"SkylarCallFrameKey/v1"`;
   - VP8 video, Opus audio without RED;
   - raw keys per identity `"<bare JID>#<hex>"`.
-- **Key rotation:** the blueprint's design stays: a fresh key every 10–30 s and on join/leave, sent over the encrypted chat, switching index once everyone has it, with LiveKit's own ratchet off. Android will adopt the same.
+- **Key rotation (decided 2026-12-07):** fresh random keys made by our Rust core, not LiveKit's ratchet. LiveKit only holds the key slots and switches indices; generating and distributing keys is our job.
+  - Each sender rotates on its own timer, at a random interval of **30–60 s** (changed from the blueprint's 10–30 s to halve the message load). The range is one constant in the Rust core, tunable after load tests.
+  - Every join and leave rotates immediately and restarts the timer.
+  - A rotation sends the new key to everyone over the encrypted chat at the next index. The sender switches with `setKeyIndex` only once everyone has it. Old keys are deleted; indices wrap in LiveKit's 16-slot ring.
+  - LiveKit's own ratchet is off (`ratchetWindowSize: 0`). Android must adopt the same scheme and range; today it ratchets in place every 5 min.
 - **AES-256 on Flutter:** `livekit_client` and `webrtc_interface` stay unmodified; we use the public `BaseKeyProvider` constructor and a `KeyProviderOptions` subclass that adds `keySize`. Only `flutter_webrtc`'s native code needs a patch (a fork through `dependency_overrides`, sent upstream), because it never passes a key size to WebRTC. The macOS WebRTC framework already supports 256-bit.
 - **XMPP:** keep xmpp-rs, pinned. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
 
 ## Open decisions
 1. Where the Rust core lives: a new `skylar-core` repo (recommended, open source) or inside this repo.
 2. Rotation payload: a fresh seed through the core (keeps Android's HKDF derivation) or a raw random key.
-3. Who coordinates Android adopting the 10–30 s rotation.
+3. Who coordinates Android adopting the 30–60 s fresh-key rotation.
 
 ## Phases
 
@@ -36,7 +40,7 @@
 ### 2. Calls matching Android
 1. Check whether LiveKit's prebuilt libwebrtc for Windows/Linux accepts a key size (this decides the size of the job).
 2. Patch `flutter_webrtc` 1.7.0 to pass `keySize`, and move to `livekit_client` 2.15.0.
-3. Configure the key provider as above; derive keys with the Rust core from the seeds in the encrypted `call_inv` / `call_acc` messages; rotate as decided.
+3. Configure the key provider as above; derive keys with the Rust core from the seeds in the encrypted `call_inv` / `call_acc` messages; rotate every 30–60 s and on join/leave, as decided.
 4. Ringing and an incoming-call window, call history, group calls (up to 32).
 5. Prove it with skylar-crypto's known-answer vector and a real desktop↔Android call.
 
