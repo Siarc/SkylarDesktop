@@ -1,0 +1,13 @@
+[package]
+name = "skylar_core"
+version = "0.1.0"
+edition = "2021"
+description = "Skylar end-to-end encryption core: messages (PQXDH, ratchet, groups, attachments) and call keys"
+license = "Apache-2.0 OR MIT"
+publish = false
+
+# Standalone on purpose: no Flutter, flutter_rust_bridge or app dependencies,
+# so this folder can move to its own repository unchanged (see README.md).
+[dependencies]
+
+[dev-dependencies]
