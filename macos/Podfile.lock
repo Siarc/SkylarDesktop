@@ -1,21 +1,54 @@
 PODS:
+  - connectivity_plus (0.0.1):
+    - FlutterMacOS
+  - device_info_plus (0.0.1):
+    - FlutterMacOS
+  - flutter_webrtc (1.6.3):
+    - FlutterMacOS
+    - WebRTC-SDK (= 150.7871.04)
   - FlutterMacOS (1.0.0)
+  - livekit_client (2.14.0):
+    - flutter_webrtc
+    - FlutterMacOS
+    - WebRTC-SDK (= 150.7871.04)
   - skylar_bridge (0.0.1):
     - FlutterMacOS
+  - WebRTC-SDK (150.7871.04)
 
 DEPENDENCIES:
+  - connectivity_plus (from `Flutter/ephemeral/.symlinks/plugins/connectivity_plus/macos`)
+  - device_info_plus (from `Flutter/ephemeral/.symlinks/plugins/device_info_plus/macos`)
+  - flutter_webrtc (from `Flutter/ephemeral/.symlinks/plugins/flutter_webrtc/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
+  - livekit_client (from `Flutter/ephemeral/.symlinks/plugins/livekit_client/macos`)
   - skylar_bridge (from `Flutter/ephemeral/.symlinks/plugins/skylar_bridge/macos`)
 
+SPEC REPOS:
+  trunk:
+    - WebRTC-SDK
+
 EXTERNAL SOURCES:
+  connectivity_plus:
+    :path: Flutter/ephemeral/.symlinks/plugins/connectivity_plus/macos
+  device_info_plus:
+    :path: Flutter/ephemeral/.symlinks/plugins/device_info_plus/macos
+  flutter_webrtc:
+    :path: Flutter/ephemeral/.symlinks/plugins/flutter_webrtc/macos
   FlutterMacOS:
     :path: Flutter/ephemeral
+  livekit_client:
+    :path: Flutter/ephemeral/.symlinks/plugins/livekit_client/macos
   skylar_bridge:
     :path: Flutter/ephemeral/.symlinks/plugins/skylar_bridge/macos
 
 SPEC CHECKSUMS:
+  connectivity_plus: 4adf20a405e25b42b9c9f87feff8f4b6fde18a4e
+  device_info_plus: 4fb280989f669696856f8b129e4a5e3cd6c48f76
+  flutter_webrtc: c7754800cea651bdfa9e8608fdb99b33a0880858
   FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
-  skylar_bridge: 6ec6c92ccc3d6616e2bc04639299569951e560af
+  livekit_client: 8ac004009f4c813a2999de1d0932b0faf45659fd
+  skylar_bridge: 5d4a40b9e3bc0b55f0ff4b96d54a4964020bb9f8
+  WebRTC-SDK: 71bce2be85c3082d24bbfd1a9930ea07d0c494c1
 
 PODFILE CHECKSUM: 1e95c36afbfd1cb6423ceca4de7a8e1b256fb6ac
 

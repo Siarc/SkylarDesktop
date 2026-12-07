@@ -52,7 +52,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/calls',
-            pageBuilder: (_, _) => const NoTransitionPage(child: CallsPage()),
+            pageBuilder: (_, state) => NoTransitionPage(
+              child: CallsPage(room: state.uri.queryParameters['room']),
+            ),
           ),
           GoRoute(
             path: '/settings',

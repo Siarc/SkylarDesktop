@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import 'chat_list_pane.dart';
 import 'conversation_pane.dart';
+import 'widgets.dart';
 
 /// Two panes side by side on wide windows; one pane at a time when narrow.
 class ChatsPage extends StatelessWidget {
@@ -11,17 +13,16 @@ class ChatsPage extends StatelessWidget {
   final String? chatId;
 
   static const double twoPaneBreakpoint = 720;
-  static const double listWidth = 340;
+  static const double listWidth = 348;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final id = chatId;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final conversation = id == null
-            ? _EmptyConversation(text: l10n.chatsSelectPrompt)
+            ? const _Welcome()
             : ConversationPane(key: ValueKey(id), chatId: id);
 
         if (constraints.maxWidth < twoPaneBreakpoint) {
@@ -33,7 +34,7 @@ class ChatsPage extends StatelessWidget {
               width: listWidth,
               child: ChatListPane(selectedChatId: id),
             ),
-            const VerticalDivider(width: 1),
+            VerticalDivider(width: 1, color: context.surfaces.border),
             Expanded(child: conversation),
           ],
         );
@@ -42,26 +43,61 @@ class ChatsPage extends StatelessWidget {
   }
 }
 
-class _EmptyConversation extends StatelessWidget {
-  const _EmptyConversation({required this.text});
-
-  final String text;
+class _Welcome extends StatelessWidget {
+  const _Welcome();
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.forum_outlined,
-            size: 64,
-            color: theme.colorScheme.onSurfaceVariant,
+    final surfaces = context.surfaces;
+    return ColoredBox(
+      color: surfaces.canvas,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SkylarLogo(size: 72),
+              const SizedBox(height: 24),
+              Text(
+                l10n.homeWelcomeTitle,
+                style: theme.textTheme.headlineSmall,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.homeWelcomeBody,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: surfaces.muted,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 14,
+                    color: surfaces.muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      l10n.chatsEncryptedNote,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: surfaces.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(text, style: theme.textTheme.bodyLarge),
-        ],
+        ),
       ),
     );
   }

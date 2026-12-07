@@ -1,0 +1,234 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/config/dev_config.dart';
+import 'xmpp_client.dart';
+
+sealed class XmppState {
+  const XmppState();
+}
+
+class XmppOffline extends XmppState {
+  const XmppOffline();
+}
+
+class XmppConnecting extends XmppState {
+  const XmppConnecting(this.account, {this.reconnecting = false});
+  final String account;
+  final bool reconnecting;
+}
+
+class XmppOnline extends XmppState {
+  const XmppOnline({required this.account, required this.boundJid});
+  final String account;
+  final String boundJid;
+}
+
+class XmppFailed extends XmppState {
+  const XmppFailed(this.message);
+  final String message;
+}
+
+/// One line in the connection log shown in Settings.
+class XmppLogEntry {
+  const XmppLogEntry(this.time, this.text);
+  final DateTime time;
+  final String text;
+}
+
+/// Where to connect. Defaults to the dev server from [DevConfig]; null when
+/// none is configured.
+typedef XmppServer = ({String host, int port, String domain, bool plaintext});
+
+final xmppServerProvider = Provider<XmppServer?>((ref) {
+  final host = DevConfig.xmppHost;
+  if (host == null) return null;
+  return (
+    host: host,
+    port: DevConfig.xmppPort,
+    domain: DevConfig.xmppDomain,
+    plaintext: DevConfig.xmppAllowPlaintext,
+  );
+});
+
+final xmppClientFactoryProvider = Provider<XmppClientFactory>(
+  (ref) => RustXmppClient.new,
+);
+
+final xmppControllerProvider = NotifierProvider<XmppController, XmppState>(
+  XmppController.new,
+);
+
+final xmppLogProvider = NotifierProvider<XmppLog, List<XmppLogEntry>>(
+  XmppLog.new,
+);
+
+class XmppLog extends Notifier<List<XmppLogEntry>> {
+  static const maxEntries = 200;
+
+  @override
+  List<XmppLogEntry> build() => const [];
+
+  void add(String text) {
+    final next = [...state, XmppLogEntry(DateTime.now(), text)];
+    state = next.length > maxEntries
+        ? next.sublist(next.length - maxEntries)
+        : next;
+  }
+}
+
+/// What the chat layer needs from the XMPP connection.
+abstract interface class XmppChatTransport {
+  /// Every event from the current session (broadcast).
+  Stream<XmppEvent> get events;
+
+  /// Returns the message id.
+  String sendChatMessage({required String to, required String body});
+
+  void sendChatState({required String to, required String state});
+
+  void sendDisplayed({required String to, required String id});
+}
+
+class XmppController extends Notifier<XmppState> implements XmppChatTransport {
+  XmppClient? _client;
+  StreamSubscription<XmppEvent>? _sub;
+  final _events = StreamController<XmppEvent>.broadcast();
+
+  @override
+  XmppState build() {
+    ref.onDispose(() {
+      _teardown();
+      _events.close();
+    });
+    return const XmppOffline();
+  }
+
+  @override
+  Stream<XmppEvent> get events => _events.stream;
+
+  XmppClient _connected() {
+    final client = _client;
+    if (client == null) throw StateError('Not connected');
+    return client;
+  }
+
+  @override
+  String sendChatMessage({required String to, required String body}) =>
+      _connected().sendMessage(to: to, body: body);
+
+  @override
+  void sendChatState({required String to, required String state}) =>
+      _connected().sendChatState(to: to, state: state);
+
+  @override
+  void sendDisplayed({required String to, required String id}) =>
+      _connected().sendDisplayed(to: to, id: id);
+
+  XmppLog get _log => ref.read(xmppLogProvider.notifier);
+
+  /// Signs in to the dev server from [DevConfig]. Completes with the bound
+  /// JID, or throws a [StateError] with a readable reason.
+  Future<String> signIn({
+    required String username,
+    required String password,
+  }) async {
+    final server = ref.read(xmppServerProvider);
+    if (server == null) {
+      throw StateError(
+        'No dev server configured. Run with '
+        '--dart-define-from-file=config/dev.json',
+      );
+    }
+    _teardown();
+
+    final account = username.contains('@')
+        ? username
+        : '$username@${server.domain}';
+    final client = _client = ref.read(xmppClientFactoryProvider)(
+      XmppConfig(
+        jid: account,
+        password: password,
+        host: server.host,
+        port: server.port,
+        allowPlaintext: server.plaintext,
+        connectTimeoutSecs: 10,
+      ),
+    );
+    state = XmppConnecting(account);
+    _log.add('Connecting to ${server.host}:${server.port} as $account');
+
+    final first = Completer<String>();
+    _sub = client.events().listen(
+      (event) => _onEvent(account, event, first),
+      onError: (Object e) {
+        _log.add('Error: $e');
+        if (!first.isCompleted) first.completeError(StateError('$e'));
+        state = XmppFailed('$e');
+      },
+    );
+    return first.future;
+  }
+
+  void signOut() {
+    if (_client != null) _log.add('Signed out');
+    _teardown();
+    state = const XmppOffline();
+  }
+
+  Future<int> ping() async {
+    final client = _client;
+    if (client == null || state is! XmppOnline) {
+      throw StateError('Not connected');
+    }
+    final ms = await client.ping();
+    _log.add('Ping: $ms ms');
+    return ms;
+  }
+
+  /// Plain-text message, for testing the connection only.
+  void sendTestMessage({required String to, required String body}) {
+    _connected().sendMessage(to: to, body: body);
+    _log.add('→ $to: $body');
+  }
+
+  void _onEvent(String account, XmppEvent e, Completer<String> first) {
+    if (!_events.isClosed) _events.add(e);
+    switch (e.kind) {
+      case XmppEventKind.connecting:
+        if (state is XmppOnline) {
+          _log.add('Connection lost, reconnecting…');
+          state = XmppConnecting(account, reconnecting: true);
+        }
+      case XmppEventKind.online:
+        final jid = e.jid ?? account;
+        _log.add(e.resumed ? 'Resumed session $jid' : 'Online as $jid');
+        state = XmppOnline(account: account, boundJid: jid);
+        if (!first.isCompleted) first.complete(jid);
+      case XmppEventKind.connectFailed:
+        final message = e.text ?? 'Sign-in failed';
+        _log.add(message);
+        state = XmppFailed(message);
+        _teardown();
+        if (!first.isCompleted) first.completeError(StateError(message));
+      case XmppEventKind.message:
+        _log.add('← ${e.jid}: ${e.text}');
+      case XmppEventKind.presence:
+        _log.add('${e.jid} is ${e.available ? 'online' : 'offline'}');
+      case XmppEventKind.acked:
+      case XmppEventKind.delivered:
+      case XmppEventKind.displayed:
+      case XmppEventKind.chatState:
+      case XmppEventKind.closed:
+        break;
+    }
+  }
+
+  void _teardown() {
+    _sub?.cancel();
+    _sub = null;
+    _client?.close();
+    _client = null;
+  }
+}

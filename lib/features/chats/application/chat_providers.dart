@@ -1,11 +1,36 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/dev_config.dart';
+import '../../xmpp/xmpp_controller.dart';
 import '../data/chat_repository.dart';
+import '../data/xmpp_chat_repository.dart';
 import '../data/mock_chat_repository.dart';
 import '../domain/models.dart';
 
+/// The signed-in XMPP account, or null. Stays set while reconnecting so the
+/// chats survive a dropped link.
+final _xmppAccountProvider = Provider<String?>(
+  (ref) => ref.watch(
+    xmppControllerProvider.select(
+      (s) => switch (s) {
+        XmppOnline(:final account) => account,
+        XmppConnecting(:final account, reconnecting: true) => account,
+        _ => null,
+      },
+    ),
+  ),
+);
+
+/// Real chats over XMPP after a developer sign-in, sample chats otherwise.
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
-  final repo = MockChatRepository();
+  final account = ref.watch(_xmppAccountProvider);
+  final ChatRepository repo = account == null
+      ? MockChatRepository()
+      : XmppChatRepository(
+          transport: ref.read(xmppControllerProvider.notifier),
+          selfJid: account,
+          contacts: DevConfig.devContacts,
+        );
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -38,15 +63,34 @@ final chatSearchQueryProvider = NotifierProvider<ChatSearchQuery, String>(
   ChatSearchQuery.new,
 );
 
+enum ChatFilter { all, unread, groups }
+
+class ChatFilterController extends Notifier<ChatFilter> {
+  @override
+  ChatFilter build() => ChatFilter.all;
+
+  void set(ChatFilter value) => state = value;
+}
+
+final chatFilterProvider = NotifierProvider<ChatFilterController, ChatFilter>(
+  ChatFilterController.new,
+);
+
 final filteredChatsProvider = Provider<AsyncValue<List<Chat>>>((ref) {
   final query = ref.watch(chatSearchQueryProvider).trim().toLowerCase();
+  final filter = ref.watch(chatFilterProvider);
   return ref
       .watch(chatsProvider)
       .whenData(
-        (chats) => query.isEmpty
-            ? chats
-            : chats
-                  .where((c) => c.title.toLowerCase().contains(query))
-                  .toList(),
+        (chats) => [
+          for (final c in chats)
+            if ((query.isEmpty || c.title.toLowerCase().contains(query)) &&
+                switch (filter) {
+                  ChatFilter.all => true,
+                  ChatFilter.unread => c.unreadCount > 0,
+                  ChatFilter.groups => c.kind == ChatKind.group,
+                })
+              c,
+        ],
       );
 });

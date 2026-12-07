@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../xmpp/xmpp_controller.dart';
 import '../data/linking_service.dart';
 
 sealed class LinkState {
@@ -57,8 +58,17 @@ class LinkingController extends Notifier<LinkState> {
   Future<void> retry() => _startOffer();
 
   Future<void> unlink() async {
+    ref.read(xmppControllerProvider.notifier).signOut();
     await _service.unlink();
     await _startOffer();
+  }
+
+  /// Dev only: treat this computer as linked after signing in directly with
+  /// a dev-server account, since the phone app cannot link devices yet.
+  void completeWithDevAccount(LinkedDevice device) {
+    _generation++;
+    _ticker?.cancel();
+    state = Linked(device);
   }
 
   Future<void> _startOffer() async {

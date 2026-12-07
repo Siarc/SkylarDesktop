@@ -91,6 +91,26 @@ class MockChatRepository implements ChatRepository {
   }
 
   @override
+  void setTyping(String chatId, bool typing) {}
+
+  @override
+  String openDirectChat(String jid) {
+    for (final chat in _chats.values) {
+      if (chat.peer?.jid == jid) return chat.id;
+    }
+    final id = 'c-$jid';
+    final name = jid.split('@').first;
+    _chats[id] = Chat(
+      id: id,
+      kind: ChatKind.direct,
+      title: name,
+      peer: Contact(jid: jid, name: name),
+    );
+    _notify();
+    return id;
+  }
+
+  @override
   void dispose() {
     _disposed = true;
     for (final t in _timers) {

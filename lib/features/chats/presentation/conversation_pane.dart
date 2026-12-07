@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../calls/application/call_controller.dart';
+import '../../xmpp/xmpp_controller.dart';
 import '../application/chat_providers.dart';
 import '../domain/models.dart';
 import 'widgets.dart';
@@ -39,7 +44,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     final chat = ref.watch(chatProvider(widget.chatId));
     final messages = ref.watch(messagesProvider(widget.chatId));
 
-    // Keep the open chat marked read while new messages arrive.
+    // Keep the open chat read while new messages arrive.
     ref.listen(chatProvider(widget.chatId), (_, next) {
       if ((next?.unreadCount ?? 0) > 0) _markRead();
     });
@@ -48,79 +53,25 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    return Column(
-      children: [
-        _Header(chat: chat),
-        const Divider(),
-        Expanded(
-          child: messages.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('$e')),
-            data: (list) => _MessageList(messages: list, chat: chat),
-          ),
-        ),
-        _Composer(
-          key: ValueKey(widget.chatId),
-          onSend: (text) =>
-              ref.read(chatRepositoryProvider).sendText(widget.chatId, text),
-        ),
-      ],
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.chat});
-
-  final Chat chat;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final peer = chat.peer;
-
-    final String? status = switch (chat) {
-      Chat(typing: true) => l10n.chatsTyping,
-      Chat(kind: ChatKind.group) => l10n.chatsMembers(chat.memberCount),
-      _ when peer?.online ?? false => l10n.chatsOnline,
-      _ when peer?.lastSeen != null => l10n.chatsLastSeen(
-        formatChatTime(peer!.lastSeen!, locale),
-      ),
-      _ => null,
-    };
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
+    return ColoredBox(
+      color: context.surfaces.canvas,
+      child: Column(
         children: [
-          ChatAvatar(
-            title: chat.title,
-            group: chat.kind == ChatKind.group,
-            radius: 20,
-          ),
-          const SizedBox(width: 12),
+          _Header(chat: chat),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(chat.title, style: theme.textTheme.titleMedium),
-                if (status != null)
-                  Text(status, style: theme.textTheme.bodySmall),
-              ],
+            child: messages.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('$e')),
+              data: (list) => _MessageList(messages: list, chat: chat),
             ),
           ),
-          // Calls are wired up after the LiveKit spike.
-          IconButton(
-            tooltip: l10n.callVideo,
-            icon: const Icon(Icons.videocam_outlined),
-            onPressed: null,
-          ),
-          IconButton(
-            tooltip: l10n.callVoice,
-            icon: const Icon(Icons.call_outlined),
-            onPressed: null,
+          _Composer(
+            key: ValueKey(widget.chatId),
+            onSend: (text) =>
+                ref.read(chatRepositoryProvider).sendText(widget.chatId, text),
+            onTyping: (typing) => ref
+                .read(chatRepositoryProvider)
+                .setTyping(widget.chatId, typing),
           ),
         ],
       ),
@@ -128,44 +79,228 @@ class _Header extends StatelessWidget {
   }
 }
 
+class _Header extends ConsumerWidget {
+  const _Header({required this.chat});
+
+  final Chat chat;
+
+  void _call(BuildContext context, WidgetRef ref) {
+    final self = switch (ref.read(xmppControllerProvider)) {
+      XmppOnline(:final account) => account,
+      _ => 'me',
+    };
+    final room = directCallRoom(self, chat.peer?.jid ?? chat.id);
+    context.go(Uri(path: '/calls', queryParameters: {'room': room}).toString());
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final surfaces = context.surfaces;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final peer = chat.peer;
+
+    final Widget? status = switch (chat) {
+      Chat(typing: true) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.chatsTyping,
+            style: TextStyle(color: theme.colorScheme.primary, fontSize: 12),
+          ),
+        ],
+      ),
+      Chat(kind: ChatKind.group) => Text(l10n.chatsMembers(chat.memberCount)),
+      _ when peer?.online ?? false => Text(
+        l10n.chatsOnline,
+        style: const TextStyle(color: SkylarColors.online),
+      ),
+      _ when peer?.lastSeen != null => Text(
+        l10n.chatsLastSeen(formatChatTime(peer!.lastSeen!, locale)),
+      ),
+      _ => null,
+    };
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, macTitlebarInset + 8, 12, 10),
+      decoration: BoxDecoration(
+        color: surfaces.panel,
+        border: Border(bottom: BorderSide(color: surfaces.border)),
+      ),
+      child: Row(
+        children: [
+          ChatAvatar(
+            title: chat.title,
+            group: chat.kind == ChatKind.group,
+            online: peer?.online ?? false,
+            radius: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(chat.title, style: theme.textTheme.titleMedium),
+                if (status != null)
+                  DefaultTextStyle.merge(
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: surfaces.muted,
+                    ),
+                    child: status,
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.callVideo,
+            icon: const Icon(Icons.videocam_outlined),
+            onPressed: () => _call(context, ref),
+          ),
+          IconButton(
+            tooltip: l10n.callVoice,
+            icon: const Icon(Icons.call_outlined),
+            onPressed: () => _call(context, ref),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Newest at the bottom, with day separators, and bubbles grouped when the
+/// same sender writes several messages within a few minutes.
 class _MessageList extends StatelessWidget {
   const _MessageList({required this.messages, required this.chat});
 
   final List<Message> messages;
   final Chat chat;
 
+  static const _groupGap = Duration(minutes: 5);
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    // Reversed so the list starts at the newest message and stays pinned to
-    // the bottom as messages arrive.
-    final reversed = messages.reversed.toList();
-    return ListView.builder(
-      reverse: true,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      itemCount: reversed.length + 1,
-      itemBuilder: (context, i) {
-        if (i == reversed.length) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+    final locale = Localizations.localeOf(context).toLanguageTag();
+
+    // Built oldest-first, then reversed for a bottom-anchored list.
+    final items = <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 8),
+        child: Center(
+          child: _Pill(
+            icon: Icons.lock_outline_rounded,
+            text: l10n.chatsEncryptedNote,
+          ),
+        ),
+      ),
+    ];
+    for (var i = 0; i < messages.length; i++) {
+      final m = messages[i];
+      final prev = i > 0 ? messages[i - 1] : null;
+      final next = i + 1 < messages.length ? messages[i + 1] : null;
+      if (prev == null || !_sameDay(prev.sentAt, m.sentAt)) {
+        items.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Center(
-              child: Chip(
-                avatar: const Icon(Icons.lock_outline, size: 14),
-                label: Text(
-                  l10n.chatsEncryptedNote,
-                  style: theme.textTheme.labelSmall,
+              child: _Pill(
+                text: formatDayLabel(
+                  m.sentAt,
+                  locale,
+                  today: l10n.chatsToday,
+                  yesterday: l10n.chatsYesterday,
                 ),
               ),
             ),
-          );
-        }
-        final m = reversed[i];
-        return MessageBubble(
-          message: m,
-          showSender: chat.kind == ChatKind.group && !m.outgoing,
+          ),
         );
-      },
+      }
+      bool joins(Message? other) =>
+          other != null &&
+          other.senderJid == m.senderJid &&
+          _sameDay(other.sentAt, m.sentAt) &&
+          other.sentAt.difference(m.sentAt).abs() < _groupGap;
+      items.add(
+        MessageBubble(
+          message: m,
+          showSender:
+              chat.kind == ChatKind.group && !m.outgoing && !joins(prev),
+          first: !joins(prev),
+          last: !joins(next),
+        ),
+      );
+    }
+    if (chat.typing) items.add(const _TypingBubble());
+
+    final reversed = items.reversed.toList();
+    return SelectionArea(
+      child: ListView.builder(
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+        itemCount: reversed.length,
+        itemBuilder: (context, i) => reversed[i],
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.text, this.icon});
+
+  final String text;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: surfaces.panel,
+        borderRadius: BorderRadius.circular(SkylarRadius.pill),
+        border: Border.all(color: surfaces.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: surfaces.muted),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            text,
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: surfaces.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TypingBubble extends StatelessWidget {
+  const _TypingBubble();
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        margin: const EdgeInsets.only(top: 6, bottom: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: surfaces.incomingBubble,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: surfaces.border),
+        ),
+        child: const TypingDots(),
+      ),
     );
   }
 }
@@ -175,77 +310,118 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     this.showSender = false,
+    this.first = true,
+    this.last = true,
   });
 
   final Message message;
   final bool showSender;
 
+  /// First / last in a run from the same sender; shapes the corners.
+  final bool first;
+  final bool last;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final surfaces = context.surfaces;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final out = message.outgoing;
-    final fg = out ? scheme.onOutgoingBubble : scheme.onIncomingBubble;
+    final fg = out ? Colors.white : surfaces.onIncomingBubble;
+    final metaColor = out
+        ? Colors.white.withValues(alpha: 0.75)
+        : surfaces.muted;
 
-    return Align(
-      alignment: out
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: (MediaQuery.sizeOf(context).width * 0.5).clamp(280, 560),
-        ),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          decoration: BoxDecoration(
-            color: out ? scheme.outgoingBubble : scheme.incomingBubble,
-            borderRadius: BorderRadiusDirectional.only(
-              topStart: const Radius.circular(16),
-              topEnd: const Radius.circular(16),
-              bottomStart: Radius.circular(out ? 16 : 4),
-              bottomEnd: Radius.circular(out ? 4 : 16),
-            ).resolve(Directionality.of(context)),
+    const big = Radius.circular(18);
+    const small = Radius.circular(6);
+    final radius = BorderRadiusDirectional.only(
+      topStart: out || first ? big : small,
+      bottomStart: out || last ? big : small,
+      topEnd: !out || first ? big : small,
+      bottomEnd: !out || last ? big : small,
+    ).resolve(Directionality.of(context));
+
+    final meta = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          formatMessageTime(message.sentAt, locale),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: metaColor,
+            fontSize: 10.5,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showSender)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    message.senderJid.split('@').first,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.primary,
-                    ),
-                  ),
+        ),
+        if (out) ...[
+          const SizedBox(width: 3),
+          StatusTicks(status: message.status, size: 14, color: metaColor),
+        ],
+      ],
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 6 : 1.5, bottom: last ? 2 : 0),
+      child: Align(
+        alignment: out
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: (MediaQuery.sizeOf(context).width * 0.48).clamp(260, 560),
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: out ? SkylarColors.brandGradient : null,
+              color: out ? null : surfaces.incomingBubble,
+              borderRadius: radius,
+              border: out ? null : Border.all(color: surfaces.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
                 ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SelectableText(
-                  message.text,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: fg),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 12, 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    formatMessageTime(message.sentAt, locale),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: fg.withValues(alpha: 0.7),
+                  if (showSender)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        message.senderJid.split('@').first,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: SkylarColors.avatar(message.senderJid)
+                              .colors
+                              .first,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
+                  // Time sits on the last line when it fits, like most
+                  // messengers: reserve its width with an invisible copy.
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 10,
+                    children: [
+                      Text(
+                        message.text,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: fg,
+                          fontSize: 14.5,
+                          height: 1.35,
+                        ),
+                      ),
+                      meta,
+                    ],
                   ),
-                  if (out) ...[
-                    const SizedBox(width: 4),
-                    StatusTicks(status: message.status, size: 14),
-                  ],
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -253,11 +429,13 @@ class MessageBubble extends StatelessWidget {
   }
 }
 
-/// Enter sends, Shift+Enter inserts a new line (desktop convention).
+/// Enter sends, Shift+Enter inserts a new line (desktop convention). Sends
+/// typing notifications while the user types.
 class _Composer extends StatefulWidget {
-  const _Composer({super.key, required this.onSend});
+  const _Composer({super.key, required this.onSend, required this.onTyping});
 
   final ValueChanged<String> onSend;
+  final ValueChanged<bool> onTyping;
 
   @override
   State<_Composer> createState() => _ComposerState();
@@ -266,18 +444,45 @@ class _Composer extends StatefulWidget {
 class _ComposerState extends State<_Composer> {
   final _controller = TextEditingController();
   late final _focus = FocusNode(onKeyEvent: _onKey);
+  Timer? _pause;
+  bool _typing = false;
 
   @override
   void initState() {
     super.initState();
     _focus.requestFocus();
+    _controller.addListener(_onChanged);
   }
 
   @override
   void dispose() {
+    _pause?.cancel();
+    if (_typing) widget.onTyping(false);
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _onChanged() {
+    final hasText = _controller.text.trim().isNotEmpty;
+    _pause?.cancel();
+    if (hasText) {
+      if (!_typing) {
+        _typing = true;
+        widget.onTyping(true);
+      }
+      _pause = Timer(const Duration(seconds: 5), _stopTyping);
+    } else {
+      _stopTyping();
+    }
+  }
+
+  void _stopTyping() {
+    _pause?.cancel();
+    if (_typing) {
+      _typing = false;
+      widget.onTyping(false);
+    }
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -293,6 +498,8 @@ class _ComposerState extends State<_Composer> {
   void _send() {
     final text = _controller.text;
     if (text.trim().isEmpty) return;
+    _pause?.cancel();
+    _typing = false; // the message itself ends the typing state
     widget.onSend(text);
     _controller.clear();
     _focus.requestFocus();
@@ -301,36 +508,86 @@ class _ComposerState extends State<_Composer> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final surfaces = context.surfaces;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          IconButton(
-            tooltip: l10n.composerAttach,
-            icon: const Icon(Icons.attach_file),
-            onPressed: null,
-          ),
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              focusNode: _focus,
-              minLines: 1,
-              maxLines: 6,
-              keyboardType: TextInputType.multiline,
-              decoration: InputDecoration(hintText: l10n.composerHint),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+        decoration: BoxDecoration(
+          color: surfaces.panel,
+          borderRadius: BorderRadius.circular(SkylarRadius.xl + 4),
+          border: Border.all(color: surfaces.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
-          ),
-          const SizedBox(width: 4),
-          ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) => IconButton.filled(
-              tooltip: l10n.composerSend,
-              icon: const Icon(Icons.send),
-              onPressed: _controller.text.trim().isEmpty ? null : _send,
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            IconButton(
+              tooltip: l10n.composerAttach,
+              icon: const Icon(Icons.add_circle_outline_rounded),
+              onPressed: null,
             ),
-          ),
-        ],
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                focusNode: _focus,
+                minLines: 1,
+                maxLines: 6,
+                keyboardType: TextInputType.multiline,
+                style: const TextStyle(fontSize: 14.5),
+                decoration: InputDecoration(
+                  hintText: l10n.composerHint,
+                  filled: false,
+                  border: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ),
+            ListenableBuilder(
+              listenable: _controller,
+              builder: (context, _) {
+                final enabled = _controller.text.trim().isNotEmpty;
+                return AnimatedOpacity(
+                  duration: const Duration(milliseconds: 150),
+                  opacity: enabled ? 1 : 0.45,
+                  child: Tooltip(
+                    message: l10n.composerSend,
+                    child: Material(
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: Ink(
+                        decoration: const BoxDecoration(
+                          gradient: SkylarColors.brandGradient,
+                        ),
+                        child: InkWell(
+                          onTap: enabled ? _send : null,
+                          child: const SizedBox.square(
+                            dimension: 40,
+                            child: Icon(
+                              Icons.arrow_upward_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -9,6 +9,7 @@ import 'package:skylar_desktop/features/chats/application/chat_providers.dart';
 import 'package:skylar_desktop/features/chats/data/chat_repository.dart';
 import 'package:skylar_desktop/features/chats/data/mock_chat_repository.dart';
 import 'package:skylar_desktop/features/chats/presentation/conversation_pane.dart';
+import 'package:skylar_desktop/features/chats/presentation/widgets.dart';
 import 'package:skylar_desktop/features/linking/application/linking_controller.dart';
 import 'package:skylar_desktop/features/linking/data/linking_service.dart';
 
@@ -67,7 +68,7 @@ void main() {
 
     await link(tester);
     expect(find.byType(QrImageView), findsNothing);
-    expect(find.text('Select a chat to start messaging'), findsOneWidget);
+    expect(find.text('Skylar for desktop'), findsOneWidget);
     expect(find.text('Rahim Uddin'), findsOneWidget);
     await shutdown(tester);
   });
@@ -97,7 +98,7 @@ void main() {
 
     // Shown in the bubble and as the chat list preview.
     expect(find.text('Hello from desktop'), findsNWidgets(2));
-    expect(find.byIcon(Icons.done_all), findsWidgets);
+    expect(find.byIcon(Icons.done_all_rounded), findsWidgets);
     await shutdown(tester);
   });
 
@@ -105,13 +106,12 @@ void main() {
     await pumpApp(tester, locale: const Locale('ar'));
     await link(tester);
 
-    final dir = Directionality.of(tester.element(find.byType(NavigationRail)));
-    expect(dir, TextDirection.rtl);
+    final logo = find.byType(SkylarLogo).first;
+    expect(Directionality.of(tester.element(logo)), TextDirection.rtl);
     expect(find.text('الدردشات'), findsOneWidget);
 
-    // Navigation rail sits on the right in RTL.
-    final railX = tester.getCenter(find.byType(NavigationRail)).dx;
-    expect(railX, greaterThan(640));
+    // The sidebar sits on the right in RTL.
+    expect(tester.getCenter(logo).dx, greaterThan(640));
     await shutdown(tester);
   });
 
@@ -119,7 +119,7 @@ void main() {
     await pumpApp(tester);
     await link(tester);
 
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Log out of this computer'));
     await tester.pumpAndSettle();

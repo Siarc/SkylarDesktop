@@ -1,0 +1,9 @@
+{
+  "SKYLAR_XMPP_HOST": "192.168.x.x",
+  "SKYLAR_XMPP_PORT": 5222,
+  "SKYLAR_XMPP_DOMAIN": "localhost",
+  "SKYLAR_XMPP_PLAINTEXT": true,
+  "SKYLAR_LIVEKIT_URL": "ws://192.168.x.x:7880",
+  "SKYLAR_LIVEKIT_API_KEY": "skylar-dev",
+  "SKYLAR_LIVEKIT_API_SECRET": "same value as LIVEKIT_API_SECRET in the livekit .env"
+}

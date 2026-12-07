@@ -79,6 +79,18 @@ class Chat {
 
   DateTime? get lastActivity => lastMessage?.sentAt;
 
+  Chat withPeer(Contact peer) => Chat(
+    id: id,
+    kind: kind,
+    title: title,
+    peer: peer,
+    memberCount: memberCount,
+    lastMessage: lastMessage,
+    unreadCount: unreadCount,
+    typing: typing,
+    muted: muted,
+  );
+
   Chat copyWith({Message? lastMessage, int? unreadCount, bool? typing}) => Chat(
     id: id,
     kind: kind,

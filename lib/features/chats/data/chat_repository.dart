@@ -12,7 +12,15 @@ abstract interface class ChatRepository {
 
   Future<void> sendText(String chatId, String text);
 
+  /// Makes sure a direct chat with [jid] exists and returns its id.
+  String openDirectChat(String jid);
+
+  /// Marks the chat read and, where the transport supports it, tells the
+  /// sender (read marker).
   Future<void> markRead(String chatId);
+
+  /// Our own typing state in [chatId], for the other side's indicator.
+  void setTyping(String chatId, bool typing);
 
   void dispose();
 }

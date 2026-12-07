@@ -8,7 +8,8 @@ UI shell only. The data layers are stand-ins:
 
 - **Linking**: `FakeLinkingService` shows a real QR code; in debug builds a "Simulate phone scan" button completes linking.
 - **Chats**: `MockChatRepository` serves sample chats; sent messages walk through the tick states and direct chats auto-reply.
-- **Rust**: `rust/skylar_bridge` is a stub crate wired through flutter_rust_bridge. It will host the Skylar encryption core and the xmpp-rs client.
+- **Rust**: `rust/skylar_bridge` holds the XMPP client (tokio-xmpp: sign-in, reconnect, ping, plain messages) and will host the Skylar encryption core.
+- **Calls**: a LiveKit test room on the dev server, without call encryption yet.
 
 Research spikes live in [docs/spikes/](docs/spikes/).
 
@@ -26,6 +27,32 @@ Research spikes live in [docs/spikes/](docs/spikes/).
    ```bash
    brew install gitleaks && git config core.hooksPath .githooks
    ```
+
+## Local dev servers
+
+The app can sign in to the local comm-sdk ejabberd and join LiveKit rooms (debug builds only). Start both stacks first (see their own READMEs), using this Mac's LAN IP:
+
+```bash
+cd "<docker>/docker ejabberd" && PUBLIC_HOST=$(ipconfig getifaddr en0) docker compose up -d --no-build
+cd "<docker>/livekit"        && NODE_IP=$(ipconfig getifaddr en0) docker compose up -d
+```
+
+Then create `config/dev.json` from [config/dev.example.json](config/dev.example.json) (it is git-ignored; the LiveKit secret must match the LiveKit `.env`) and run:
+
+```bash
+flutter run -d macos --dart-define-from-file=config/dev.json
+```
+
+- **Developer sign-in** appears under the QR code: sign in with a dev account (`alice`, `bob`, `tonmoy`, `topu`, password `pass1234`).
+- **Settings** shows the XMPP status, a ping, a plain-text test message and the connection log.
+- **Calls** opens a LiveKit test room. Everyone who enters the same room name joins the same room. The app signs its own join token with the dev secret, standing in for the Skylar API's room pass; release builds ignore all dev settings.
+
+End-to-end checks against the running servers:
+
+```bash
+flutter test integration_test/dev_server_test.dart -d macos --dart-define-from-file=config/dev.json
+(cd rust/skylar_bridge && SKYLAR_XMPP_HOST=$(ipconfig getifaddr en0) cargo test -- --ignored)
+```
 
 ## Run and test
 

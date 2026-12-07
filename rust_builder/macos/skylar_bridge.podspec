@@ -5,9 +5,9 @@
 Pod::Spec.new do |s|
   s.name             = 'skylar_bridge'
   s.version          = '0.0.1'
-  s.summary          = 'A new Flutter FFI plugin project.'
+  s.summary          = 'Builds the Skylar Rust bridge (rust/skylar_bridge).'
   s.description      = <<-DESC
-A new Flutter FFI plugin project.
+Builds the Skylar Rust bridge crate with Cargokit and links it into the app.
                        DESC
   s.homepage         = 'http://example.com'
   s.license          = { :file => '../LICENSE' }
@@ -21,7 +21,11 @@ A new Flutter FFI plugin project.
   s.source_files     = 'Classes/**/*'
   s.dependency 'FlutterMacOS'
 
-  s.platform = :osx, '10.11'
+  s.platform = :osx, '12.0'
+  # System frameworks the Rust code links against: SystemConfiguration for
+  # DNS settings (hickory-resolver), Security for the system certificate
+  # store (rustls-native-certs).
+  s.frameworks = 'SystemConfiguration', 'Security', 'CoreFoundation'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   s.swift_version = '5.0'
 
