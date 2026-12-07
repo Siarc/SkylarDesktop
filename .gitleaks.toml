@@ -7,5 +7,7 @@ useDefault = true
 description = "Public test data, not secrets: our crypto test vectors, and the SCRAM test credentials in vendored upstream xmpp-rs"
 paths = [
   '''^rust/skylar_core/tests/vectors/''',
-  '''^rust/xmpp-rs/sasl/src/client/mechanisms/scram\.rs$''',
+  # The same file in both places it appears: our copy, and the squashed
+  # upstream snapshot commits that `git subtree --squash` stores at the root.
+  '''^(rust/xmpp-rs/)?sasl/src/client/mechanisms/scram\.rs$''',
 ]
