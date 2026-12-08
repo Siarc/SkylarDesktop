@@ -5,5 +5,8 @@
   "SKYLAR_XMPP_PLAINTEXT": true,
   "SKYLAR_LIVEKIT_URL": "ws://192.168.x.x:7880",
   "SKYLAR_LIVEKIT_API_KEY": "skylar-dev",
-  "SKYLAR_LIVEKIT_API_SECRET": "same value as LIVEKIT_API_SECRET in the livekit .env"
+  "SKYLAR_LIVEKIT_API_SECRET": "same value as LIVEKIT_API_SECRET in the livekit .env",
+  "SKYLAR_SERVER_URL": "http://192.168.x.x:8000",
+  "SKYLAR_SERVER_READ_TOKEN": "local-dev-token (SKYLAR_READ_TOKEN in the skylarsdk-server .env)",
+  "SKYLAR_DEV_OTP_CODE": "SKYLAR_OTP_DEV_CODE in the skylarsdk-server .env (integration tests only)"
 }
