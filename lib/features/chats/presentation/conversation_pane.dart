@@ -15,6 +15,7 @@ import '../../contacts/presentation/contact_actions.dart';
 import '../application/chat_providers.dart';
 import '../../attachments/domain/attachment.dart';
 import '../domain/models.dart';
+import 'message_actions.dart';
 import 'widgets.dart';
 
 class ConversationPane extends ConsumerStatefulWidget {
@@ -36,7 +37,72 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
   @override
   void didUpdateWidget(ConversationPane old) {
     super.didUpdateWidget(old);
-    if (old.chatId != widget.chatId) _markRead();
+    if (old.chatId != widget.chatId) {
+      _replyTo = null;
+      _editing = null;
+      _markRead();
+    }
+  }
+
+  /// The message being replied to or edited in the composer.
+  Message? _replyTo;
+  Message? _editing;
+
+  Future<void> _onAction(Message m, Object action) async {
+    final repo = ref.read(chatRepositoryProvider);
+    final chatId = widget.chatId;
+    switch (action) {
+      case String emoji:
+        await repo.toggleReaction(chatId, m.id, emoji);
+      case MessageAction.reply:
+        setState(() {
+          _replyTo = m;
+          _editing = null;
+        });
+      case MessageAction.react:
+        final emoji = await showReactionPicker(context, mine: m.myReactions);
+        if (emoji != null) await repo.toggleReaction(chatId, m.id, emoji);
+      case MessageAction.copy:
+        await Clipboard.setData(ClipboardData(text: m.text));
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).messageCopied),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      case MessageAction.edit:
+        setState(() {
+          _editing = m;
+          _replyTo = null;
+        });
+      case MessageAction.delete:
+        final choice = await showDeleteDialog(context, m);
+        switch (choice) {
+          case DeleteChoice.forEveryone:
+            await repo.deleteForEveryone(chatId, m.id);
+          case DeleteChoice.forMe:
+            repo.deleteForMe(chatId, m.id);
+          case null:
+            return;
+        }
+        if (_replyTo?.id == m.id || _editing?.id == m.id) {
+          if (mounted) setState(() => _replyTo = _editing = null);
+        }
+    }
+  }
+
+  void _send(String text) {
+    final repo = ref.read(chatRepositoryProvider);
+    final editing = _editing;
+    if (editing != null) {
+      repo.editMessage(widget.chatId, editing.id, text);
+    } else {
+      repo.sendText(widget.chatId, text, replyTo: _replyTo?.id);
+    }
+    if (_replyTo != null || _editing != null) {
+      setState(() => _replyTo = _editing = null);
+    }
   }
 
   void _markRead() => Future.microtask(() {
@@ -84,15 +150,23 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
             child: messages.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('$e')),
-              data: (list) => _MessageList(messages: list, chat: chat),
+              data: (list) =>
+                  _MessageList(messages: list, chat: chat, onAction: _onAction),
             ),
           ),
           if (chat.safetyNumberChanged) _SafetyNumberBanner(chat: chat),
           _Composer(
             key: ValueKey(widget.chatId),
             onAttach: _pickFiles,
-            onSend: (text) =>
-                ref.read(chatRepositoryProvider).sendText(widget.chatId, text),
+            replyTo: _replyTo,
+            replyName: _replyTo == null
+                ? ''
+                : _replyTo!.outgoing
+                ? AppLocalizations.of(context).chatsYou
+                : chat.title,
+            editing: _editing,
+            onCancelMode: () => setState(() => _replyTo = _editing = null),
+            onSend: _send,
             onTyping: (typing) => ref
                 .read(chatRepositoryProvider)
                 .setTyping(widget.chatId, typing),
@@ -277,21 +351,90 @@ class _Header extends ConsumerWidget {
 
 /// Newest at the bottom, with day separators, and bubbles grouped when the
 /// same sender writes several messages within a few minutes.
-class _MessageList extends StatelessWidget {
-  const _MessageList({required this.messages, required this.chat});
+class _MessageList extends StatefulWidget {
+  const _MessageList({
+    required this.messages,
+    required this.chat,
+    required this.onAction,
+  });
 
   final List<Message> messages;
   final Chat chat;
 
+  /// A [MessageAction] or a reaction emoji chosen for a message.
+  final void Function(Message message, Object action) onAction;
+
+  @override
+  State<_MessageList> createState() => _MessageListState();
+}
+
+class _MessageListState extends State<_MessageList> {
   static const _groupGap = Duration(minutes: 5);
+
+  final _scroll = ScrollController();
+
+  /// Keys of the bubbles built so far, to scroll to a replied message.
+  final Map<String, GlobalKey> _keys = {};
+  String? _highlighted;
+  Timer? _unhighlight;
 
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
+  void dispose() {
+    _unhighlight?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls to message [id] (older ones are further up and may not be
+  /// built yet) and tints it briefly.
+  Future<void> _scrollTo(String id) async {
+    if (!widget.messages.any((m) => m.id == id)) return;
+    for (var tries = 0; tries < 50; tries++) {
+      if (!mounted) return;
+      final target = _keys[id]?.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 250),
+        );
+        if (!mounted) return;
+        setState(() => _highlighted = id);
+        _unhighlight?.cancel();
+        _unhighlight = Timer(const Duration(milliseconds: 1500), () {
+          if (mounted) setState(() => _highlighted = null);
+        });
+        return;
+      }
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) return;
+      _scroll.jumpTo(
+        (pos.pixels + pos.viewportDimension * 0.8).clamp(
+          0,
+          pos.maxScrollExtent,
+        ),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  String _nameOf(Message m, AppLocalizations l10n) {
+    if (m.outgoing) return l10n.chatsYou;
+    if (widget.chat.kind == ChatKind.direct) return widget.chat.title;
+    return m.senderJid.split('@').first;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final messages = widget.messages;
+    final chat = widget.chat;
+    final byId = {for (final m in messages) m.id: m};
+    _keys.removeWhere((id, _) => !byId.containsKey(id));
 
     // Built oldest-first, then reversed for a bottom-anchored list.
     final items = <Widget>[
@@ -336,13 +479,25 @@ class _MessageList extends StatelessWidget {
           other.senderJid == m.senderJid &&
           _sameDay(other.sentAt, m.sentAt) &&
           other.sentAt.difference(m.sentAt).abs() < _groupGap;
+      final replied = m.replyTo == null ? null : byId[m.replyTo];
       items.add(
-        MessageBubble(
+        _MessageRow(
+          key: _keys.putIfAbsent(m.id, GlobalKey.new),
           message: m,
-          showSender:
-              chat.kind == ChatKind.group && !m.outgoing && !joins(prev),
-          first: !joins(prev),
-          last: !joins(next),
+          onAction: (action) => widget.onAction(m, action),
+          builder: (sideActions) => MessageBubble(
+            message: m,
+            showSender:
+                chat.kind == ChatKind.group && !m.outgoing && !joins(prev),
+            first: !joins(prev),
+            last: !joins(next),
+            replied: replied,
+            replyName: replied == null ? '' : _nameOf(replied, l10n),
+            onReplyTap: m.replyTo == null ? null : () => _scrollTo(m.replyTo!),
+            onReactionTap: (emoji) => widget.onAction(m, emoji),
+            sideActions: sideActions,
+            highlighted: _highlighted == m.id,
+          ),
         ),
       );
     }
@@ -351,10 +506,66 @@ class _MessageList extends StatelessWidget {
     final reversed = items.reversed.toList();
     return SelectionArea(
       child: ListView.builder(
+        controller: _scroll,
         reverse: true,
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
         itemCount: reversed.length,
         itemBuilder: (context, i) => reversed[i],
+      ),
+    );
+  }
+}
+
+/// One message with its context menu (right-click, long-press) and, while
+/// the pointer is over it, the hover bar.
+class _MessageRow extends StatefulWidget {
+  const _MessageRow({
+    super.key,
+    required this.message,
+    required this.onAction,
+    required this.builder,
+  });
+
+  final Message message;
+  final ValueChanged<Object> onAction;
+  final Widget Function(Widget? sideActions) builder;
+
+  @override
+  State<_MessageRow> createState() => _MessageRowState();
+}
+
+class _MessageRowState extends State<_MessageRow> {
+  bool _hover = false;
+
+  Future<void> _menu(Offset position) async {
+    final choice = await showMessageMenu(context, position, widget.message);
+    if (choice != null && mounted) widget.onAction(choice);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = actionsFor(widget.message);
+    final bar = MessageHoverBar(
+      actions: actions,
+      onAction: widget.onAction,
+      onMore: _menu,
+    );
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapUp: (d) => _menu(d.globalPosition),
+        onLongPressStart: (d) => _menu(d.globalPosition),
+        child: widget.builder(
+          Visibility(
+            visible: _hover,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: bar,
+          ),
+        ),
       ),
     );
   }
@@ -469,6 +680,12 @@ class MessageBubble extends StatelessWidget {
     this.showSender = false,
     this.first = true,
     this.last = true,
+    this.replied,
+    this.replyName = '',
+    this.onReplyTap,
+    this.onReactionTap,
+    this.sideActions,
+    this.highlighted = false,
   });
 
   final Message message;
@@ -477,6 +694,23 @@ class MessageBubble extends StatelessWidget {
   /// First / last in a run from the same sender; shapes the corners.
   final bool first;
   final bool last;
+
+  /// The message this one replies to, when loaded, and its sender's name.
+  final Message? replied;
+  final String replyName;
+
+  /// Tapping the reply quote (scrolls to the original).
+  final VoidCallback? onReplyTap;
+
+  /// Tapping a reaction chip toggles our own reaction.
+  final ValueChanged<String>? onReactionTap;
+
+  /// Shown beside the bubble (the hover bar), on the side facing the
+  /// middle of the conversation.
+  final Widget? sideActions;
+
+  /// Briefly tinted after scrolling to it from a reply.
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -526,103 +760,162 @@ class MessageBubble extends StatelessWidget {
       ],
     );
 
-    return Padding(
+    final reactions = message.deleted
+        ? const <ReactionCount>[]
+        : message.reactionCounts;
+    final bubble = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: (MediaQuery.sizeOf(context).width * 0.48).clamp(260, 560),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: out ? SkylarColors.brandGradient : null,
+          color: out ? null : surfaces.incomingBubble,
+          borderRadius: radius,
+          border: out ? null : Border.all(color: surfaces.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 12, 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showSender)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    message.senderJid.split('@').first,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: SkylarColors.avatar(message.senderJid)
+                          .colors
+                          .first,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              if (message.replyTo != null && !message.deleted)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 6),
+                  child: ReplyQuote(
+                    key: ValueKey('reply-quote-${message.id}'),
+                    message: replied,
+                    name: replyName,
+                    foreground: fg,
+                    accent: out ? Colors.white : theme.colorScheme.primary,
+                    onTap: onReplyTap,
+                  ),
+                ),
+              if (message.attachment != null && !message.deleted) ...[
+                AttachmentView(
+                  message: message,
+                  foreground: fg,
+                  muted: metaColor,
+                ),
+                Align(alignment: AlignmentDirectional.centerEnd, child: meta),
+              ] else
+                // Time sits on the last line when it fits, like most
+                // messengers: reserve its width with an invisible copy.
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: 10,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (message.deleted)
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: 4,
+                                ),
+                                child: Icon(
+                                  Icons.block_rounded,
+                                  size: 14,
+                                  color: metaColor,
+                                ),
+                              ),
+                            ),
+                          TextSpan(
+                            text: message.deleted
+                                ? l10n.messageDeleted
+                                : message.undecryptable
+                                ? l10n.messageUndecryptable
+                                : message.text,
+                          ),
+                        ],
+                      ),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: message.deleted ? metaColor : fg,
+                        fontSize: 14.5,
+                        height: 1.35,
+                        fontStyle: message.undecryptable || message.deleted
+                            ? FontStyle.italic
+                            : null,
+                      ),
+                    ),
+                    meta,
+                  ],
+                ),
+              // A failed upload or download says why on the file row.
+              if (message.status == MessageStatus.failed &&
+                  message.error != null &&
+                  (message.attachment == null ||
+                      message.attachment!.failure == AttachmentFailure.notSent))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    message.error!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: metaColor,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      color: highlighted
+          ? theme.colorScheme.primary.withValues(alpha: 0.10)
+          : Colors.transparent,
       padding: EdgeInsets.only(top: first ? 6 : 1.5, bottom: last ? 2 : 0),
       child: Align(
         alignment: out
             ? AlignmentDirectional.centerEnd
             : AlignmentDirectional.centerStart,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: (MediaQuery.sizeOf(context).width * 0.48).clamp(260, 560),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: out ? SkylarColors.brandGradient : null,
-              color: out ? null : surfaces.incomingBubble,
-              borderRadius: radius,
-              border: out ? null : Border.all(color: surfaces.border),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: out
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (out && sideActions != null) sideActions!,
+                Flexible(child: bubble),
+                if (!out && sideActions != null) sideActions!,
               ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 12, 7),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (showSender)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        message.senderJid.split('@').first,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: SkylarColors.avatar(message.senderJid)
-                              .colors
-                              .first,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  if (message.attachment != null) ...[
-                    AttachmentView(
-                      message: message,
-                      foreground: fg,
-                      muted: metaColor,
-                    ),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: meta,
-                    ),
-                  ] else
-                    // Time sits on the last line when it fits, like most
-                    // messengers: reserve its width with an invisible copy.
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 10,
-                      children: [
-                        Text(
-                          message.undecryptable
-                              ? l10n.messageUndecryptable
-                              : message.text,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: fg,
-                            fontSize: 14.5,
-                            height: 1.35,
-                            fontStyle: message.undecryptable
-                                ? FontStyle.italic
-                                : null,
-                          ),
-                        ),
-                        meta,
-                      ],
-                    ),
-                  // A failed upload or download says why on the file row.
-                  if (message.status == MessageStatus.failed &&
-                      message.error != null &&
-                      (message.attachment == null ||
-                          message.attachment!.failure ==
-                              AttachmentFailure.notSent))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        message.error!,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: metaColor,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ),
-                ],
+            if (reactions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3, bottom: 2),
+                child: ReactionChips(counts: reactions, onTap: onReactionTap),
               ),
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -637,11 +930,25 @@ class _Composer extends StatefulWidget {
     required this.onSend,
     required this.onTyping,
     this.onAttach,
+    this.replyTo,
+    this.replyName = '',
+    this.editing,
+    this.onCancelMode,
   });
 
   final ValueChanged<String> onSend;
   final VoidCallback? onAttach;
   final ValueChanged<bool> onTyping;
+
+  /// Writing a reply to this message (a quote shows above the field).
+  final Message? replyTo;
+  final String replyName;
+
+  /// Editing this message: the field holds its text and sending saves it.
+  final Message? editing;
+
+  /// Leaves reply or edit mode (the close button, Escape).
+  final VoidCallback? onCancelMode;
 
   @override
   State<_Composer> createState() => _ComposerState();
@@ -661,6 +968,26 @@ class _ComposerState extends State<_Composer> {
   }
 
   @override
+  void didUpdateWidget(_Composer old) {
+    super.didUpdateWidget(old);
+    final editing = widget.editing;
+    if (editing != null && editing.id != old.editing?.id) {
+      _stopTyping();
+      _controller.value = TextEditingValue(
+        text: editing.text,
+        selection: TextSelection.collapsed(offset: editing.text.length),
+      );
+      _focus.requestFocus();
+    } else if (editing == null && old.editing != null) {
+      // Edit cancelled or saved: don't leave the old text behind.
+      _controller.clear();
+    }
+    if (widget.replyTo != null && widget.replyTo?.id != old.replyTo?.id) {
+      _focus.requestFocus();
+    }
+  }
+
+  @override
   void dispose() {
     _pause?.cancel();
     if (_typing) widget.onTyping(false);
@@ -670,7 +997,9 @@ class _ComposerState extends State<_Composer> {
   }
 
   void _onChanged() {
-    final hasText = _controller.text.trim().isNotEmpty;
+    // Editing an old message is not typing a new one.
+    final hasText =
+        _controller.text.trim().isNotEmpty && widget.editing == null;
     _pause?.cancel();
     if (hasText) {
       if (!_typing) {
@@ -696,6 +1025,12 @@ class _ComposerState extends State<_Composer> {
         event.logicalKey == LogicalKeyboardKey.enter &&
         !HardwareKeyboard.instance.isShiftPressed) {
       _send();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        (widget.replyTo != null || widget.editing != null)) {
+      widget.onCancelMode?.call();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -731,70 +1066,144 @@ class _ComposerState extends State<_Composer> {
             ),
           ],
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: l10n.composerAttach,
-              key: const ValueKey('composer-attach'),
-              icon: const Icon(Icons.add_circle_outline_rounded),
-              onPressed: widget.onAttach,
-            ),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                minLines: 1,
-                maxLines: 6,
-                keyboardType: TextInputType.multiline,
-                style: const TextStyle(fontSize: 14.5),
-                decoration: InputDecoration(
-                  hintText: l10n.composerHint,
-                  filled: false,
-                  border: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 12,
-                  ),
-                ),
+            if (widget.replyTo != null || widget.editing != null)
+              _ComposerBanner(
+                replyTo: widget.replyTo,
+                replyName: widget.replyName,
+                editing: widget.editing,
+                onClose: widget.onCancelMode,
+              ),
+            _row(context, l10n),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, AppLocalizations l10n) {
+    final editing = widget.editing != null;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (!editing)
+          IconButton(
+            tooltip: l10n.composerAttach,
+            key: const ValueKey('composer-attach'),
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            onPressed: widget.onAttach,
+          )
+        else
+          const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: _controller,
+            focusNode: _focus,
+            minLines: 1,
+            maxLines: 6,
+            keyboardType: TextInputType.multiline,
+            style: const TextStyle(fontSize: 14.5),
+            decoration: InputDecoration(
+              hintText: l10n.composerHint,
+              filled: false,
+              border: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: 12,
               ),
             ),
-            ListenableBuilder(
-              listenable: _controller,
-              builder: (context, _) {
-                final enabled = _controller.text.trim().isNotEmpty;
-                return AnimatedOpacity(
-                  duration: const Duration(milliseconds: 150),
-                  opacity: enabled ? 1 : 0.45,
-                  child: Tooltip(
-                    message: l10n.composerSend,
-                    child: Material(
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: Ink(
-                        decoration: const BoxDecoration(
-                          gradient: SkylarColors.brandGradient,
-                        ),
-                        child: InkWell(
-                          onTap: enabled ? _send : null,
-                          child: const SizedBox.square(
-                            dimension: 40,
-                            child: Icon(
-                              Icons.arrow_upward_rounded,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            final enabled = _controller.text.trim().isNotEmpty;
+            return AnimatedOpacity(
+              duration: const Duration(milliseconds: 150),
+              opacity: enabled ? 1 : 0.45,
+              child: Tooltip(
+                message: editing ? l10n.composerSave : l10n.composerSend,
+                child: Material(
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: Ink(
+                    decoration: const BoxDecoration(
+                      gradient: SkylarColors.brandGradient,
+                    ),
+                    child: InkWell(
+                      onTap: enabled ? _send : null,
+                      child: SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          editing
+                              ? Icons.check_rounded
+                              : Icons.arrow_upward_rounded,
+                          color: Colors.white,
+                          size: 22,
                         ),
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-          ],
+                ),
+              ),
+            );
+          },
         ),
+      ],
+    );
+  }
+}
+
+/// Above the composer: the quote being replied to, or "Edit message" with
+/// the original text, and a button to leave that mode.
+class _ComposerBanner extends StatelessWidget {
+  const _ComposerBanner({
+    required this.replyTo,
+    required this.replyName,
+    required this.editing,
+    required this.onClose,
+  });
+
+  final Message? replyTo;
+  final String replyName;
+  final Message? editing;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final editing = this.editing;
+    return Padding(
+      key: const ValueKey('composer-banner'),
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 0, 4),
+      child: Row(
+        children: [
+          Icon(
+            editing != null ? Icons.edit_outlined : Icons.reply_rounded,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: editing != null
+                ? ReplyQuote(message: editing, name: l10n.composerEditing)
+                : ReplyQuote(
+                    message: replyTo,
+                    name: l10n.composerReplyingTo(replyName),
+                  ),
+          ),
+          IconButton(
+            key: const ValueKey('composer-cancel-mode'),
+            tooltip: l10n.composerCancel,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            onPressed: onClose,
+          ),
+        ],
       ),
     );
   }

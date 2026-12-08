@@ -175,6 +175,43 @@ class DeviceTransport implements XmppChatTransport, XmppPayloadTransport {
   @override
   void sendDisplayed({required String to, required String id}) =>
       plain.add('displayed $to $id');
+
+  @override
+  String sendCorrection({
+    required String to,
+    required String replaces,
+    required String body,
+  }) {
+    plain.add('correction $to $replaces $body');
+    return 'plain-${++_n}';
+  }
+
+  @override
+  String sendRetraction({required String to, required String target}) {
+    plain.add('retraction $to $target');
+    return 'plain-${++_n}';
+  }
+
+  @override
+  String sendReply({
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  }) {
+    plain.add('reply $to $body');
+    return 'plain-${++_n}';
+  }
+
+  @override
+  String sendReaction({
+    required String to,
+    required String target,
+    required List<String> emojis,
+  }) {
+    plain.add('reaction $to $target');
+    return 'plain-${++_n}';
+  }
 }
 
 /// A signed-in device: keys published, messenger and chat repository.

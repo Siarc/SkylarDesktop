@@ -15,6 +15,7 @@ void main() {
       TextContent(id: 'a', sentAt: at, body: 'hi ✓', replyTo: 'z'),
       TextContent(id: 'b', sentAt: at, body: ''),
       CorrectionContent(id: 'c', sentAt: at, replaces: 'a', body: 'fixed'),
+      RetractionContent(id: 'r', sentAt: at, retracts: 'a'),
       ReactionContent(id: 'd', sentAt: at, to: 'a', reactions: ['👍', '😂']),
       ReceiptContent(id: 'e', sentAt: at, of: ['a', 'b']),
       DisplayedContent(id: 'f', sentAt: at, upTo: 'b'),
@@ -32,6 +33,20 @@ void main() {
     final json = jsonDecode(utf8.decode(contents[1].encode())) as Map;
     expect(json.keys, containsAll(['v', 'type', 'id', 'ts', 'body']));
     expect(json.containsKey('replyTo'), isFalse, reason: 'nulls are left out');
+  });
+
+  test('a retraction names the message it deletes', () {
+    final json = jsonDecode(
+      utf8.decode(
+        RetractionContent(id: 'r', sentAt: at, retracts: 'a').encode(),
+      ),
+    ) as Map;
+    expect(json['type'], 'retraction');
+    expect(json['retracts'], 'a');
+    final missing = utf8.encode(
+      jsonEncode({'v': 1, 'type': 'retraction', 'id': 'r', 'ts': 1}),
+    );
+    expect(() => E2eeContent.decode(missing), throwsFormatException);
   });
 
   test('unknown types and newer versions still decode', () {
@@ -88,8 +103,12 @@ void main() {
       user: 'a@x',
       device: 'd',
       deviceKeys: Uint8List.fromList([1, 2]),
-      records: {const DeviceAddress('b@x', 'e'): Uint8List.fromList([3])},
-      pins: {const DeviceAddress('b@x', 'e'): Uint8List.fromList([4])},
+      records: {
+        const DeviceAddress('b@x', 'e'): Uint8List.fromList([3]),
+      },
+      pins: {
+        const DeviceAddress('b@x', 'e'): Uint8List.fromList([4]),
+      },
     );
     await store.save(state);
     final back = (await store.load('a@x', 'd'))!;

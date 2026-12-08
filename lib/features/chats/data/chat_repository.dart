@@ -10,7 +10,23 @@ abstract interface class ChatRepository {
   /// Messages of one chat, oldest first. Emits on every change.
   Stream<List<Message>> watchMessages(String chatId);
 
-  Future<void> sendText(String chatId, String text);
+  /// Sends [text]; with [replyTo] it is a reply to that message.
+  Future<void> sendText(String chatId, String text, {String? replyTo});
+
+  /// Replaces the text of our own text message [messageId]; both sides show
+  /// it as edited.
+  Future<void> editMessage(String chatId, String messageId, String text);
+
+  /// Deletes our own message [messageId] for everyone: both sides show
+  /// "This message was deleted".
+  Future<void> deleteForEveryone(String chatId, String messageId);
+
+  /// Removes message [messageId] from this device only.
+  void deleteForMe(String chatId, String messageId);
+
+  /// Adds our [emoji] reaction to [messageId], or removes it when we had
+  /// chosen it already.
+  Future<void> toggleReaction(String chatId, String messageId, String emoji);
 
   /// Sends the file at [path], end-to-end encrypted (docs/E2EE_ATTACHMENTS.md).
   /// Progress and failures show on the message's attachment.

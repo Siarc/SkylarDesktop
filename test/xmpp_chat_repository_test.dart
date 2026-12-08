@@ -41,6 +41,47 @@ class FakeTransport implements XmppChatTransport {
   @override
   void sendDisplayed({required String to, required String id}) =>
       displayed.add((to, id));
+
+  /// Corrections, retractions, replies and reactions, as `kind to …`.
+  final actions = <String>[];
+
+  @override
+  String sendCorrection({
+    required String to,
+    required String replaces,
+    required String body,
+  }) {
+    actions.add('correction $to $replaces $body');
+    return 'c${actions.length}';
+  }
+
+  @override
+  String sendRetraction({required String to, required String target}) {
+    actions.add('retraction $to $target');
+    return 'r${actions.length}';
+  }
+
+  @override
+  String sendReply({
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  }) {
+    sent.add((to, body));
+    actions.add('reply $to $replyTo $replyToJid');
+    return 'm${sent.length}';
+  }
+
+  @override
+  String sendReaction({
+    required String to,
+    required String target,
+    required List<String> emojis,
+  }) {
+    actions.add('reaction $to $target ${emojis.join(',')}');
+    return 'x${actions.length}';
+  }
 }
 
 void main() {

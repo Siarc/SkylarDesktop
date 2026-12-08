@@ -29,7 +29,7 @@ How one chat message reaches every device of the peer and the sender's own other
 - `to` is the peer's bare JID (or the room's, later), never a full JID: the server delivers it to every online device of the peer and stores it for offline ones.
 - `type="chat"` for 1:1. Group messages will use `type="groupchat"` to the room.
 - `<encryption>` (XEP-0380) tells other clients what this is; `<store>` (XEP-0334) and the fallback `<body>` make the server archive (MAM) and forward it like any chat message. The body is a fixed string and says nothing about the content.
-- Receipts, read markers, typing, corrections, replies, reactions and call signals travel **inside** the envelope (section 5), never as the plaintext XEP-0184, XEP-0333 or XEP-0085 elements (receipts would otherwise leak which message was read).
+- Receipts, read markers, typing, corrections, retractions, replies, reactions and call signals travel **inside** the envelope (section 5), never as the plaintext XEP-0184, XEP-0333 or XEP-0085 elements (receipts would otherwise leak which message was read).
 - The sender's own other devices receive the same stanza as a sent carbon (XEP-0280, step 13) or from MAM. Until carbons are on, they hold their entry but never see the stanza; the only copies they get today are of messages sent to the own bare JID (notes to self), which show as outgoing.
 - The receiving app passes the stanza's `from` to `E2eeService.decrypt`; a sender account that differs from the envelope's is refused.
 - A receiver that registered `urn:skylar:e2ee:0` never sees the fallback body as a message: `skylar-xmpp-core` hands the message over as a `Payload` event only (and sends no plaintext receipt for it).
@@ -38,7 +38,7 @@ How each content type is sent (`E2eeDelivery` in `lib/features/e2ee/application/
 
 | Content | Hint (XEP-0334) | Fallback body | Outbox (re-sent until acked) |
 |---|---|---|---|
-| `text`, `file`, `correction`, `reaction` | `<store/>` | yes | yes |
+| `text`, `file`, `correction`, `retraction`, `reaction` | `<store/>` | yes | yes |
 | `receipt`, `displayed` | `<no-permanent-store/>` (offline delivery, not archived) | no | yes |
 | `typing` | `<no-store/>` | no | no |
 | `call` | none (the server's rules: stored offline, shown as a missed call later) | no | no |
@@ -115,7 +115,8 @@ Common fields: `v` format version (1), `type`, `id` (message id that receipts, c
 | `type` | Fields | Meaning |
 |---|---|---|
 | `text` | `body`, `replyTo`? | A message, optionally a reply |
-| `correction` | `replaces`, `body` | New text for an earlier message of the same sender |
+| `correction` | `replaces`, `body` | New text for an earlier text message of the same sender ("edited") |
+| `retraction` | `retracts` | Deletes an earlier message of the same sender for everyone ("This message was deleted") |
 | `reaction` | `to`, `reactions` (list) | The sender's whole set of reactions to a message (empty removes) |
 | `receipt` | `of` (list of ids) | Delivered |
 | `displayed` | `upTo` | Read up to and including that message |
@@ -124,6 +125,13 @@ Common fields: `v` format version (1), `type`, `id` (message id that receipts, c
 | `file` | `url`, `key`, `digest`, `size`, `name`, `mime`?, `thumb`?, `width`?, `height`? | An encrypted attachment on the HTTP upload service; see [E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md) |
 
 Dart: `E2eeContent` (sealed) in `lib/features/e2ee/domain/e2ee_content.dart`.
+
+Receiving rules (the same as XEP-0308, 0424 and 0444 in the plain-text developer sign-in):
+- `correction` and `retraction` apply only when the envelope's sender wrote the message they name (our own other devices count as us). Ones naming an unknown message, or someone else's, are ignored. A deleted message takes no further corrections or reactions; a correction never applies to a file.
+- `replaces` and `retracts` always name the **original** message id, also for a second edit.
+- `reaction` holds the sender's whole set for that message: it replaces their earlier set (an older `ts` than one already applied is ignored), and an empty list removes it. At most 20 reactions per sender and message are kept.
+- `replyTo` names the message replied to; receivers show a quote of it when they have it.
+- "Delete for me" sends nothing; the device just hides the message (also when the same message arrives again).
 
 ## 6. Limits and sizes
 
@@ -182,7 +190,7 @@ Sealed sender (planned) would hide the sender from the server.
 
 ## 10. Open items
 
-- **Transport:** done for 1:1 (3b). Left: carbons (13) so own devices see sent messages; MAM catch-up (14); showing reactions (received and ignored today) and sending corrections, replies and reactions from the UI (3e).
+- **Transport:** done for 1:1 (3b). Left: carbons (13) so own devices see sent messages; MAM catch-up (14); corrections, retractions, replies and reactions are sent and shown since 3e.
 - **Stanza limit:** `skylar-xmpp-core` refuses payloads over 60 kB, so a first message to very many new devices fails with a reason until envelopes are split (below).
 - **Large fan-outs:** an envelope over the server's stanza limit (many new sessions at once) should be split into several self-contained envelopes, each for a subset of devices.
 - **Post-quantum steps in groups:** in v2 a chain with a PQ step carries 2.3 KB per device until that device replies, so a busy group with silent members pays it on many messages. The v3 Triple Ratchet (SPQR chunks) removes it.

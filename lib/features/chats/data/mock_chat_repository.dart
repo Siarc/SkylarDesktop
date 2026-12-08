@@ -80,7 +80,7 @@ class MockChatRepository implements ChatRepository {
   void cancelAttachment(String chatId, String messageId) {}
 
   @override
-  Future<void> sendText(String chatId, String text) async {
+  Future<void> sendText(String chatId, String text, {String? replyTo}) async {
     final chat = _chats[chatId];
     final trimmed = text.trim();
     if (chat == null || trimmed.isEmpty) return;
@@ -93,6 +93,7 @@ class MockChatRepository implements ChatRepository {
       sentAt: _now(),
       outgoing: true,
       status: MessageStatus.sending,
+      replyTo: replyTo,
     );
     _append(message);
 
@@ -123,6 +124,54 @@ class MockChatRepository implements ChatRepository {
       });
     }
   }
+
+  @override
+  Future<void> editMessage(String chatId, String messageId, String text) async {
+    final body = text.trim();
+    if (body.isEmpty) return;
+    _update(
+      chatId,
+      messageId,
+      (m) =>
+          m.outgoing && m.isText ? m.copyWith(text: body, edited: true) : null,
+    );
+  }
+
+  @override
+  Future<void> deleteForEveryone(String chatId, String messageId) async =>
+      _update(
+        chatId,
+        messageId,
+        (m) => m.outgoing && !m.deleted ? m.asDeleted() : null,
+      );
+
+  @override
+  void deleteForMe(String chatId, String messageId) {
+    final list = _messages[chatId];
+    if (list == null) return;
+    list.removeWhere((m) => m.id == messageId);
+    final chat = _chats[chatId]!;
+    if (chat.lastMessage?.id == messageId) {
+      _chats[chatId] = chat.withLastMessage(list.isEmpty ? null : list.last);
+    }
+    _notify();
+  }
+
+  @override
+  Future<void> toggleReaction(
+    String chatId,
+    String messageId,
+    String emoji,
+  ) async => _update(chatId, messageId, (m) {
+    if (m.deleted) return null;
+    final mine = m.myReactions.contains(emoji)
+        ? [
+            for (final e in m.myReactions)
+              if (e != emoji) e,
+          ]
+        : [...m.myReactions, emoji];
+    return m.copyWith(myReactions: mine);
+  });
 
   @override
   Future<void> markRead(String chatId) async {
@@ -215,6 +264,21 @@ class MockChatRepository implements ChatRepository {
     final chat = _chats[m.chatId]!;
     if (chat.lastMessage?.id == m.id) {
       _chats[m.chatId] = chat.copyWith(lastMessage: updated);
+    }
+    _notify();
+  }
+
+  /// Replaces message [id] by what [change] returns (null: no change).
+  void _update(String chatId, String id, Message? Function(Message) change) {
+    final list = _messages[chatId];
+    final i = list?.indexWhere((m) => m.id == id) ?? -1;
+    if (i < 0) return;
+    final updated = change(list![i]);
+    if (updated == null) return;
+    list[i] = updated;
+    final chat = _chats[chatId]!;
+    if (chat.lastMessage?.id == id) {
+      _chats[chatId] = chat.copyWith(lastMessage: updated);
     }
     _notify();
   }

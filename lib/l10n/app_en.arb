@@ -108,6 +108,41 @@
   "chatsSafetyNumberAccept": "Accept",
   "messageUndecryptable": "Couldn't decrypt this message",
   "messageEdited": "edited",
+  "messageDeleted": "This message was deleted",
+  "messageReplyUnavailable": "Original message not available",
+  "messageActionReply": "Reply",
+  "messageActionReact": "React",
+  "messageActionCopy": "Copy",
+  "messageActionEdit": "Edit",
+  "messageActionDelete": "Delete",
+  "messageActionMore": "More",
+  "messageCopied": "Copied",
+  "messageDeleteTitle": "Delete message?",
+  "messageDeleteForEveryone": "Delete for everyone",
+  "messageDeleteForMe": "Delete for me",
+  "reactionMore": "More reactions",
+  "reactionTooltip": "{emoji} {count}",
+  "@reactionTooltip": {
+    "placeholders": {
+      "emoji": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerReplyingTo": "Replying to {name}",
+  "@composerReplyingTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "composerEditing": "Edit message",
+  "composerCancel": "Cancel",
+  "composerSave": "Save",
   "chatsYou": "You",
   "chatsTyping": "typing…",
   "chatsOnline": "online",

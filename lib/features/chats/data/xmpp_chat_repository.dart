@@ -15,6 +15,7 @@ import '../domain/models.dart';
 import 'chat_repository.dart';
 
 part 'xmpp_chat_attachments.dart';
+part 'xmpp_chat_message_actions.dart';
 
 /// Direct chats over the live XMPP connection.
 ///
@@ -104,6 +105,13 @@ class XmppChatRepository implements ChatRepository {
   /// Encrypted mode: peer devices whose safety number changed, per chat.
   final Map<String, Set<DeviceAddress>> _changedIdentities = {};
 
+  /// Messages deleted on this device only; copies that arrive again stay
+  /// hidden.
+  final Set<String> _deletedForMe = {};
+
+  /// When each (message, sender) reaction set was last applied.
+  final Map<String, DateTime> _reactionAt = {};
+
   final _changes = StreamController<void>.broadcast();
   late final StreamSubscription<XmppEvent> _sub;
   StreamSubscription<E2eeIncoming>? _secureSub;
@@ -132,18 +140,30 @@ class XmppChatRepository implements ChatRepository {
       _watch(() => List.unmodifiable(_messages[chatId] ?? const <Message>[]));
 
   @override
-  Future<void> sendText(String chatId, String text) async {
+  Future<void> sendText(String chatId, String text, {String? replyTo}) async {
     final body = text.trim();
     if (body.isEmpty) return;
     _ensureChat(chatId);
     // The message itself ends our typing state.
     _typingSent.remove(chatId);
-    if (encrypted) return _sendEncrypted(chatId, body);
+    if (encrypted) return _sendEncrypted(chatId, body, replyTo: replyTo);
 
     String id;
     var status = MessageStatus.sending;
     try {
-      id = transport.sendChatMessage(to: chatId, body: body);
+      if (replyTo == null) {
+        id = transport.sendChatMessage(to: chatId, body: body);
+      } else {
+        final original = _indexOf(chatId, replyTo);
+        id = transport.sendReply(
+          to: chatId,
+          body: body,
+          replyTo: replyTo,
+          replyToJid: original < 0
+              ? null
+              : _messages[chatId]![original].senderJid,
+        );
+      }
     } catch (_) {
       id = 'failed-${_now().microsecondsSinceEpoch}';
       status = MessageStatus.failed;
@@ -157,11 +177,16 @@ class XmppChatRepository implements ChatRepository {
         sentAt: _now(),
         outgoing: true,
         status: status,
+        replyTo: replyTo,
       ),
     );
   }
 
-  Future<void> _sendEncrypted(String chatId, String body) async {
+  Future<void> _sendEncrypted(
+    String chatId,
+    String body, {
+    String? replyTo,
+  }) async {
     final sentAt = _now();
     final message = Message(
       id: _newId(),
@@ -171,6 +196,7 @@ class XmppChatRepository implements ChatRepository {
       sentAt: sentAt,
       outgoing: true,
       status: MessageStatus.sending,
+      replyTo: replyTo,
     );
     _append(message);
     if (_chats[chatId]?.safetyNumberChanged ?? false) {
@@ -183,7 +209,12 @@ class XmppChatRepository implements ChatRepository {
     try {
       final sent = await e2ee!.send(
         chatId,
-        TextContent(id: message.id, sentAt: sentAt.toUtc(), body: body),
+        TextContent(
+          id: message.id,
+          sentAt: sentAt.toUtc(),
+          body: body,
+          replyTo: replyTo,
+        ),
       );
       _stanzaToMessage[sent.stanzaId] = message.id;
       _noteChangedIdentities(chatId, sent.message.safetyNumberChanged);
@@ -241,6 +272,22 @@ class XmppChatRepository implements ChatRepository {
   @override
   void cancelAttachment(String chatId, String messageId) =>
       _transfers[messageId]?.abort();
+
+  @override
+  Future<void> editMessage(String chatId, String messageId, String text) =>
+      _edit(chatId, messageId, text);
+
+  @override
+  Future<void> deleteForEveryone(String chatId, String messageId) =>
+      _deleteForEveryone(chatId, messageId);
+
+  @override
+  void deleteForMe(String chatId, String messageId) =>
+      _deleteForMe(chatId, messageId);
+
+  @override
+  Future<void> toggleReaction(String chatId, String messageId, String emoji) =>
+      _toggleReaction(chatId, messageId, emoji);
 
   @override
   String openDirectChat(String jid) {
@@ -374,8 +421,13 @@ class XmppChatRepository implements ChatRepository {
             text: e.text ?? '',
             sentAt: _sentAt(e),
             outgoing: false,
+            replyTo: e.refId,
           ),
         );
+      case XmppEventKind.correction:
+      case XmppEventKind.retraction:
+      case XmppEventKind.reaction:
+        _onPlainAction(e);
       case XmppEventKind.acked:
         _advance(_messageId(e.id), MessageStatus.sent);
       case XmppEventKind.delivered:
@@ -435,9 +487,6 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.avatarChanged:
       case XmppEventKind.blocked:
       case XmppEventKind.unblocked:
-      case XmppEventKind.correction:
-      case XmppEventKind.retraction:
-      case XmppEventKind.reaction:
         break;
     }
   }
@@ -558,21 +607,30 @@ class XmppChatRepository implements ChatRepository {
         if (m.outgoing || !_chats.containsKey(chatId)) return;
         _setTyping(chatId, state == TypingState.composing);
       case CorrectionContent(:final replaces, :final body):
-        final list = _messages[chatId];
-        final i =
-            list?.indexWhere(
-              (x) =>
-                  x.id == replaces &&
-                  x.outgoing == m.outgoing &&
-                  x.senderJid == m.sender.user,
-            ) ??
-            -1;
-        if (i >= 0) {
-          _replace(chatId, i, list![i].copyWith(text: body, edited: true));
-        }
-      case ReactionContent():
-        // Not shown yet (3e).
-        _log('E2EE: reaction from ${m.sender.user} not shown yet');
+        _applyCorrection(
+          chatId,
+          replaces,
+          body,
+          mine: m.outgoing,
+          sender: m.sender.user,
+        );
+      case RetractionContent(:final retracts):
+        _applyRetraction(
+          chatId,
+          retracts,
+          mine: m.outgoing,
+          sender: m.sender.user,
+        );
+      case ReactionContent(:final to, :final reactions):
+        if (!m.outgoing && _isBlocked(chatId)) return;
+        _applyReaction(
+          chatId,
+          to,
+          reactions,
+          mine: m.outgoing,
+          sender: m.sender.user,
+          at: content.sentAt,
+        );
       case FileContent():
         _onFile(m, content);
       case CallSignalContent():
@@ -698,6 +756,7 @@ class XmppChatRepository implements ChatRepository {
   }
 
   void _append(Message m) {
+    if (_deletedForMe.contains(m.id)) return;
     (_messages[m.chatId] ??= []).add(m);
     final chat = _chats[m.chatId]!;
     _chats[m.chatId] = chat.copyWith(
