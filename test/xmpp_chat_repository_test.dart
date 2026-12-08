@@ -207,4 +207,25 @@ void main() {
       isFalse,
     );
   });
+
+  test('messages from a blocked contact are dropped', () async {
+    final blocked = <String>{'bob@localhost'};
+    final t = FakeTransport();
+    final r = XmppChatRepository(
+      transport: t,
+      selfJid: 'alice@localhost',
+      isBlocked: blocked.contains,
+    );
+    addTearDown(r.dispose);
+    t.emit(XmppEventKind.message, jid: 'bob@localhost/x', id: 'b1', text: 'x');
+    t.emit(
+      XmppEventKind.message,
+      jid: 'tonmoy@localhost/x',
+      id: 't1',
+      text: 'hi',
+    );
+    await tick();
+    expect(await r.watchMessages('bob@localhost').first, isEmpty);
+    expect(await r.watchMessages('tonmoy@localhost').first, hasLength(1));
+  });
 }

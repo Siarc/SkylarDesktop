@@ -6,6 +6,9 @@ import '../../features/account/application/account_controller.dart';
 import '../../features/account/presentation/devices_page.dart';
 import '../../features/calls/presentation/calls_page.dart';
 import '../../features/chats/presentation/chats_page.dart';
+import '../../features/contacts/presentation/blocked_contacts_page.dart';
+import '../../features/contacts/presentation/contacts_page.dart';
+import '../../features/contacts/presentation/profile_page.dart';
 import '../../features/linking/application/linking_controller.dart';
 import '../../features/linking/presentation/link_screen.dart';
 import '../../features/settings/presentation/settings_page.dart';
@@ -16,6 +19,9 @@ abstract final class Routes {
   static const chats = '/chats';
   static const settings = '/settings';
   static const devices = '/settings/devices';
+  static const contacts = '/contacts';
+  static const profile = '/settings/profile';
+  static const blocked = '/settings/blocked';
 }
 
 /// Whether the app proper (chats, calls, settings) may open: this computer
@@ -65,6 +71,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(
+            path: Routes.contacts,
+            pageBuilder: (_, _) =>
+                const NoTransitionPage(child: ContactsPage()),
+          ),
+          GoRoute(
             path: '/calls',
             pageBuilder: (_, _) => const NoTransitionPage(child: CallsPage()),
           ),
@@ -77,6 +88,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: 'devices',
                 pageBuilder: (_, _) =>
                     const NoTransitionPage(child: DevicesPage()),
+              ),
+              GoRoute(
+                path: 'profile',
+                pageBuilder: (_, _) =>
+                    const NoTransitionPage(child: ProfilePage()),
+              ),
+              GoRoute(
+                path: 'blocked',
+                pageBuilder: (_, _) =>
+                    const NoTransitionPage(child: BlockedContactsPage()),
               ),
             ],
           ),

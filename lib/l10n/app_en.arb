@@ -4,6 +4,77 @@
   "navChats": "Chats",
   "navCalls": "Calls",
   "navSettings": "Settings",
+  "navContacts": "Contacts",
+  "contactsSearchHint": "Search contacts",
+  "contactsEmpty": "No contacts yet. Add someone by their phone number.",
+  "contactsNoMatches": "No contacts match your search",
+  "contactsUnavailable": "Contacts are available after you sign in with your phone number.",
+  "contactsAdd": "Add contact",
+  "contactsAddBody": "Enter their phone number. If they use Skylar, they get a request to add you.",
+  "contactsAddButton": "Add",
+  "contactsNotOnSkylar": "{phone} is not on Skylar yet.",
+  "@contactsNotOnSkylar": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsAdded": "Request sent to {name}.",
+  "@contactsAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsAddSelf": "That is your own number.",
+  "contactsRequests": "Contact requests",
+  "contactsRequestBody": "Wants to add you as a contact",
+  "contactsAccept": "Accept",
+  "contactsDecline": "Decline",
+  "contactsMessage": "Message",
+  "contactsRemove": "Remove contact",
+  "contactsRemoveTitle": "Remove {name}?",
+  "@contactsRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsRemoveBody": "You will no longer see each other's online status.",
+  "contactsBlock": "Block",
+  "contactsUnblock": "Unblock",
+  "contactsBlockTitle": "Block {name}?",
+  "@contactsBlockTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsBlockBody": "Blocked contacts can't message or call you, and don't see when you're online.",
+  "contactsBlocked": "Blocked",
+  "contactsWaiting": "Waiting for approval",
+  "contactsAway": "away",
+  "contactsOffline": "offline",
+  "contactsMore": "More",
+  "settingsProfile": "Profile",
+  "settingsProfileSubtitle": "Your name and photo",
+  "settingsBlocked": "Blocked contacts",
+  "settingsBlockedSubtitle": "People who can't message or call you",
+  "profileName": "Your name",
+  "profileNameHint": "Shown to your contacts",
+  "profileChangePhoto": "Change photo",
+  "profileRemovePhoto": "Remove photo",
+  "profileSave": "Save",
+  "profileSaved": "Profile saved.",
+  "profileSaveFailed": "Couldn't save your profile. Try again.",
+  "profileLoadFailed": "Couldn't load your profile.",
+  "profilePhotoInvalid": "This image can't be used. Pick another one.",
+  "blockedEmpty": "You haven't blocked anyone.",
+  "chatsBlockedNote": "You blocked this contact.",
   "linkTitle": "Use Skylar on this computer",
   "linkStep1": "Open Skylar on your phone",
   "linkStep2": "Tap Settings, then Linked devices",

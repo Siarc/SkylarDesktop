@@ -92,6 +92,24 @@ class SettingsPage extends ConsumerWidget {
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => context.go('/settings/devices'),
                     ),
+                    ListTile(
+                      key: const ValueKey('settings-profile'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.account_circle_outlined),
+                      title: Text(l10n.settingsProfile),
+                      subtitle: Text(l10n.settingsProfileSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.go('/settings/profile'),
+                    ),
+                    ListTile(
+                      key: const ValueKey('settings-blocked'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.block_rounded),
+                      title: Text(l10n.settingsBlocked),
+                      subtitle: Text(l10n.settingsBlockedSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.go('/settings/blocked'),
+                    ),
                   ] else if (link case Linked(:final device))
                     Row(
                       children: [

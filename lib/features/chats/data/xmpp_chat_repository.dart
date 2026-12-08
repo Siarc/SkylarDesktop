@@ -34,8 +34,10 @@ class XmppChatRepository implements ChatRepository {
     DateTime Function()? clock,
     this.typingTimeout = const Duration(seconds: 30),
     void Function(String line)? log,
+    bool Function(String jid)? isBlocked,
   }) : _now = clock ?? DateTime.now,
-       _log = log ?? ((_) {}) {
+       _log = log ?? ((_) {}),
+       _isBlocked = isBlocked ?? ((_) => false) {
     for (final jid in contacts) {
       final bare = _bare(jid);
       if (bare != selfJid) _ensureChat(bare);
@@ -54,6 +56,10 @@ class XmppChatRepository implements ChatRepository {
   final Duration typingTimeout;
   final DateTime Function() _now;
   final void Function(String line) _log;
+
+  /// Messages from contacts we blocked are dropped (the server should
+  /// already refuse them; XEP-0191).
+  final bool Function(String jid) _isBlocked;
 
   /// Shown instead of a message that could not be decrypted.
   static const undecryptableText = "Couldn't decrypt this message";
@@ -296,7 +302,7 @@ class XmppChatRepository implements ChatRepository {
     final from = e.jid == null ? null : _bare(e.jid!);
     switch (e.kind) {
       case XmppEventKind.message:
-        if (from == null || from == selfJid) return;
+        if (from == null || from == selfJid || _isBlocked(from)) return;
         if (encrypted) {
           // Never show unauthenticated plain text in an encrypted account.
           _log('Ignored an unencrypted message from $from');
@@ -414,6 +420,7 @@ class XmppChatRepository implements ChatRepository {
     final content = m.content;
     switch (content) {
       case TextContent(:final id, :final body, :final replyTo):
+        if (!m.outgoing && _isBlocked(chatId)) return;
         // Same envelope seen again (MAM overlap, a re-sent copy).
         if (_messages[chatId]?.any((x) => x.id == id) ?? false) return;
         _ensureChat(chatId);

@@ -2,6 +2,8 @@
 /// into these, the UI only ever sees these.
 library;
 
+import 'dart:typed_data';
+
 enum ChatKind { direct, group }
 
 /// Matches the WhatsApp-style ticks: one when the server accepts, two when
@@ -14,12 +16,20 @@ class Contact {
     required this.name,
     this.online = false,
     this.lastSeen,
+    this.avatar,
+    this.blocked = false,
   });
 
   final String jid;
   final String name;
   final bool online;
   final DateTime? lastSeen;
+
+  /// Their profile photo, when known.
+  final Uint8List? avatar;
+
+  /// We blocked them.
+  final bool blocked;
 }
 
 class Message {
@@ -115,10 +125,10 @@ class Chat {
 
   DateTime? get lastActivity => lastMessage?.sentAt;
 
-  Chat withPeer(Contact peer) => Chat(
+  Chat withPeer(Contact peer, {String? title}) => Chat(
     id: id,
     kind: kind,
-    title: title,
+    title: title ?? this.title,
     peer: peer,
     memberCount: memberCount,
     lastMessage: lastMessage,
