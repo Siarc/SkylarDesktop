@@ -33,6 +33,8 @@ Every change Skylar makes to upstream files is listed here, so it can be checked
 | `tokio-xmpp/src/client/mod.rs` | Added `Client::new_with_connector_and_secret`, `new_starttls_with_token`, `new_plaintext_with_token`; `new_with_connector` delegates | Public way to build a token-authenticated `Client`; password constructors unchanged |
 | `tokio-xmpp/src/lib.rs` | `pub use sasl;` | Callers can name `sasl::common::Secret`/`Credentials` without their own `sasl` dependency |
 | `tokio-xmpp/tests/x_oauth2.rs` | New file: offline mechanism-selection tests and ignored live tests against the dev server | Proves token-only X-OAUTH2, unchanged password order, no panics, and a real login |
+| `tokio-xmpp/src/stanzastream/worker.rs` | `WorkerEvent::ReconnectAborted` (the connector dropped its slot) ends the stream (`break`) instead of `panic!` | `skylar-xmpp-core` drives `StanzaStream::new` with its own connector, which gives up when the password or token is rejected (upstream issue #163) or when the session closes during a reconnect wait. Upstream panicked there, which kills the app under `panic = "abort"` |
+| `tokio-xmpp/src/stanzastream/tests.rs` | Added `aborted_reconnect_ends_the_stream` | Regression test for the change above |
 
 Upstream files are otherwise unchanged. Keep edits to existing crates small and self-contained, so later upstream merges stay easy and fixes can be offered back to xmpp-rs.
 
