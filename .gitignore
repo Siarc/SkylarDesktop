@@ -69,3 +69,6 @@ service-account*.json
 
 # Local reference copies of other Skylar repos (large, may hold local secrets)
 /skylar reference/
+
+# Claude Code agent worktrees
+.claude/worktrees/
