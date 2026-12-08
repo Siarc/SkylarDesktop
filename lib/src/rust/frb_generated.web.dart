@@ -61,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  OneTimeKeyRecord dco_decode_box_autoadd_one_time_key_record(dynamic raw);
+
+  @protected
   XmppConfig dco_decode_box_autoadd_xmpp_config(dynamic raw);
 
   @protected
@@ -71,6 +74,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceBundle dco_decode_device_bundle(dynamic raw);
+
+  @protected
+  E2eeError dco_decode_e_2_ee_error(dynamic raw);
+
+  @protected
+  E2eeErrorKind dco_decode_e_2_ee_error_kind(dynamic raw);
+
+  @protected
+  EnvelopeInfo dco_decode_envelope_info(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -85,6 +97,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<RecipientSession> dco_decode_list_recipient_session(dynamic raw);
+
+  @protected
   MaintainedDevice dco_decode_maintained_device(dynamic raw);
 
   @protected
@@ -97,10 +112,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OneTimeKeyKind dco_decode_one_time_key_kind(dynamic raw);
 
   @protected
+  OneTimeKeyRecord dco_decode_one_time_key_record(dynamic raw);
+
+  @protected
   OneTimeKeyUpload dco_decode_one_time_key_upload(dynamic raw);
 
   @protected
+  OpenedEnvelope dco_decode_opened_envelope(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  OneTimeKeyRecord? dco_decode_opt_box_autoadd_one_time_key_record(dynamic raw);
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  RecipientSession dco_decode_recipient_session(dynamic raw);
+
+  @protected
+  SealedEnvelope dco_decode_sealed_envelope(dynamic raw);
+
+  @protected
+  SessionRecordInfo dco_decode_session_record_info(dynamic raw);
+
+  @protected
+  StartedSession dco_decode_started_session(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -119,6 +158,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  VerifiedPeer dco_decode_verified_peer(dynamic raw);
 
   @protected
   XmppConfig dco_decode_xmpp_config(dynamic raw);
@@ -162,6 +204,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  OneTimeKeyRecord sse_decode_box_autoadd_one_time_key_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   XmppConfig sse_decode_box_autoadd_xmpp_config(SseDeserializer deserializer);
 
   @protected
@@ -172,6 +219,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceBundle sse_decode_device_bundle(SseDeserializer deserializer);
+
+  @protected
+  E2eeError sse_decode_e_2_ee_error(SseDeserializer deserializer);
+
+  @protected
+  E2eeErrorKind sse_decode_e_2_ee_error_kind(SseDeserializer deserializer);
+
+  @protected
+  EnvelopeInfo sse_decode_envelope_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -188,6 +244,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<RecipientSession> sse_decode_list_recipient_session(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MaintainedDevice sse_decode_maintained_device(SseDeserializer deserializer);
 
   @protected
@@ -200,10 +261,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OneTimeKeyKind sse_decode_one_time_key_kind(SseDeserializer deserializer);
 
   @protected
+  OneTimeKeyRecord sse_decode_one_time_key_record(SseDeserializer deserializer);
+
+  @protected
   OneTimeKeyUpload sse_decode_one_time_key_upload(SseDeserializer deserializer);
 
   @protected
+  OpenedEnvelope sse_decode_opened_envelope(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  OneTimeKeyRecord? sse_decode_opt_box_autoadd_one_time_key_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  RecipientSession sse_decode_recipient_session(SseDeserializer deserializer);
+
+  @protected
+  SealedEnvelope sse_decode_sealed_envelope(SseDeserializer deserializer);
+
+  @protected
+  SessionRecordInfo sse_decode_session_record_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  StartedSession sse_decode_started_session(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -222,6 +311,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  VerifiedPeer sse_decode_verified_peer(SseDeserializer deserializer);
 
   @protected
   XmppConfig sse_decode_xmpp_config(SseDeserializer deserializer);
@@ -272,6 +364,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_one_time_key_record(
+    OneTimeKeyRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_xmpp_config(
     XmppConfig self,
     SseSerializer serializer,
@@ -285,6 +383,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_device_bundle(DeviceBundle self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_e_2_ee_error(E2eeError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_e_2_ee_error_kind(
+    E2eeErrorKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_envelope_info(EnvelopeInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -301,6 +411,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_recipient_session(
+    List<RecipientSession> self,
     SseSerializer serializer,
   );
 
@@ -329,13 +445,61 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_one_time_key_record(
+    OneTimeKeyRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_one_time_key_upload(
     OneTimeKeyUpload self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_opened_envelope(
+    OpenedEnvelope self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_one_time_key_record(
+    OneTimeKeyRecord? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_recipient_session(
+    RecipientSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sealed_envelope(
+    SealedEnvelope self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_session_record_info(
+    SessionRecordInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_started_session(
+    StartedSession self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
@@ -354,6 +518,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_verified_peer(VerifiedPeer self, SseSerializer serializer);
 
   @protected
   void sse_encode_xmpp_config(XmppConfig self, SseSerializer serializer);

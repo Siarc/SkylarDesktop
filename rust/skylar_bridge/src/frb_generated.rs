@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1331937627;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 795730970;
 
 // Section: executor
 
@@ -521,6 +521,51 @@ fn wire__crate__api__e2ee__create_device_impl(
         },
     )
 }
+fn wire__crate__api__e2ee__decrypt_envelope_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "decrypt_envelope",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_envelope = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_session_record = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_sender_bundle = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_pinned_signing_key = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::decrypt_envelope(
+                        api_device_keys,
+                        api_envelope,
+                        api_session_record,
+                        api_sender_bundle,
+                        api_pinned_signing_key,
+                        api_now,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__call_crypto__derive_livekit_key_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -590,6 +635,89 @@ fn wire__crate__api__e2ee__device_bundle_impl(
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__encrypt_envelope_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "encrypt_envelope",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_sender_user = <String>::sse_decode(&mut deserializer);
+            let api_sender_device = <String>::sse_decode(&mut deserializer);
+            let api_conversation = <String>::sse_decode(&mut deserializer);
+            let api_content = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_recipients =
+                <Vec<crate::api::e2ee::RecipientSession>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::encrypt_envelope(
+                        api_sender_user,
+                        api_sender_device,
+                        api_conversation,
+                        api_content,
+                        api_recipients,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__envelope_info_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "envelope_info",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_envelope = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_own_user = <String>::sse_decode(&mut deserializer);
+            let api_own_device = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::envelope_info(
+                        api_envelope,
+                        api_own_user,
+                        api_own_device,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -797,6 +925,135 @@ fn wire__crate__api__call_crypto__next_rotation_delay_ms_impl(
         },
     )
 }
+fn wire__crate__api__e2ee__session_record_info_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "session_record_info",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_session_record = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::session_record_info(api_session_record)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__start_session_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "start_session",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_peer_user = <String>::sse_decode(&mut deserializer);
+            let api_peer_device = <String>::sse_decode(&mut deserializer);
+            let api_bundle = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_one_time_x25519 =
+                <Option<crate::api::e2ee::OneTimeKeyRecord>>::sse_decode(&mut deserializer);
+            let api_one_time_ml_kem =
+                <Option<crate::api::e2ee::OneTimeKeyRecord>>::sse_decode(&mut deserializer);
+            let api_pinned_signing_key = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_session_record = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::start_session(
+                        api_device_keys,
+                        api_peer_user,
+                        api_peer_device,
+                        api_bundle,
+                        api_one_time_x25519,
+                        api_one_time_ml_kem,
+                        api_pinned_signing_key,
+                        api_session_record,
+                        api_now,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__verify_peer_bundle_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "verify_peer_bundle",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bundle = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_user = <String>::sse_decode(&mut deserializer);
+            let api_device_id = <String>::sse_decode(&mut deserializer);
+            let api_pinned_signing_key = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::verify_peer_bundle(
+                        api_bundle,
+                        api_user,
+                        api_device_id,
+                        api_pinned_signing_key,
+                        api_now,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 
 // Section: related_funcs
 
@@ -899,6 +1156,61 @@ impl SseDecode for crate::api::e2ee::DeviceBundle {
     }
 }
 
+impl SseDecode for crate::api::e2ee::E2eeError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::e2ee::E2eeErrorKind>::sse_decode(deserializer);
+        let mut var_reason = <String>::sse_decode(deserializer);
+        return crate::api::e2ee::E2eeError {
+            kind: var_kind,
+            reason: var_reason,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::E2eeErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::e2ee::E2eeErrorKind::NotForThisDevice,
+            1 => crate::api::e2ee::E2eeErrorKind::NoSession,
+            2 => crate::api::e2ee::E2eeErrorKind::SenderBundleNeeded,
+            3 => crate::api::e2ee::E2eeErrorKind::SafetyNumberChanged,
+            4 => crate::api::e2ee::E2eeErrorKind::WrongIdentity,
+            5 => crate::api::e2ee::E2eeErrorKind::Expired,
+            6 => crate::api::e2ee::E2eeErrorKind::BadBundle,
+            7 => crate::api::e2ee::E2eeErrorKind::Duplicate,
+            8 => crate::api::e2ee::E2eeErrorKind::Undecryptable,
+            9 => crate::api::e2ee::E2eeErrorKind::CannotSend,
+            10 => crate::api::e2ee::E2eeErrorKind::Malformed,
+            11 => crate::api::e2ee::E2eeErrorKind::InvalidInput,
+            12 => crate::api::e2ee::E2eeErrorKind::Internal,
+            _ => unreachable!("Invalid variant for E2eeErrorKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::EnvelopeInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_senderUser = <String>::sse_decode(deserializer);
+        let mut var_senderDevice = <String>::sse_decode(deserializer);
+        let mut var_conversation = <String>::sse_decode(deserializer);
+        let mut var_recipientCount = <u32>::sse_decode(deserializer);
+        let mut var_forThisDevice = <bool>::sse_decode(deserializer);
+        let mut var_startsSession = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::EnvelopeInfo {
+            sender_user: var_senderUser,
+            sender_device: var_senderDevice,
+            conversation: var_conversation,
+            recipient_count: var_recipientCount,
+            for_this_device: var_forThisDevice,
+            starts_session: var_startsSession,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -927,6 +1239,20 @@ impl SseDecode for Vec<u8> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<u8>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::e2ee::RecipientSession> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::e2ee::RecipientSession>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -988,6 +1314,32 @@ impl SseDecode for crate::api::e2ee::OneTimeKeyKind {
     }
 }
 
+impl SseDecode for crate::api::e2ee::OneTimeKeyRecord {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_batchId = <u32>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::e2ee::OneTimeKeyKind>::sse_decode(deserializer);
+        let mut var_count = <u16>::sse_decode(deserializer);
+        let mut var_root = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_signature = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_index = <u16>::sse_decode(deserializer);
+        let mut var_keyId = <u32>::sse_decode(deserializer);
+        let mut var_key = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_path = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::e2ee::OneTimeKeyRecord {
+            batch_id: var_batchId,
+            kind: var_kind,
+            count: var_count,
+            root: var_root,
+            signature: var_signature,
+            index: var_index,
+            key_id: var_keyId,
+            key: var_key,
+            path: var_path,
+        };
+    }
+}
+
 impl SseDecode for crate::api::e2ee::OneTimeKeyUpload {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1004,6 +1356,30 @@ impl SseDecode for crate::api::e2ee::OneTimeKeyUpload {
     }
 }
 
+impl SseDecode for crate::api::e2ee::OpenedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_content = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_senderUser = <String>::sse_decode(deserializer);
+        let mut var_senderDevice = <String>::sse_decode(deserializer);
+        let mut var_conversation = <String>::sse_decode(deserializer);
+        let mut var_sessionRecord = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_deviceKeys = <Option<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_newSession = <bool>::sse_decode(deserializer);
+        let mut var_senderSigningKey = <Option<Vec<u8>>>::sse_decode(deserializer);
+        return crate::api::e2ee::OpenedEnvelope {
+            content: var_content,
+            sender_user: var_senderUser,
+            sender_device: var_senderDevice,
+            conversation: var_conversation,
+            session_record: var_sessionRecord,
+            device_keys: var_deviceKeys,
+            new_session: var_newSession,
+            sender_signing_key: var_senderSigningKey,
+        };
+    }
+}
+
 impl SseDecode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1012,6 +1388,84 @@ impl SseDecode for Option<String> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for Option<crate::api::e2ee::OneTimeKeyRecord> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::e2ee::OneTimeKeyRecord>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u8>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for crate::api::e2ee::RecipientSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_user = <String>::sse_decode(deserializer);
+        let mut var_deviceId = <String>::sse_decode(deserializer);
+        let mut var_sessionRecord = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::e2ee::RecipientSession {
+            user: var_user,
+            device_id: var_deviceId,
+            session_record: var_sessionRecord,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::SealedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_envelope = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_sessions = <Vec<crate::api::e2ee::RecipientSession>>::sse_decode(deserializer);
+        return crate::api::e2ee::SealedEnvelope {
+            envelope: var_envelope,
+            sessions: var_sessions,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::SessionRecordInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sessions = <u32>::sse_decode(deserializer);
+        let mut var_canSend = <bool>::sse_decode(deserializer);
+        let mut var_awaitingReply = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::SessionRecordInfo {
+            sessions: var_sessions,
+            can_send: var_canSend,
+            awaiting_reply: var_awaitingReply,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::StartedSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sessionRecord = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_signingKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_firstUse = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::StartedSession {
+            session_record: var_sessionRecord,
+            signing_key: var_signingKey,
+            first_use: var_firstUse,
+        };
     }
 }
 
@@ -1052,6 +1506,22 @@ impl SseDecode for usize {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u64::<NativeEndian>().unwrap() as _
+    }
+}
+
+impl SseDecode for crate::api::e2ee::VerifiedPeer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_signingKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_identityKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_firstUse = <bool>::sse_decode(deserializer);
+        let mut var_expires = <u64>::sse_decode(deserializer);
+        return crate::api::e2ee::VerifiedPeer {
+            signing_key: var_signingKey,
+            identity_key: var_identityKey,
+            first_use: var_firstUse,
+            expires: var_expires,
+        };
     }
 }
 
@@ -1133,10 +1603,16 @@ fn pde_ffi_dispatcher_primary_impl(
         2 => wire__crate__api__xmpp__XmppSession_events_impl(port, ptr, rust_vec_len, data_len),
         4 => wire__crate__api__xmpp__XmppSession_ping_impl(port, ptr, rust_vec_len, data_len),
         10 => wire__crate__api__e2ee__create_device_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__e2ee__device_bundle_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__e2ee__maintain_device_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__e2ee__new_one_time_keys_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__e2ee__decrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__e2ee__device_bundle_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__e2ee__encrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__e2ee__envelope_info_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__e2ee__maintain_device_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__e2ee__new_one_time_keys_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__e2ee__session_record_info_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__e2ee__start_session_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__e2ee__verify_peer_bundle_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1156,10 +1632,10 @@ fn pde_ffi_dispatcher_sync_impl(
         7 => wire__crate__api__xmpp__XmppSession_send_displayed_impl(ptr, rust_vec_len, data_len),
         8 => wire__crate__api__xmpp__XmppSession_send_message_impl(ptr, rust_vec_len, data_len),
         9 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
-        18 => {
+        12 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
+        21 => {
             wire__crate__api__call_crypto__next_rotation_delay_ms_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -1240,6 +1716,81 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::DeviceBundle>
     for crate::api::e2ee::DeviceBundle
 {
     fn into_into_dart(self) -> crate::api::e2ee::DeviceBundle {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::E2eeError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::e2ee::E2eeError {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::E2eeError>
+    for crate::api::e2ee::E2eeError
+{
+    fn into_into_dart(self) -> crate::api::e2ee::E2eeError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::E2eeErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::NotForThisDevice => 0.into_dart(),
+            Self::NoSession => 1.into_dart(),
+            Self::SenderBundleNeeded => 2.into_dart(),
+            Self::SafetyNumberChanged => 3.into_dart(),
+            Self::WrongIdentity => 4.into_dart(),
+            Self::Expired => 5.into_dart(),
+            Self::BadBundle => 6.into_dart(),
+            Self::Duplicate => 7.into_dart(),
+            Self::Undecryptable => 8.into_dart(),
+            Self::CannotSend => 9.into_dart(),
+            Self::Malformed => 10.into_dart(),
+            Self::InvalidInput => 11.into_dart(),
+            Self::Internal => 12.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::E2eeErrorKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::E2eeErrorKind>
+    for crate::api::e2ee::E2eeErrorKind
+{
+    fn into_into_dart(self) -> crate::api::e2ee::E2eeErrorKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::EnvelopeInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sender_user.into_into_dart().into_dart(),
+            self.sender_device.into_into_dart().into_dart(),
+            self.conversation.into_into_dart().into_dart(),
+            self.recipient_count.into_into_dart().into_dart(),
+            self.for_this_device.into_into_dart().into_dart(),
+            self.starts_session.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::EnvelopeInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::EnvelopeInfo>
+    for crate::api::e2ee::EnvelopeInfo
+{
+    fn into_into_dart(self) -> crate::api::e2ee::EnvelopeInfo {
         self
     }
 }
@@ -1332,6 +1883,34 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyRecord {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.batch_id.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.root.into_into_dart().into_dart(),
+            self.signature.into_into_dart().into_dart(),
+            self.index.into_into_dart().into_dart(),
+            self.key_id.into_into_dart().into_dart(),
+            self.key.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyRecord
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyRecord>
+    for crate::api::e2ee::OneTimeKeyRecord
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyRecord {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyUpload {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1351,6 +1930,143 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyUpload>
     for crate::api::e2ee::OneTimeKeyUpload
 {
     fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyUpload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OpenedEnvelope {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.content.into_into_dart().into_dart(),
+            self.sender_user.into_into_dart().into_dart(),
+            self.sender_device.into_into_dart().into_dart(),
+            self.conversation.into_into_dart().into_dart(),
+            self.session_record.into_into_dart().into_dart(),
+            self.device_keys.into_into_dart().into_dart(),
+            self.new_session.into_into_dart().into_dart(),
+            self.sender_signing_key.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OpenedEnvelope
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OpenedEnvelope>
+    for crate::api::e2ee::OpenedEnvelope
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OpenedEnvelope {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::RecipientSession {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.user.into_into_dart().into_dart(),
+            self.device_id.into_into_dart().into_dart(),
+            self.session_record.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::RecipientSession
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::RecipientSession>
+    for crate::api::e2ee::RecipientSession
+{
+    fn into_into_dart(self) -> crate::api::e2ee::RecipientSession {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::SealedEnvelope {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.envelope.into_into_dart().into_dart(),
+            self.sessions.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::SealedEnvelope
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::SealedEnvelope>
+    for crate::api::e2ee::SealedEnvelope
+{
+    fn into_into_dart(self) -> crate::api::e2ee::SealedEnvelope {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::SessionRecordInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sessions.into_into_dart().into_dart(),
+            self.can_send.into_into_dart().into_dart(),
+            self.awaiting_reply.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::SessionRecordInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::SessionRecordInfo>
+    for crate::api::e2ee::SessionRecordInfo
+{
+    fn into_into_dart(self) -> crate::api::e2ee::SessionRecordInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::StartedSession {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.session_record.into_into_dart().into_dart(),
+            self.signing_key.into_into_dart().into_dart(),
+            self.first_use.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::StartedSession
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::StartedSession>
+    for crate::api::e2ee::StartedSession
+{
+    fn into_into_dart(self) -> crate::api::e2ee::StartedSession {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::VerifiedPeer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.signing_key.into_into_dart().into_dart(),
+            self.identity_key.into_into_dart().into_dart(),
+            self.first_use.into_into_dart().into_dart(),
+            self.expires.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::VerifiedPeer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::VerifiedPeer>
+    for crate::api::e2ee::VerifiedPeer
+{
+    fn into_into_dart(self) -> crate::api::e2ee::VerifiedPeer {
         self
     }
 }
@@ -1506,6 +2222,53 @@ impl SseEncode for crate::api::e2ee::DeviceBundle {
     }
 }
 
+impl SseEncode for crate::api::e2ee::E2eeError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::e2ee::E2eeErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.reason, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::E2eeErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::e2ee::E2eeErrorKind::NotForThisDevice => 0,
+                crate::api::e2ee::E2eeErrorKind::NoSession => 1,
+                crate::api::e2ee::E2eeErrorKind::SenderBundleNeeded => 2,
+                crate::api::e2ee::E2eeErrorKind::SafetyNumberChanged => 3,
+                crate::api::e2ee::E2eeErrorKind::WrongIdentity => 4,
+                crate::api::e2ee::E2eeErrorKind::Expired => 5,
+                crate::api::e2ee::E2eeErrorKind::BadBundle => 6,
+                crate::api::e2ee::E2eeErrorKind::Duplicate => 7,
+                crate::api::e2ee::E2eeErrorKind::Undecryptable => 8,
+                crate::api::e2ee::E2eeErrorKind::CannotSend => 9,
+                crate::api::e2ee::E2eeErrorKind::Malformed => 10,
+                crate::api::e2ee::E2eeErrorKind::InvalidInput => 11,
+                crate::api::e2ee::E2eeErrorKind::Internal => 12,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::e2ee::EnvelopeInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.sender_user, serializer);
+        <String>::sse_encode(self.sender_device, serializer);
+        <String>::sse_encode(self.conversation, serializer);
+        <u32>::sse_encode(self.recipient_count, serializer);
+        <bool>::sse_encode(self.for_this_device, serializer);
+        <bool>::sse_encode(self.starts_session, serializer);
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1529,6 +2292,16 @@ impl SseEncode for Vec<u8> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <u8>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::e2ee::RecipientSession> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::e2ee::RecipientSession>::sse_encode(item, serializer);
         }
     }
 }
@@ -1577,6 +2350,21 @@ impl SseEncode for crate::api::e2ee::OneTimeKeyKind {
     }
 }
 
+impl SseEncode for crate::api::e2ee::OneTimeKeyRecord {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.batch_id, serializer);
+        <crate::api::e2ee::OneTimeKeyKind>::sse_encode(self.kind, serializer);
+        <u16>::sse_encode(self.count, serializer);
+        <Vec<u8>>::sse_encode(self.root, serializer);
+        <Vec<u8>>::sse_encode(self.signature, serializer);
+        <u16>::sse_encode(self.index, serializer);
+        <u32>::sse_encode(self.key_id, serializer);
+        <Vec<u8>>::sse_encode(self.key, serializer);
+        <Vec<u8>>::sse_encode(self.path, serializer);
+    }
+}
+
 impl SseEncode for crate::api::e2ee::OneTimeKeyUpload {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1587,6 +2375,20 @@ impl SseEncode for crate::api::e2ee::OneTimeKeyUpload {
     }
 }
 
+impl SseEncode for crate::api::e2ee::OpenedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.content, serializer);
+        <String>::sse_encode(self.sender_user, serializer);
+        <String>::sse_encode(self.sender_device, serializer);
+        <String>::sse_encode(self.conversation, serializer);
+        <Vec<u8>>::sse_encode(self.session_record, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.device_keys, serializer);
+        <bool>::sse_encode(self.new_session, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.sender_signing_key, serializer);
+    }
+}
+
 impl SseEncode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1594,6 +2396,61 @@ impl SseEncode for Option<String> {
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for Option<crate::api::e2ee::OneTimeKeyRecord> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::e2ee::OneTimeKeyRecord>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u8>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for crate::api::e2ee::RecipientSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.user, serializer);
+        <String>::sse_encode(self.device_id, serializer);
+        <Vec<u8>>::sse_encode(self.session_record, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::SealedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.envelope, serializer);
+        <Vec<crate::api::e2ee::RecipientSession>>::sse_encode(self.sessions, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::SessionRecordInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.sessions, serializer);
+        <bool>::sse_encode(self.can_send, serializer);
+        <bool>::sse_encode(self.awaiting_reply, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::StartedSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.session_record, serializer);
+        <Vec<u8>>::sse_encode(self.signing_key, serializer);
+        <bool>::sse_encode(self.first_use, serializer);
     }
 }
 
@@ -1637,6 +2494,16 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
+    }
+}
+
+impl SseEncode for crate::api::e2ee::VerifiedPeer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.signing_key, serializer);
+        <Vec<u8>>::sse_encode(self.identity_key, serializer);
+        <bool>::sse_encode(self.first_use, serializer);
+        <u64>::sse_encode(self.expires, serializer);
     }
 }
 
