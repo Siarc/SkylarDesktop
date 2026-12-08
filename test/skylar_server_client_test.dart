@@ -423,4 +423,64 @@ void main() {
       expect(r.headers['X-Account-Authorization'], 'Token s1');
     });
   });
+
+  group('contact lookup (A8)', () {
+    test('sends the numbers with the session token, parses matches', () async {
+      final api = client(
+        (_) => json({
+          'matches': [
+            {'phone': '+8801898765432', 'jid': '8801898765432@localhost'},
+          ],
+        }),
+      );
+      final matches = await api.lookupContacts('session-1', [
+        '+8801898765432',
+        '+14155550000',
+      ]);
+      expect(matches, [
+        const ContactMatch(
+          phone: '+8801898765432',
+          jid: '8801898765432@localhost',
+        ),
+      ]);
+      final r = requests.single;
+      expect(r.method, 'POST');
+      expect(r.url.path, '/v2/contacts/lookup');
+      expect(r.headers['X-Account-Authorization'], 'Token session-1');
+      expect(jsonDecode(r.body), {
+        'phones': ['+8801898765432', '+14155550000'],
+      });
+    });
+
+    test('429 carries Retry-After', () async {
+      final api = client(
+        (_) => error(
+          429,
+          'rate_limited',
+          'too many lookups',
+          headers: {'retry-after': '120'},
+        ),
+      );
+      await expectLater(
+        api.lookupContacts('session-1', ['+8801898765432']),
+        throwsA(
+          isA<RateLimitedException>().having(
+            (e) => e.retryAfter,
+            'retryAfter',
+            const Duration(seconds: 120),
+          ),
+        ),
+      );
+    });
+
+    test('no numbers, no request; more than 100 refused', () async {
+      final api = client((_) => json({'matches': []}));
+      expect(await api.lookupContacts('s', const []), isEmpty);
+      expect(requests, isEmpty);
+      expect(
+        () => api.lookupContacts('s', List.filled(101, '+8801898765432')),
+        throwsArgumentError,
+      );
+    });
+  });
 }
