@@ -143,6 +143,11 @@ impl RatchetState {
         self.cks.is_some()
     }
 
+    /// The session AD (D2), which names both parties.
+    pub fn session_ad(&self) -> &[u8] {
+        &self.ad
+    }
+
     /// Encrypts one message. Returns the new state and the RatchetMessage blob.
     pub fn encrypt(&self, plaintext: &[u8]) -> Result<(RatchetState, Vec<u8>)> {
         let cks = self.cks.as_ref().ok_or(Error::NoSendingChain)?;

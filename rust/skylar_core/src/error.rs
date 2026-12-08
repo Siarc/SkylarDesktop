@@ -41,6 +41,13 @@ pub enum Error {
     CounterExhausted,
     /// This handshake was already accepted once.
     Replay,
+    /// An envelope carries nothing for this device.
+    NotARecipient,
+    /// No session with the sending device, and the envelope starts none.
+    NoSession,
+    /// The envelope starts a new session: pass the sender's bundle (fetched
+    /// from the key directory) to accept it.
+    InitiatorBundleNeeded,
 }
 
 impl fmt::Display for Error {
@@ -64,6 +71,9 @@ impl fmt::Display for Error {
             Error::NoSendingChain => "no sending chain",
             Error::CounterExhausted => "counter exhausted",
             Error::Replay => "handshake replayed",
+            Error::NotARecipient => "not a recipient",
+            Error::NoSession => "no session",
+            Error::InitiatorBundleNeeded => "initiator bundle needed",
         })
     }
 }

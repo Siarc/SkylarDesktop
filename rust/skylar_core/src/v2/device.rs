@@ -233,6 +233,12 @@ impl Device {
         Ok(batch)
     }
 
+    /// `true` when this device has already accepted `handshake` (a later
+    /// [`Device::accept`] of it would be refused as a replay).
+    pub fn has_seen_handshake(&self, handshake: &[u8]) -> bool {
+        handshake_id(handshake).is_ok_and(|id| self.seen_handshakes.contains(&id))
+    }
+
     fn clone_keys(&self) -> Device {
         Device {
             user: self.user.clone(),
@@ -470,6 +476,12 @@ impl Device {
     }
 }
 
+impl Clone for Device {
+    fn clone(&self) -> Self {
+        self.clone_keys()
+    }
+}
+
 impl OwnKeys for Device {
     fn bundle(&self, spk_id: u32) -> Option<Vec<u8>> {
         self.bundles
@@ -510,7 +522,11 @@ pub struct Outgoing {
     pub message: Vec<u8>,
 }
 
+/// A session party: `(user, device)`.
+pub type Party = (Vec<u8>, Vec<u8>);
+
 /// An end-to-end session with one peer device.
+#[derive(Clone)]
 pub struct Session {
     state: RatchetState,
     pending_handshake: Option<Vec<u8>>,
@@ -545,6 +561,43 @@ impl Session {
             now,
         )?;
         Ok(Session { state, pending_handshake: Some(init.handshake) })
+    }
+
+    /// The two parties the session AD names, `(user, device)` each:
+    /// initiator first, responder second.
+    pub fn parties(&self) -> Result<(Party, Party)> {
+        let ad = self.state.session_ad();
+        let mut rest = ad.strip_prefix(b"SkylarAD2".as_slice()).ok_or(Error::Malformed)?;
+        let mut parts: Vec<&[u8]> = Vec::with_capacity(8);
+        for _ in 0..8 {
+            let n = u16::from_be_bytes(rest.get(..2).ok_or(Error::Malformed)?.try_into().map_err(|_| Error::Malformed)?)
+                as usize;
+            parts.push(rest.get(2..2 + n).ok_or(Error::Malformed)?);
+            rest = &rest[2 + n..];
+        }
+        if !rest.is_empty() {
+            return Err(Error::Malformed);
+        }
+        Ok(((parts[4].to_vec(), parts[5].to_vec()), (parts[6].to_vec(), parts[7].to_vec())))
+    }
+
+    /// `true` when this session is between `own` and `peer` (either side may
+    /// have started it). Both are `(user, device)`.
+    pub fn is_between(&self, own: (&[u8], &[u8]), peer: (&[u8], &[u8])) -> bool {
+        match self.parties() {
+            Ok(((ua, da), (ub, db))) => {
+                let a = (ua.as_slice(), da.as_slice());
+                let b = (ub.as_slice(), db.as_slice());
+                (a == own && b == peer) || (a == peer && b == own)
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The handshake still attached to every message (the peer has not
+    /// replied yet).
+    pub fn pending_handshake(&self) -> Option<&[u8]> {
+        self.pending_handshake.as_deref()
     }
 
     /// `false` for a responder that has not received anything yet.

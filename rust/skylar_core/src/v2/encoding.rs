@@ -24,6 +24,11 @@ pub enum BlobType {
     ArchiveHeader = 0x0B,
     AttachmentHeader = 0x0C,
     DeviceKeys = 0x0D,
+    // Skylar extensions (not in skylar-crypto's FORMATS table): the
+    // multi-device envelope, see `envelope.rs`.
+    Envelope = 0x20,
+    EnvelopeRecipient = 0x21,
+    SessionRecord = 0x22,
 }
 
 const MIB: usize = 1 << 20;
@@ -132,6 +137,29 @@ fn schema(ty: BlobType) -> Schema {
                 (12, 5, 16 * 1024 * 8, true),
                 (13, 32, 32 * 4096, false),
             ],
+        },
+        // Skylar envelope (envelope.rs). Recipients: BE32 length ‖ blob 0x21,
+        // each; content: AES-256-GCM(Pad(content)) ‖ tag.
+        BlobType::Envelope => Schema {
+            limit: 16 * MIB,
+            fields: &[
+                (1, 1, 1024, true),
+                (2, 1, 256, true),
+                (3, 1, 1024, true),
+                (4, 32, 32, true),
+                (5, 4, 16 * MIB, true),
+                (6, 64 + 16, 262_144 + 16, true),
+            ],
+        },
+        BlobType::EnvelopeRecipient => Schema {
+            limit: 20 * 1024,
+            fields: &[(1, 1, 1024, true), (2, 1, 256, true), (3, 1, 8192, false), (4, 1, 8192, true)],
+        },
+        // Sessions with one peer device, active first: BE32 length ‖ blob
+        // 0x05, each.
+        BlobType::SessionRecord => Schema {
+            limit: MIB,
+            fields: &[(1, 4, MIB - 16, true)],
         },
     }
 }
