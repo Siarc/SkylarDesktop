@@ -96,14 +96,27 @@ final xmppClientFactoryProvider = Provider<XmppClientFactory>(
 /// OS network changes (interface up/down, Wi-Fi switch). connectivity_plus
 /// covers macOS, Windows and Linux (NetworkManager); each change makes the
 /// session reconnect at once instead of waiting for timeouts.
-final networkChangesProvider = Provider<Stream<Object?>>((ref) {
+///
+/// One subscription lives for the whole app and is never cancelled: on macOS
+/// cancelling the last listener stops connectivity_plus's shared path
+/// monitor, after which `checkConnectivity()` reports no network and
+/// livekit_client refuses to join calls ("no internet connection").
+final networkChangesProvider = Provider<Stream<Object?>>(
+  (ref) => _networkChanges,
+);
+
+final Stream<Object?> _networkChanges = () {
   try {
-    return Connectivity().onConnectivityChanged.handleError((Object _) {});
+    final changes = Connectivity().onConnectivityChanged
+        .handleError((Object _) {})
+        .asBroadcastStream();
+    changes.listen((_) {}); // keeps the native monitor running
+    return changes;
   } catch (_) {
     // No connectivity service (e.g. Linux without NetworkManager).
-    return const Stream.empty();
+    return const Stream<Object?>.empty();
   }
-});
+}();
 
 final xmppControllerProvider = NotifierProvider<XmppController, XmppState>(
   XmppController.new,
@@ -368,13 +381,23 @@ class XmppController extends Notifier<XmppState>
     final client = _client;
     if (client == null) return;
     _log.add('Reconnect now');
-    client.reconnectNow();
+    _tryReconnect(client);
   }
 
   void _onNetworkChange(XmppClient client) {
     if (!identical(_client, client)) return;
     _log.add('Network changed');
-    client.reconnectNow();
+    _tryReconnect(client);
+  }
+
+  /// The native session may already be closed (for example after a refused
+  /// password, before its `closed` event arrives here): nothing to reconnect.
+  void _tryReconnect(XmppClient client) {
+    try {
+      client.reconnectNow();
+    } catch (e) {
+      _log.add('Reconnect skipped: $e');
+    }
   }
 
   /// Plain-text message, for testing the connection only.

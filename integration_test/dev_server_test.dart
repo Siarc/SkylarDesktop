@@ -60,7 +60,11 @@ void main() {
 
     await calls.joinTestRoom('integration-test', publish: false);
     final state = container.read(callControllerProvider);
-    expect(state, isA<CallActive>(), reason: '$state');
+    expect(
+      state,
+      isA<CallActive>(),
+      reason: state is CallEnded ? state.message : '$state',
+    );
     final room = (state as CallActive).room!;
     expect(room.connectionState, ConnectionState.connected);
     expect(room.name, 'integration-test');
