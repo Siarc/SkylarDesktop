@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:skylar_desktop/features/xmpp/outbox_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
@@ -11,6 +12,11 @@ class FakeXmppClient implements XmppClient {
   final XmppConfig config;
   final events$ = StreamController<XmppEvent>();
   final sent = <(String, String)>[];
+  final payloads = <(String, String, StoreHint, bool)>[];
+  final registered = <String>[];
+  List<OutboxEntry> pending = [];
+  List<OutboxEntry>? restored;
+  int reconnects = 0;
   bool closed = false;
 
   void emit(XmppEventKind kind, {String? jid, String? text}) => events$.add(
@@ -21,6 +27,7 @@ class FakeXmppClient implements XmppClient {
       text: text,
       resumed: false,
       available: false,
+      namespace: null,
     ),
   );
 
@@ -43,17 +50,52 @@ class FakeXmppClient implements XmppClient {
   String sendCallSignal({required String to, required String payload}) => 'c1';
 
   @override
+  String sendPayload({
+    required String to,
+    required String xml,
+    StoreHint storeHint = StoreHint.none,
+    bool outbox = true,
+  }) {
+    payloads.add((to, xml, storeHint, outbox));
+    return 'p${payloads.length}';
+  }
+
+  @override
+  void registerPayloadNamespace(String ns) => registered.add(ns);
+
+  @override
   Future<int> ping() async => 7;
+
+  @override
+  void reconnectNow() => reconnects++;
+
+  @override
+  List<OutboxEntry> outbox() => pending;
+
+  @override
+  void restoreOutbox(List<OutboxEntry> entries) => restored = entries;
 
   @override
   void close() => closed = true;
 }
 
+OutboxEntry entry(String id) => OutboxEntry(
+  id: id,
+  to: 'bob@localhost',
+  stanza: '<message id="$id"/>',
+  createdMs: BigInt.from(1),
+  attempts: 0,
+);
+
 void main() {
   late FakeXmppClient client;
   late ProviderContainer container;
+  late MemoryOutboxStore store;
+  late StreamController<Object?> network;
 
   setUp(() {
+    store = MemoryOutboxStore();
+    network = StreamController<Object?>.broadcast();
     container = ProviderContainer(
       overrides: [
         xmppServerProvider.overrideWithValue((
@@ -61,7 +103,11 @@ void main() {
           port: 5222,
           domain: 'localhost',
           plaintext: true,
+          directTls: false,
+          pins: const [],
         )),
+        outboxStoreProvider.overrideWithValue(store),
+        networkChangesProvider.overrideWithValue(network.stream),
         xmppClientFactoryProvider.overrideWithValue(
           (config) => client = FakeXmppClient(config),
         ),
@@ -69,7 +115,10 @@ void main() {
     );
     container.listen(xmppControllerProvider, (_, _) {});
   });
-  tearDown(() => container.dispose());
+  tearDown(() {
+    container.dispose();
+    network.close();
+  });
 
   XmppController controller() =>
       container.read(xmppControllerProvider.notifier);
@@ -184,5 +233,103 @@ void main() {
     await client.events$.close();
     await Future<void>.delayed(Duration.zero);
     expect(container.read(xmppControllerProvider), isA<XmppFailed>());
+  });
+
+  test('rejected credentials end the session as auth-failed', () async {
+    final result = controller().signIn(username: 'alice', token: 'old');
+    await Future<void>.delayed(Duration.zero);
+    client.emit(XmppEventKind.authFailed, text: 'not-authorized');
+    await expectLater(result, throwsA(isA<StateError>()));
+    final state = container.read(xmppControllerProvider);
+    expect(state, isA<XmppAuthFailed>());
+    expect((state as XmppAuthFailed).account, 'alice@localhost');
+    expect(client.closed, isTrue);
+  });
+
+  test('a rejection after sign-in also ends the session', () async {
+    final result = controller().signIn(username: 'alice', token: 't');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+    client.emit(XmppEventKind.authFailed, text: 'token revoked');
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(xmppControllerProvider), isA<XmppAuthFailed>());
+    expect(client.closed, isTrue);
+  });
+
+  test('unstable and stable update the online state', () async {
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+
+    client.emit(XmppEventKind.unstable, text: 'acks are late');
+    await Future<void>.delayed(Duration.zero);
+    var state = container.read(xmppControllerProvider) as XmppOnline;
+    expect(state.unstable, 'acks are late');
+
+    client.emit(XmppEventKind.stable);
+    await Future<void>.delayed(Duration.zero);
+    state = container.read(xmppControllerProvider) as XmppOnline;
+    expect(state.unstable, isNull);
+  });
+
+  test('a retry reason is kept while connecting', () async {
+    controller().signIn(username: 'alice', password: 'pw').ignore();
+    await Future<void>.delayed(Duration.zero);
+    client.emit(
+      XmppEventKind.connecting,
+      text: 'Connection refused; retrying in 2 s',
+    );
+    await Future<void>.delayed(Duration.zero);
+    final state = container.read(xmppControllerProvider) as XmppConnecting;
+    expect(state.lastError, 'Connection refused; retrying in 2 s');
+  });
+
+  test('the saved outbox is restored and changes are saved', () async {
+    await store.save('alice@localhost', [entry('m1')]);
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    await Future<void>.delayed(Duration.zero);
+    expect(client.restored?.map((e) => e.id), ['m1']);
+
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+    client.pending = [entry('m2')];
+    client.emit(XmppEventKind.outboxChanged);
+    await Future<void>.delayed(Duration.zero);
+    expect((await store.load('alice@localhost')).map((e) => e.id), ['m2']);
+    expect(await store.load('bob@localhost'), isEmpty);
+  });
+
+  test('a network change reconnects at once', () async {
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+    network.add(null);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.reconnects, 1);
+
+    controller().signOut();
+    network.add(null);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.reconnects, 1);
+  });
+
+  test('payload namespaces carry over to the session config', () async {
+    controller().registerPayloadNamespace('urn:skylar:test:0');
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    expect(client.config.payloadNamespaces, ['urn:skylar:test:0']);
+    controller().registerPayloadNamespace('urn:skylar:other:0');
+    expect(client.registered, ['urn:skylar:other:0']);
+
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+    final id = controller().sendPayload(
+      to: 'bob@localhost',
+      xml: '<x xmlns="urn:skylar:test:0"/>',
+      storeHint: StoreHint.noStore,
+      outbox: false,
+    );
+    expect(id, 'p1');
+    expect(client.payloads.single.$3, StoreHint.noStore);
+    expect(client.payloads.single.$4, isFalse);
   });
 }

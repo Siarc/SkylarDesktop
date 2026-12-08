@@ -166,8 +166,17 @@ class _SelfAvatar extends ConsumerWidget {
       _ => link is Linked ? link.device.deviceName : '?',
     };
     final (Color dot, String status) = switch (xmpp) {
+      XmppOnline(:final unstable?) => (
+        Colors.orange,
+        'Connection unstable: $unstable',
+      ),
       XmppOnline(:final boundJid) => (SkylarColors.online, boundJid),
+      XmppConnecting(:final lastError?) => (
+        Colors.orange,
+        'Reconnecting… ($lastError)',
+      ),
       XmppConnecting() => (Colors.orange, 'Connecting…'),
+      XmppAuthFailed() => (SkylarColors.danger, 'Signed out: sign in again'),
       XmppFailed(:final message) => (SkylarColors.danger, message),
       XmppOffline() => (context.surfaces.muted, name),
     };

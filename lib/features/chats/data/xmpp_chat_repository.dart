@@ -147,6 +147,13 @@ class XmppChatRepository implements ChatRepository {
     switch (e.kind) {
       case XmppEventKind.message:
         if (from == null || from == selfJid) return;
+        // A sender re-sends unacked messages after a fresh session, with the
+        // same id, so the same message can arrive twice.
+        final id = e.id;
+        if (id != null &&
+            (_messages[from]?.any((m) => !m.outgoing && m.id == id) ?? false)) {
+          return;
+        }
         _ensureChat(from);
         _setTyping(from, false);
         _append(
@@ -185,6 +192,11 @@ class XmppChatRepository implements ChatRepository {
         );
         _notify();
       case XmppEventKind.callSignal: // handled by the call layer
+      case XmppEventKind.payload: // handled by the feature that registered it
+      case XmppEventKind.outboxChanged: // persisted by XmppController
+      case XmppEventKind.authFailed:
+      case XmppEventKind.unstable:
+      case XmppEventKind.stable:
       case XmppEventKind.connecting:
       case XmppEventKind.online:
       case XmppEventKind.connectFailed:
