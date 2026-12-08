@@ -1,31 +1,69 @@
-//! The connection task: owns the tokio-xmpp client, runs commands from the
-//! session handle and turns server traffic into events.
+//! The connection task: owns the stanza stream, runs commands from the
+//! session handle, routes server traffic to the feature modules and turns it
+//! into events.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::anyhow;
 use futures_util::StreamExt;
 use tokio::sync::{mpsc, oneshot};
-use tokio_xmpp::connect::DnsConfig;
 use tokio_xmpp::jid::{BareJid, Jid};
+use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::chatstates::ChatState;
-use tokio_xmpp::parsers::ping::Ping;
+use tokio_xmpp::parsers::iq::Iq;
+use tokio_xmpp::parsers::message::Message;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
-use tokio_xmpp::stanzastream::{StanzaStage, StanzaState};
+use tokio_xmpp::sasl::common::Secret as SaslSecret;
+use tokio_xmpp::stanzastream::{Event, StanzaStage, StanzaState, StanzaStream, StreamEvent};
 use tokio_xmpp::xmlstream::Timeouts;
-use tokio_xmpp::{Client, Event, IqRequest, IqResponse, Stanza};
+use tokio_xmpp::Stanza;
 
-use crate::message::{call_signal, chat_message, displayed_marker, handle_message, outgoing_chat};
-use crate::{XmppConfig, XmppEvent, XmppEventKind};
+use crate::backoff::Jitter;
+use crate::connection::{Connector, Dialer, Link, LinkEvent, Security};
+use crate::health::{Health, HealthChange};
+use crate::iq::{IqError, IqKind, IqResult, IqTracker, Own, DEFAULT_IQ_TIMEOUT};
+use crate::message::{call_signal, chat_message, displayed_marker, handle_message, outgoing_chat, Dedup};
+use crate::outbox::{Outbox, OutboxEntry};
+use crate::payload::{payload_message, PayloadOptions, PayloadRegistry};
+use crate::router::{default_router, Router};
+use crate::{tls, XmppConfig, XmppEvent, XmppEventKind};
+
+/// Outgoing and incoming stanza queue depth of the stanza stream.
+const QUEUE_DEPTH: usize = 1024;
+/// How often timeouts and the unstable signal are checked.
+const TICK: Duration = Duration::from_millis(500);
+/// "Reconnect now" while online first checks the link with a ping this short.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) enum Command {
     Send { id: String, to: Jid, body: String },
+    Payload { id: String, to: Jid, payload: Element, options: PayloadOptions },
     CallSignal { id: String, to: Jid, payload: String },
     ChatState { to: Jid, state: ChatState },
     Displayed { to: Jid, id: String },
-    Ping(oneshot::Sender<anyhow::Result<u64>>),
+    Iq {
+        to: Option<Jid>,
+        kind: IqKind,
+        payload: Element,
+        timeout: Option<Duration>,
+        reply: oneshot::Sender<IqResult>,
+    },
+    RegisterPayload(String),
+    UnregisterPayload(String),
+    RestoreOutbox(Vec<OutboxEntry>),
+    /// `force` cuts the link without probing it first (tests).
+    ReconnectNow { force: bool },
+    /// Swap the secret used for later reconnects (tests: a password changed
+    /// or a token revoked while online).
+    #[cfg(test)]
+    SetSecret(SaslSecret),
     Close,
+}
+
+/// State shared with the session handle.
+#[derive(Default)]
+pub(crate) struct Shared {
+    pub outbox: Mutex<Vec<OutboxEntry>>,
 }
 
 /// The secret a session signs in with.
@@ -37,8 +75,8 @@ pub(crate) enum Secret {
 }
 
 /// Turns the config into the JID to sign in as (bare, or full when a
-/// resource is set, so tokio-xmpp binds exactly that resource) and the
-/// secret. Errors are user-facing `ConnectFailed` texts.
+/// resource is set, so exactly that resource is bound) and the secret.
+/// Errors are user-facing `ConnectFailed` texts.
 pub(crate) fn login(config: &XmppConfig) -> Result<(Jid, Secret), String> {
     let bare = BareJid::new(&config.jid).map_err(|e| format!("Invalid account '{}': {e}", config.jid))?;
     let jid = match config.resource.as_deref() {
@@ -56,197 +94,543 @@ pub(crate) fn login(config: &XmppConfig) -> Result<(Jid, Secret), String> {
     Ok((jid, secret))
 }
 
+/// How the transport is secured, from the config.
+pub(crate) fn security(config: &XmppConfig) -> Result<Security, String> {
+    let pins = tls::parse_pins(&config.tls_pins)?;
+    match (config.allow_plaintext, config.direct_tls) {
+        (true, true) => Err("allow_plaintext and direct_tls cannot both be set".into()),
+        (true, false) if !pins.is_empty() => Err("Certificate pins need TLS, but allow_plaintext is set".into()),
+        (true, false) => Ok(Security::Plaintext),
+        (false, direct) => {
+            let config = tls::client_config(&pins, direct)?;
+            Ok(if direct {
+                Security::DirectTls(config)
+            } else {
+                Security::StartTls(config)
+            })
+        }
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+/// Reports from stanza-token watchers and probes.
+enum Tracked {
+    Acked { id: String, outboxed: bool },
+    Failed { id: String, outboxed: bool },
+    ProbeFailed,
+}
+
+/// Why the loop ended.
+#[derive(PartialEq, Eq)]
+enum Exit {
+    Closed,
+    Failed,
+}
+
+type Emit = Arc<dyn Fn(XmppEvent) + Send + Sync>;
+
+struct Worker {
+    emit: Emit,
+    shared: Arc<Shared>,
+    stream: Option<StanzaStream>,
+    link: Arc<Link>,
+    /// Read by the connect tasks; swapped by tests.
+    #[cfg_attr(not(test), allow(dead_code))]
+    secret: Arc<Mutex<SaslSecret>>,
+    router: Router,
+    iq: IqTracker,
+    iq_timeout: Duration,
+    outbox: Outbox,
+    health: Health,
+    dedup: Dedup,
+    payloads: PayloadRegistry,
+    tracked_tx: mpsc::UnboundedSender<Tracked>,
+    own: Own,
+    online: bool,
+    ever_online: bool,
+    last_error: Option<String>,
+}
+
+impl Worker {
+    fn emit(&self, event: XmppEvent) {
+        (self.emit)(event)
+    }
+
+    fn outbox_changed(&self) {
+        *self.shared.outbox.lock().unwrap_or_else(|p| p.into_inner()) = self.outbox.snapshot();
+        self.emit(XmppEvent::new(XmppEventKind::OutboxChanged));
+    }
+
+    /// Queues a stanza we do not track.
+    async fn send_untracked(&mut self, stanza: Stanza) {
+        if let Some(stream) = &self.stream {
+            let _ = stream.send(Box::new(stanza)).await;
+        }
+    }
+
+    /// Queues a message and reports its server ack (or failure) by id.
+    async fn send_tracked(&mut self, id: String, message: Message, outboxed: bool) {
+        let Some(stream) = &self.stream else {
+            if !outboxed {
+                self.emit(XmppEvent::with_id(XmppEventKind::SendFailed, id));
+            }
+            return;
+        };
+        let mut token = stream.send(Box::new(message.into())).await;
+        if outboxed {
+            let sent_at = self.online.then(Instant::now);
+            self.outbox.sent(&id, token.clone(), sent_at);
+        }
+        let tx = self.tracked_tx.clone();
+        tokio::spawn(async move {
+            let report = match token.wait_for(StanzaStage::Acked).await {
+                Some(StanzaState::Acked { .. }) => Tracked::Acked { id, outboxed },
+                Some(StanzaState::Failed { .. }) | Some(StanzaState::Dropped) => Tracked::Failed { id, outboxed },
+                // Tracking ended (a lossy reconnect): the outbox re-sends.
+                _ => return,
+            };
+            let _ = tx.send(report);
+        });
+    }
+
+    /// Adds a message to the outbox and sends it.
+    async fn send_outboxed(&mut self, id: String, message: Message) {
+        self.outbox
+            .add(OutboxEntry::new(id.clone(), &message, now_ms()), None, None);
+        self.send_tracked(id, message, true).await;
+        self.outbox_changed();
+    }
+
+    /// Sends what the outbox holds for a fresh session.
+    async fn resend(&mut self, restored_only: bool) {
+        let plan = self.outbox.take_resend(restored_only);
+        if plan.send.is_empty() && plan.give_up.is_empty() {
+            return;
+        }
+        for id in plan.give_up {
+            self.emit(XmppEvent::with_id(XmppEventKind::SendFailed, id));
+        }
+        for (id, message) in plan.send {
+            log::info!("re-sending unacked message {id}");
+            self.send_tracked(id, message, true).await;
+        }
+        self.outbox_changed();
+    }
+
+    fn start_iq(
+        &mut self,
+        to: Option<Jid>,
+        kind: IqKind,
+        payload: Element,
+        timeout: Option<Duration>,
+    ) -> (Iq, oneshot::Receiver<IqResult>) {
+        self.iq
+            .request(to, kind, payload, timeout.unwrap_or(self.iq_timeout), Instant::now())
+    }
+
+    async fn command(&mut self, command: Command) -> Option<Exit> {
+        match command {
+            Command::Close => return Some(Exit::Closed),
+            Command::Send { id, to, body } => self.send_outboxed(id.clone(), outgoing_chat(id, to, body)).await,
+            Command::Payload { id, to, payload, options } => {
+                let message = payload_message(id.clone(), to, payload, options.store_hint);
+                if options.outbox {
+                    self.send_outboxed(id, message).await;
+                } else {
+                    self.send_tracked(id, message, false).await;
+                }
+            }
+            // Time-critical: not kept in the outbox (a late ring is useless).
+            Command::CallSignal { id, to, payload } => {
+                self.send_tracked(id.clone(), call_signal(id, to, payload), false).await
+            }
+            Command::ChatState { to, state } => {
+                self.send_untracked(chat_message(to).with_payload(state).into()).await
+            }
+            Command::Displayed { to, id } => self.send_untracked(displayed_marker(to, id).into()).await,
+            Command::Iq { to, kind, payload, timeout, reply } => {
+                let (iq, rx) = self.start_iq(to, kind, payload, timeout);
+                self.send_untracked(iq.into()).await;
+                tokio::spawn(async move {
+                    let result = rx.await.unwrap_or(Err(IqError::Closed));
+                    let _ = reply.send(result);
+                });
+            }
+            Command::RegisterPayload(ns) => {
+                if let Err(e) = self.payloads.register(&ns) {
+                    log::warn!("{e}");
+                }
+            }
+            Command::UnregisterPayload(ns) => self.payloads.unregister(&ns),
+            Command::RestoreOutbox(entries) => {
+                if self.outbox.restore(entries) > 0 {
+                    self.outbox_changed();
+                    if self.online {
+                        self.resend(true).await;
+                    }
+                }
+            }
+            Command::ReconnectNow { force } => self.reconnect_now(force).await,
+            #[cfg(test)]
+            Command::SetSecret(secret) => *self.secret.lock().unwrap() = secret,
+        }
+        None
+    }
+
+    async fn reconnect_now(&mut self, force: bool) {
+        if !self.online {
+            log::info!("reconnect now: skipping the wait");
+            self.link.wake_now();
+        } else if force {
+            log::info!("reconnect now: cutting the link");
+            self.link.kill();
+        } else {
+            // Online as far as we know: check the link quickly, and only cut
+            // it if it does not answer (the OS often reports changes that
+            // leave the current route working).
+            let domain = Jid::from(self.own.bare.domain().to_owned());
+            let (iq, rx) = self.start_iq(
+                Some(domain),
+                IqKind::Get,
+                crate::router::ping_payload(),
+                Some(PROBE_TIMEOUT),
+            );
+            self.send_untracked(iq.into()).await;
+            let tx = self.tracked_tx.clone();
+            tokio::spawn(async move {
+                if let Ok(Err(IqError::Timeout)) = rx.await {
+                    let _ = tx.send(Tracked::ProbeFailed);
+                }
+            });
+        }
+    }
+
+    async fn online(&mut self, bound: Option<Jid>, resumed: bool) {
+        self.online = true;
+        self.ever_online = true;
+        self.last_error = None;
+        if let Some(bound) = bound {
+            self.own.full = Some(bound);
+        }
+        let now = Instant::now();
+        self.outbox.restart_clocks(now);
+        self.iq.restart_clocks(now);
+        if !resumed {
+            // Initial presence: without it the server delivers no messages
+            // or contact presence to this resource.
+            self.send_untracked(Presence::available().into()).await;
+        }
+        let fx = self.router.on_online(resumed);
+        for stanza in fx.stanzas {
+            self.send_untracked(stanza).await;
+        }
+        let mut e = XmppEvent::new(XmppEventKind::Online);
+        e.jid = self.own.full.as_ref().map(ToString::to_string);
+        e.resumed = resumed;
+        self.emit(e);
+        for event in fx.events {
+            self.emit(event);
+        }
+        if !resumed {
+            self.resend(false).await;
+        }
+    }
+
+    async fn stream_event(&mut self, event: Event) {
+        match event {
+            Event::Stream(StreamEvent::Reset { bound_jid, .. }) => self.online(Some(bound_jid), false).await,
+            Event::Stream(StreamEvent::Resumed) => self.online(None, true).await,
+            Event::Stream(StreamEvent::Suspended) => {
+                log::info!("xmpp link lost");
+                self.online = false;
+                self.health.link_lost(Instant::now());
+                self.emit(XmppEvent::new(XmppEventKind::Connecting));
+            }
+            Event::Stanza(Stanza::Iq(iq)) => {
+                if let Some(reply) = self.router.handle(&iq, self.payloads.namespaces()) {
+                    self.send_untracked(reply.into()).await;
+                } else {
+                    self.iq.handle_reply(iq, &self.own);
+                }
+            }
+            Event::Stanza(Stanza::Message(m)) => {
+                for (reply, event) in handle_message(m, &self.payloads, &mut self.dedup) {
+                    if let Some(reply) = reply {
+                        self.send_untracked(reply.into()).await;
+                    }
+                    if let Some(event) = event {
+                        self.emit(event);
+                    }
+                }
+            }
+            Event::Stanza(Stanza::Presence(p)) => {
+                let mut e = XmppEvent::new(XmppEventKind::Presence);
+                e.jid = p.from.map(|j| j.to_string());
+                e.available = p.type_ == PresenceType::None;
+                self.emit(e);
+            }
+        }
+    }
+
+    fn tracked(&mut self, report: Tracked) {
+        match report {
+            Tracked::Acked { id, outboxed } => {
+                if !outboxed || self.outbox.acked(&id) {
+                    self.emit(XmppEvent::with_id(XmppEventKind::Acked, id));
+                    if outboxed {
+                        self.outbox_changed();
+                    }
+                }
+            }
+            // Outboxed messages stay for the next fresh session.
+            Tracked::Failed { id, outboxed } => {
+                if !outboxed {
+                    self.emit(XmppEvent::with_id(XmppEventKind::SendFailed, id));
+                }
+            }
+            Tracked::ProbeFailed => {
+                if self.online {
+                    log::info!("reconnect now: the link did not answer; reconnecting");
+                    self.link.kill();
+                }
+            }
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        self.iq.expire(now);
+        let oldest = match (self.outbox.oldest_unacked(), self.iq.oldest()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        match self.health.evaluate(now, self.online, oldest) {
+            Some(HealthChange::Unstable(reason)) => self.emit(XmppEvent::with_text(XmppEventKind::Unstable, reason)),
+            Some(HealthChange::Stable) => self.emit(XmppEvent::new(XmppEventKind::Stable)),
+            None => {}
+        }
+    }
+
+    async fn shutdown(&mut self, exit: &Exit) {
+        self.link.stop();
+        if let Some(stream) = self.stream.take() {
+            if *exit == Exit::Closed && self.online {
+                let bye: Stanza = Presence::new(PresenceType::Unavailable).into();
+                let _ = stream.send(Box::new(bye)).await;
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(5), stream.close()).await;
+        }
+        self.iq.fail_all(IqError::Closed);
+    }
+}
+
 pub(crate) async fn run(
     config: XmppConfig,
     mut rx: mpsc::UnboundedReceiver<Command>,
+    shared: Arc<Shared>,
     emit: impl Fn(XmppEvent) + Send + Sync + 'static,
 ) {
-    let emit = Arc::new(emit);
+    let emit: Emit = Arc::new(emit);
     let fail = |text: String| {
-        let mut e = XmppEvent::new(XmppEventKind::ConnectFailed);
-        e.text = Some(text);
-        emit(e);
+        emit(XmppEvent::with_text(XmppEventKind::ConnectFailed, text));
+        emit(XmppEvent::new(XmppEventKind::Closed));
     };
 
     let (jid, secret) = match login(&config) {
         Ok(login) => login,
         Err(text) => return fail(text),
     };
+    let security = match security(&config) {
+        Ok(s) => s,
+        Err(text) => return fail(text),
+    };
+    let mut payloads = PayloadRegistry::default();
+    for ns in &config.payload_namespaces {
+        if let Err(text) = payloads.register(ns) {
+            return fail(text);
+        }
+    }
     let credential = match secret {
         Secret::Password(_) => "password",
         Secret::Token(_) => "token",
     };
-    let domain = Jid::from(jid.domain().to_owned());
-    let dns = DnsConfig::NoSrv {
-        host: config.host.clone(),
-        port: config.port,
-        resolver: None,
+    let secret = Arc::new(Mutex::new(match secret {
+        Secret::Password(p) => SaslSecret::password_plain(p),
+        Secret::Token(t) => SaslSecret::oauth2_token(t),
+    }));
+
+    let link = Link::new(Jitter::from_clock());
+    let (link_tx, mut link_rx) = mpsc::unbounded_channel();
+    let (tracked_tx, mut tracked_rx) = mpsc::unbounded_channel();
+    let dialer = Dialer {
+        connector: Connector {
+            host: config.host.clone(),
+            port: config.port,
+            security,
+            link: link.clone(),
+        },
+        jid: jid.clone(),
+        secret: secret.clone(),
+        // Notice a dead link within about a minute instead of the default ten.
+        timeouts: Timeouts::tight(),
     };
-    // Notice a dead link within about a minute instead of the default ten.
-    let timeouts = Timeouts::tight();
-    let mut client = match (secret, config.allow_plaintext) {
-        (Secret::Password(p), true) => Client::new_plaintext(jid, p, dns, timeouts),
-        (Secret::Password(p), false) => Client::new_starttls(jid, p, dns, timeouts),
-        (Secret::Token(t), true) => Client::new_plaintext_with_token(jid, t, dns, timeouts),
-        (Secret::Token(t), false) => Client::new_starttls_with_token(jid, t, dns, timeouts),
+
+    let mut w = Worker {
+        emit: emit.clone(),
+        shared,
+        stream: None,
+        link: link.clone(),
+        secret,
+        router: default_router(),
+        iq: IqTracker::new(),
+        iq_timeout: match config.iq_timeout_secs {
+            0 => DEFAULT_IQ_TIMEOUT,
+            s => Duration::from_secs(s as u64),
+        },
+        outbox: Outbox::default(),
+        health: Health::default(),
+        dedup: Dedup::default(),
+        payloads,
+        tracked_tx,
+        own: Own {
+            bare: jid.to_bare(),
+            full: None,
+        },
+        online: false,
+        ever_online: false,
+        last_error: None,
     };
 
-    emit(XmppEvent::new(XmppEventKind::Connecting));
+    // Commands queued before start (a restored outbox, early sends) are
+    // taken first, so restored messages are in place before the first
+    // session starts.
+    let mut early = Vec::new();
+    while let Ok(command) = rx.try_recv() {
+        early.push(command);
+    }
 
-    // tokio-xmpp retries forever (including on a wrong password) and does not
-    // report why. Until it does, bound the first sign-in with a deadline.
-    let deadline = tokio::time::sleep(Duration::from_secs(config.connect_timeout_secs.max(1) as u64));
-    tokio::pin!(deadline);
-    let mut online = false;
+    w.emit(XmppEvent::new(XmppEventKind::Connecting));
+    w.stream = Some(StanzaStream::new(dialer.reconnector(link_tx), QUEUE_DEPTH));
 
-    loop {
-        tokio::select! {
-            _ = &mut deadline, if !online => {
-                fail(format!(
-                    "Could not sign in to {}:{} within {} s. Check host, port, \
-                     account and {credential}.",
-                    config.host, config.port, config.connect_timeout_secs
-                ));
-                break;
-            }
-            command = rx.recv() => match command {
-                None | Some(Command::Close) => {
-                    if online {
-                        let bye: Stanza = Presence::new(PresenceType::Unavailable).into();
-                        let _ = client.send_stanza(bye).await;
-                    }
-                    break;
-                }
-                Some(Command::Send { id, to, body }) => {
-                    match client.send_stanza(outgoing_chat(id.clone(), to, body).into()).await {
-                        Ok(mut token) => {
-                            let emit = emit.clone();
-                            tokio::spawn(async move {
-                                let kind = match token.wait_for(StanzaStage::Acked).await {
-                                    Some(StanzaState::Acked { .. }) => XmppEventKind::Acked,
-                                    Some(StanzaState::Failed { .. }) => XmppEventKind::SendFailed,
-                                    _ => return,
-                                };
-                                let mut e = XmppEvent::new(kind);
-                                e.id = Some(id);
-                                emit(e);
-                            });
-                        }
-                        Err(e) => {
-                            log::warn!("send failed: {e}");
-                            let mut ev = XmppEvent::new(XmppEventKind::SendFailed);
-                            ev.id = Some(id);
-                            emit(ev);
-                        }
-                    }
-                }
-                Some(Command::CallSignal { id, to, payload }) => {
-                    if let Err(e) = client.send_stanza(call_signal(id.clone(), to, payload).into()).await {
-                        log::warn!("call signal failed: {e}");
-                        let mut ev = XmppEvent::new(XmppEventKind::SendFailed);
-                        ev.id = Some(id);
-                        emit(ev);
-                    }
-                }
-                Some(Command::ChatState { to, state }) => {
-                    let _ = client.send_stanza(chat_message(to).with_payload(state).into()).await;
-                }
-                Some(Command::Displayed { to, id }) => {
-                    let _ = client.send_stanza(displayed_marker(to, id).into()).await;
-                }
-                Some(Command::Ping(reply)) => {
-                    let started = Instant::now();
-                    let token = client
-                        .send_iq(Some(domain.clone()), IqRequest::Get(Ping.into()))
-                        .await;
-                    // Await off the loop so incoming events keep flowing.
-                    tokio::spawn(async move {
-                        let result = match tokio::time::timeout(Duration::from_secs(10), token).await {
-                            Err(_) => Err(anyhow!("ping timed out")),
-                            Ok(Err(e)) => Err(anyhow!("ping failed: {e:?}")),
-                            Ok(Ok(IqResponse::Error(e))) => Err(anyhow!("server error: {e:?}")),
-                            Ok(Ok(IqResponse::Result(_))) => Ok(started.elapsed().as_millis() as u64),
-                        };
-                        let _ = reply.send(result);
-                    });
-                }
-            },
-            event = client.next() => match event {
-                None => break,
-                Some(Event::Online { bound_jid, resumed, .. }) => {
-                    online = true;
-                    if !resumed {
-                        // Initial presence: without it the server delivers no
-                        // messages or contact presence to this resource.
-                        let _ = client.send_stanza(Presence::available().into()).await;
-                    }
-                    let mut e = XmppEvent::new(XmppEventKind::Online);
-                    e.jid = Some(bound_jid.to_string());
-                    e.resumed = resumed;
-                    emit(e);
-                }
-                Some(Event::Disconnected(e)) => {
-                    log::info!("xmpp disconnected: {e}");
-                    emit(XmppEvent::new(XmppEventKind::Connecting));
-                }
-                Some(Event::Stanza(Stanza::Message(m))) => {
-                    for (reply, event) in handle_message(m) {
-                        if let Some(reply) = reply {
-                            let _ = client.send_stanza(reply.into()).await;
-                        }
-                        if let Some(event) = event {
-                            emit(event);
-                        }
-                    }
-                }
-                Some(Event::Stanza(Stanza::Presence(p))) => {
-                    let mut e = XmppEvent::new(XmppEventKind::Presence);
-                    e.jid = p.from.map(|j| j.to_string());
-                    e.available = p.type_ == PresenceType::None;
-                    emit(e);
-                }
-                Some(Event::Stanza(_)) => {}
-            },
+    let mut exit = None;
+    for command in early {
+        if let Some(e) = w.command(command).await {
+            exit = Some(e);
+            break;
         }
     }
 
-    let _ = tokio::time::timeout(Duration::from_secs(3), client.send_end()).await;
+    // The first sign-in is bounded by the deadline; later reconnects retry
+    // until they succeed, the credentials are rejected, or close().
+    let deadline = tokio::time::sleep(Duration::from_secs(config.connect_timeout_secs.max(1) as u64));
+    tokio::pin!(deadline);
+    let mut tick = tokio::time::interval(TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    while exit.is_none() {
+        let Some(stream) = w.stream.as_mut() else { break };
+        tokio::select! {
+            _ = &mut deadline, if !w.ever_online => {
+                let why = w.last_error.as_deref().map(|e| format!(" Last error: {e}.")).unwrap_or_default();
+                (w.emit)(XmppEvent::with_text(XmppEventKind::ConnectFailed, format!(
+                    "Could not sign in to {}:{} within {} s. Check host, port, account and {credential}.{why}",
+                    config.host, config.port, config.connect_timeout_secs
+                )));
+                exit = Some(Exit::Failed);
+            }
+            event = stream.next() => match event {
+                Some(event) => w.stream_event(event).await,
+                None => {
+                    // The stanza stream ended on its own (its connector gave up).
+                    w.stream = None;
+                    exit = Some(Exit::Failed);
+                }
+            },
+            Some(event) = link_rx.recv() => match event {
+                LinkEvent::Retrying { error, wait } => {
+                    if !w.online {
+                        w.emit(XmppEvent::with_text(
+                            XmppEventKind::Connecting,
+                            format!("{error}; retrying in {} s", wait.as_secs_f32().ceil() as u64),
+                        ));
+                    }
+                    w.last_error = Some(error);
+                }
+                LinkEvent::AuthFailed { reason, slot } => {
+                    log::warn!("xmpp sign-in rejected: {reason}");
+                    w.emit(XmppEvent::with_text(XmppEventKind::AuthFailed, reason));
+                    // Stop before dropping the slot: the stanza stream ends
+                    // then, and must not be written to afterwards.
+                    w.link.stop();
+                    w.stream = None;
+                    drop(slot);
+                    exit = Some(Exit::Failed);
+                }
+            },
+            Some(report) = tracked_rx.recv() => w.tracked(report),
+            command = rx.recv() => match command {
+                None => exit = Some(Exit::Closed),
+                Some(command) => exit = w.command(command).await,
+            },
+            _ = tick.tick() => w.tick(),
+        }
+    }
+
+    let exit = exit.unwrap_or(Exit::Failed);
+    w.shutdown(&exit).await;
     emit(XmppEvent::new(XmppEventKind::Closed));
 }
 
 #[cfg(test)]
 mod tests {
-    //! Run against the local dev server (docker ejabberd), e.g.:
-    //!   SKYLAR_XMPP_HOST=192.168.52.129 cargo test -p skylar-xmpp-core -- --ignored --nocapture
+    //! Unit tests, plus live tests against the dev server (docker ejabberd):
+    //!   SKYLAR_XMPP_HOST=192.168.60.52 cargo test -p skylar-xmpp-core -- --ignored --nocapture
     use super::*;
+
+    fn host() -> String {
+        std::env::var("SKYLAR_XMPP_HOST").unwrap_or_else(|_| "127.0.0.1".into())
+    }
 
     fn config(jid: &str, password: &str) -> XmppConfig {
         XmppConfig {
             jid: jid.into(),
             password: password.into(),
-            token: None,
-            resource: None,
-            host: std::env::var("SKYLAR_XMPP_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
+            host: host(),
             port: 5222,
             allow_plaintext: true,
             connect_timeout_secs: 10,
+            ..XmppConfig::default()
         }
     }
 
-    fn start(cfg: XmppConfig) -> (mpsc::UnboundedSender<Command>, mpsc::UnboundedReceiver<XmppEvent>) {
+    type Session = (mpsc::UnboundedSender<Command>, mpsc::UnboundedReceiver<XmppEvent>, Arc<Shared>);
+
+    fn start(cfg: XmppConfig) -> Session {
         let (tx, rx) = mpsc::unbounded_channel();
         let (etx, erx) = mpsc::unbounded_channel();
-        tokio::spawn(run(cfg, rx, move |e| {
+        let shared = Arc::new(Shared::default());
+        tokio::spawn(run(cfg, rx, shared.clone(), move |e| {
             let _ = etx.send(e);
         }));
-        (tx, erx)
+        (tx, erx, shared)
     }
 
-    async fn wait_for(
+    async fn wait_for(rx: &mut mpsc::UnboundedReceiver<XmppEvent>, kind: XmppEventKind) -> XmppEvent {
+        wait_for_in(rx, kind, Duration::from_secs(15)).await
+    }
+
+    async fn wait_for_in(
         rx: &mut mpsc::UnboundedReceiver<XmppEvent>,
         kind: XmppEventKind,
+        within: Duration,
     ) -> XmppEvent {
-        tokio::time::timeout(Duration::from_secs(15), async {
+        tokio::time::timeout(within, async {
             loop {
                 let e = rx.recv().await.expect("session ended");
                 if e.kind == kind {
@@ -256,6 +640,23 @@ mod tests {
         })
         .await
         .unwrap_or_else(|_| panic!("no {kind:?} event"))
+    }
+
+    async fn iq(tx: &mpsc::UnboundedSender<Command>, to: Option<&str>, kind: IqKind, xml: &str) -> IqResult {
+        let (reply, rx) = oneshot::channel();
+        tx.send(Command::Iq {
+            to: to.map(|t| Jid::new(t).unwrap()),
+            kind,
+            payload: xml.parse().unwrap(),
+            timeout: None,
+            reply,
+        })
+        .unwrap();
+        rx.await.unwrap()
+    }
+
+    async fn ping(tx: &mpsc::UnboundedSender<Command>) -> IqResult {
+        iq(tx, Some("localhost"), IqKind::Get, "<ping xmlns='urn:xmpp:ping'/>").await
     }
 
     #[test]
@@ -310,6 +711,26 @@ mod tests {
     }
 
     #[test]
+    fn security_follows_the_config() {
+        let mut cfg = config("alice@localhost", "pw");
+        assert!(matches!(security(&cfg), Ok(Security::Plaintext)));
+        cfg.allow_plaintext = false;
+        assert!(matches!(security(&cfg), Ok(Security::StartTls(_))));
+        cfg.direct_tls = true;
+        assert!(matches!(security(&cfg), Ok(Security::DirectTls(_))));
+        cfg.tls_pins = vec!["H3K41lmTIoPOlM9IQgRDs9avGnIdRuOi4oLo2OabmBI=".into()];
+        assert!(matches!(security(&cfg), Ok(Security::DirectTls(_))));
+        cfg.tls_pins = vec!["not a pin".into()];
+        assert!(security(&cfg).unwrap_err().contains("Invalid certificate pin"));
+        cfg.tls_pins.clear();
+        cfg.allow_plaintext = true;
+        assert!(security(&cfg).unwrap_err().contains("cannot both"));
+        cfg.direct_tls = false;
+        cfg.tls_pins = vec!["H3K41lmTIoPOlM9IQgRDs9avGnIdRuOi4oLo2OabmBI=".into()];
+        assert!(security(&cfg).unwrap_err().contains("need TLS"));
+    }
+
+    #[test]
     fn debug_hides_password_and_token() {
         let mut cfg = config("alice@localhost", "hunter2");
         cfg.token = Some("device-pass".into());
@@ -323,10 +744,89 @@ mod tests {
     async fn bad_config_fails_without_connecting() {
         let mut cfg = config("alice@localhost", "pw");
         cfg.token = Some(String::new());
-        let (_tx, mut events) = start(cfg);
+        let (_tx, mut events, _) = start(cfg);
         let failed = wait_for(&mut events, XmppEventKind::ConnectFailed).await;
         assert!(failed.text.unwrap().contains("token is empty"));
+        wait_for(&mut events, XmppEventKind::Closed).await;
+
+        let mut cfg = config("alice@localhost", "pw");
+        cfg.payload_namespaces = vec!["jabber:client".into()];
+        let (_tx, mut events, _) = start(cfg);
+        assert!(wait_for(&mut events, XmppEventKind::ConnectFailed).await.text.unwrap().contains("reserved"));
     }
+
+    #[tokio::test]
+    async fn unreachable_server_fails_at_the_deadline_with_the_last_error() {
+        let mut cfg = config("alice@localhost", "pw");
+        cfg.host = "127.0.0.1".into();
+        cfg.port = 1; // nothing listens here
+        cfg.connect_timeout_secs = 3;
+        let (_tx, mut events, _) = start(cfg);
+        let retry = wait_for(&mut events, XmppEventKind::Connecting).await;
+        assert!(retry.text.is_none(), "first Connecting has no error");
+        let retry = wait_for(&mut events, XmppEventKind::Connecting).await;
+        assert!(retry.text.unwrap().contains("retrying in"));
+        let failed = wait_for_in(&mut events, XmppEventKind::ConnectFailed, Duration::from_secs(10)).await;
+        let text = failed.text.unwrap();
+        assert!(text.contains("Last error"), "{text}");
+        wait_for(&mut events, XmppEventKind::Closed).await;
+    }
+
+    #[tokio::test]
+    async fn close_while_connecting_ends_cleanly() {
+        let mut cfg = config("alice@localhost", "pw");
+        cfg.host = "127.0.0.1".into();
+        cfg.port = 1;
+        cfg.connect_timeout_secs = 30;
+        let (tx, mut events, _) = start(cfg);
+        wait_for(&mut events, XmppEventKind::Connecting).await;
+        // Wait for a backoff sleep to be in progress, then close.
+        wait_for(&mut events, XmppEventKind::Connecting).await;
+        tx.send(Command::Close).unwrap();
+        wait_for_in(&mut events, XmppEventKind::Closed, Duration::from_secs(8)).await;
+    }
+
+    #[tokio::test]
+    async fn iq_requests_fail_with_closed_when_the_session_ends() {
+        let mut cfg = config("alice@localhost", "pw");
+        cfg.host = "127.0.0.1".into();
+        cfg.port = 1;
+        let (tx, mut events, _) = start(cfg);
+        wait_for(&mut events, XmppEventKind::Connecting).await;
+        let pending = tokio::spawn({
+            let tx = tx.clone();
+            async move { ping(&tx).await }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        tx.send(Command::Close).unwrap();
+        assert_eq!(pending.await.unwrap(), Err(IqError::Closed));
+    }
+
+    #[tokio::test]
+    async fn restored_outbox_is_visible_before_connecting() {
+        let mut cfg = config("alice@localhost", "pw");
+        cfg.host = "127.0.0.1".into();
+        cfg.port = 1;
+        let (tx, mut events, shared) = start(cfg.clone());
+        let m = outgoing_chat("r1".into(), Jid::new("bob@localhost").unwrap(), "from last run".into());
+        tx.send(Command::RestoreOutbox(vec![OutboxEntry::new("r1".into(), &m, 1)])).unwrap();
+        wait_for(&mut events, XmppEventKind::OutboxChanged).await;
+        let outbox = shared.outbox.lock().unwrap().clone();
+        assert_eq!(outbox.len(), 1);
+        assert_eq!(outbox[0].id, "r1");
+        // A message sent while offline joins the outbox at once.
+        tx.send(Command::Send {
+            id: "s1".into(),
+            to: Jid::new("bob@localhost").unwrap(),
+            body: "queued".into(),
+        })
+        .unwrap();
+        wait_for(&mut events, XmppEventKind::OutboxChanged).await;
+        assert_eq!(shared.outbox.lock().unwrap().len(), 2);
+        tx.send(Command::Close).unwrap();
+    }
+
+    // --- live tests (dev server) --------------------------------------------
 
     /// Token login as the app will do it after phone sign-in. Needs a fresh
     /// token (never commit one; the test passes without running when unset):
@@ -345,7 +845,7 @@ mod tests {
         let mut cfg = config(&user, "");
         cfg.token = Some(token);
         cfg.resource = Some(resource.clone());
-        let (tx, mut events) = start(cfg);
+        let (tx, mut events, _) = start(cfg);
 
         let online = wait_for(&mut events, XmppEventKind::Online).await;
         let bound = Jid::new(online.jid.as_deref().unwrap()).unwrap();
@@ -353,44 +853,112 @@ mod tests {
         assert_eq!(bound.to_bare().to_string(), user);
         assert_eq!(bound.resource().map(|r| r.as_str()), Some(resource.as_str()));
 
-        let (reply, rtt) = oneshot::channel();
-        tx.send(Command::Ping(reply)).unwrap();
-        rtt.await.unwrap().unwrap();
+        ping(&tx).await.unwrap();
         tx.send(Command::Close).unwrap();
+        wait_for(&mut events, XmppEventKind::Closed).await;
+    }
+
+    /// A device token revoked on the server while the session is online:
+    /// the next reconnect is rejected and the session stops with AuthFailed.
+    /// Needs a fresh token as above (it is revoked by the test) and docker
+    /// access to the ejabberd container (`SKYLAR_XMPP_CONTAINER`, default
+    /// `commsdk-xmpp-1`).
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server, SKYLAR_TEST_OAUTH_TOKEN and docker"]
+    async fn revoked_token_stops_the_session() {
+        let user = std::env::var("SKYLAR_TEST_OAUTH_USER").unwrap_or_else(|_| "alice@localhost".into());
+        let (Ok(token), Ok(_)) = (
+            std::env::var("SKYLAR_TEST_OAUTH_TOKEN"),
+            std::env::var("SKYLAR_TEST_OAUTH_REVOKE"),
+        ) else {
+            println!("skipped: set SKYLAR_TEST_OAUTH_TOKEN and SKYLAR_TEST_OAUTH_REVOKE=1");
+            return;
+        };
+        let container = std::env::var("SKYLAR_XMPP_CONTAINER").unwrap_or_else(|_| "commsdk-xmpp-1".into());
+        let mut cfg = config(&user, "");
+        cfg.token = Some(token.clone());
+        let (tx, mut events, _) = start(cfg);
+        wait_for(&mut events, XmppEventKind::Online).await;
+
+        let status = std::process::Command::new("docker")
+            .args(["exec", &container, "ejabberdctl", "oauth_revoke_token", &token])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("docker runs");
+        assert!(status.success(), "token revoked");
+
+        // The link drops (here: cut on purpose, like a network change).
+        tx.send(Command::ReconnectNow { force: true }).unwrap();
+        let failed = wait_for_in(&mut events, XmppEventKind::AuthFailed, Duration::from_secs(10)).await;
+        println!("{}", failed.text.unwrap());
         wait_for(&mut events, XmppEventKind::Closed).await;
     }
 
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
-    async fn wrong_token_fails_instead_of_hanging() {
+    async fn wrong_token_is_reported_as_auth_failed() {
         let mut cfg = config("alice@localhost", "pass1234");
         cfg.token = Some("not-a-real-token".into());
-        cfg.connect_timeout_secs = 3;
-        let (_tx, mut events) = start(cfg);
-        let failed = wait_for(&mut events, XmppEventKind::ConnectFailed).await;
-        let text = failed.text.unwrap();
-        println!("{text}");
-        assert!(text.contains("token"));
+        let (_tx, mut events, _) = start(cfg);
+        let failed = wait_for_in(&mut events, XmppEventKind::AuthFailed, Duration::from_secs(5)).await;
+        println!("{}", failed.text.as_deref().unwrap());
+        wait_for(&mut events, XmppEventKind::Closed).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn wrong_password_is_reported_at_once_and_not_retried() {
+        let mut cfg = config("alice@localhost", "wrong-password");
+        cfg.connect_timeout_secs = 30;
+        let started = Instant::now();
+        let (_tx, mut events, _) = start(cfg);
+        let failed = wait_for_in(&mut events, XmppEventKind::AuthFailed, Duration::from_secs(5)).await;
+        println!("AuthFailed after {:?}: {}", started.elapsed(), failed.text.unwrap());
+        // The session ends instead of retrying until the deadline.
+        loop {
+            let e = events.recv().await.expect("Closed comes last");
+            assert_ne!(e.kind, XmppEventKind::Online);
+            assert_ne!(e.kind, XmppEventKind::ConnectFailed);
+            if e.kind == XmppEventKind::Closed {
+                break;
+            }
+        }
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    /// A password changed (or a device token revoked) while online: the next
+    /// reconnect is rejected and the session stops with AuthFailed instead
+    /// of reconnecting forever (upstream issue #163).
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn credentials_rejected_on_a_later_reconnect_stop_the_session() {
+        let (tx, mut events, _) = start(config("alice@localhost", "pass1234"));
+        wait_for(&mut events, XmppEventKind::Online).await;
+        tx.send(Command::SetSecret(SaslSecret::password_plain("revoked"))).unwrap();
+        tx.send(Command::ReconnectNow { force: true }).unwrap();
+        wait_for(&mut events, XmppEventKind::Connecting).await;
+        let failed = wait_for_in(&mut events, XmppEventKind::AuthFailed, Duration::from_secs(10)).await;
+        println!("{}", failed.text.unwrap());
+        wait_for(&mut events, XmppEventKind::Closed).await;
     }
 
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn signs_in_pings_and_exchanges_a_message() {
-        let (alice, mut alice_events) = start(config("alice@localhost", "pass1234"));
-        let (bob, mut bob_events) = start(config("bob@localhost", "pass1234"));
+        let (alice, mut alice_events, _) = start(config("alice@localhost", "pass1234"));
+        let (bob, mut bob_events, _) = start(config("bob@localhost", "pass1234"));
 
         let online = wait_for(&mut alice_events, XmppEventKind::Online).await;
         println!("alice online as {:?}", online.jid);
         wait_for(&mut bob_events, XmppEventKind::Online).await;
 
-        let (reply, rtt) = oneshot::channel();
-        alice.send(Command::Ping(reply)).unwrap();
-        println!("ping rtt {} ms", rtt.await.unwrap().unwrap());
+        ping(&alice).await.unwrap();
 
+        let id = format!("test-{}", std::process::id());
         let text = format!("hello from skylar-xmpp-core test {}", std::process::id());
         alice
             .send(Command::Send {
-                id: "test-1".into(),
+                id: id.clone(),
                 to: Jid::new("bob@localhost").unwrap(),
                 body: text.clone(),
             })
@@ -399,15 +967,15 @@ mod tests {
             let m = wait_for(&mut bob_events, XmppEventKind::Message).await;
             if m.text.as_deref() == Some(text.as_str()) {
                 assert!(m.jid.unwrap().starts_with("alice@localhost"));
-                assert_eq!(m.id.as_deref(), Some("test-1"));
+                assert_eq!(m.id.as_deref(), Some(id.as_str()));
                 break;
             }
         }
         // Server ack, then bob's client auto-sends a delivery receipt.
         let acked = wait_for(&mut alice_events, XmppEventKind::Acked).await;
-        assert_eq!(acked.id.as_deref(), Some("test-1"));
+        assert_eq!(acked.id.as_deref(), Some(id.as_str()));
         let delivered = wait_for(&mut alice_events, XmppEventKind::Delivered).await;
-        assert_eq!(delivered.id.as_deref(), Some("test-1"));
+        assert_eq!(delivered.id.as_deref(), Some(id.as_str()));
 
         bob.send(Command::ChatState {
             to: Jid::new("alice@localhost").unwrap(),
@@ -419,11 +987,11 @@ mod tests {
 
         bob.send(Command::Displayed {
             to: Jid::new("alice@localhost").unwrap(),
-            id: "test-1".into(),
+            id: id.clone(),
         })
         .unwrap();
         let read = wait_for(&mut alice_events, XmppEventKind::Displayed).await;
-        assert_eq!(read.id.as_deref(), Some("test-1"));
+        assert_eq!(read.id.as_deref(), Some(id.as_str()));
 
         let payload = format!(r#"{{"t":"call_inv","room":"call-test-{}"}}"#, std::process::id());
         alice
@@ -448,11 +1016,214 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
-    async fn wrong_password_fails_instead_of_hanging() {
-        let mut cfg = config("alice@localhost", "wrong-password");
-        cfg.connect_timeout_secs = 3;
-        let (_tx, mut events) = start(cfg);
+    async fn custom_payload_reaches_a_registered_namespace() {
+        let mut bob_cfg = config("bob@localhost", "pass1234");
+        bob_cfg.payload_namespaces = vec!["urn:skylar:test:0".into()];
+        let (alice, mut alice_events, _) = start(config("alice@localhost", "pass1234"));
+        let (bob, mut bob_events, _) = start(bob_cfg);
+        wait_for(&mut alice_events, XmppEventKind::Online).await;
+        wait_for(&mut bob_events, XmppEventKind::Online).await;
+
+        let id = format!("p-{}", std::process::id());
+        let xml = format!("<env xmlns='urn:skylar:test:0' n='{id}'><ct>AAEC</ct></env>");
+        alice
+            .send(Command::Payload {
+                id: id.clone(),
+                to: Jid::new("bob@localhost").unwrap(),
+                payload: crate::payload::parse_payload(&xml).unwrap(),
+                options: PayloadOptions {
+                    store_hint: crate::StoreHint::Store,
+                    outbox: true,
+                },
+            })
+            .unwrap();
+        let got = loop {
+            let e = wait_for(&mut bob_events, XmppEventKind::Payload).await;
+            if e.id.as_deref() == Some(id.as_str()) {
+                break e;
+            }
+        };
+        assert_eq!(got.namespace.as_deref(), Some("urn:skylar:test:0"));
+        let el: Element = got.text.unwrap().parse().unwrap();
+        assert_eq!(el.attr("n"), Some(id.as_str()));
+        assert_eq!(el.get_child("ct", "urn:skylar:test:0").unwrap().text(), "AAEC");
+        let acked = wait_for(&mut alice_events, XmppEventKind::Acked).await;
+        assert_eq!(acked.id.as_deref(), Some(id.as_str()));
+        alice.send(Command::Close).unwrap();
+        bob.send(Command::Close).unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn answers_disco_info_and_unknown_requests() {
+        let mut bob_cfg = config("bob@localhost", "pass1234");
+        bob_cfg.resource = Some(format!("disco-{}", std::process::id()));
+        let (alice, mut alice_events, _) = start(config("alice@localhost", "pass1234"));
+        let (bob, mut bob_events, _) = start(bob_cfg);
+        wait_for(&mut alice_events, XmppEventKind::Online).await;
+        let bob_jid = wait_for(&mut bob_events, XmppEventKind::Online).await.jid.unwrap();
+
+        // Ask bob's client (through the server) what it supports.
+        let info = iq(&alice, Some(&bob_jid), IqKind::Get, "<query xmlns='http://jabber.org/protocol/disco#info'/>")
+            .await
+            .unwrap()
+            .expect("disco#info result");
+        let info = tokio_xmpp::parsers::disco::DiscoInfoResult::try_from(info).unwrap();
+        println!("bob supports {:?}", info.features);
+        assert_eq!(info.identities[0].category, "client");
+        assert_eq!(info.identities[0].type_, "pc");
+        assert!(info.features.contains("urn:xmpp:ping"));
+        assert!(info.features.contains("urn:xmpp:receipts"));
+
+        // Bob's client answers pings...
+        iq(&alice, Some(&bob_jid), IqKind::Get, "<ping xmlns='urn:xmpp:ping'/>").await.unwrap();
+        // ...and refuses what it does not know, instead of staying silent.
+        let err = iq(&alice, Some(&bob_jid), IqKind::Get, "<query xmlns='jabber:iq:version'/>").await.unwrap_err();
+        assert!(matches!(&err, IqError::Stanza { condition, .. } if condition == "service-unavailable"), "{err:?}");
+
+        // The server's own disco#info works through the same API.
+        let server = iq(&alice, Some("localhost"), IqKind::Get, "<query xmlns='http://jabber.org/protocol/disco#info'/>")
+            .await
+            .unwrap();
+        assert!(server.is_some());
+        alice.send(Command::Close).unwrap();
+        bob.send(Command::Close).unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn iq_to_a_missing_entity_is_a_typed_error() {
+        let (tx, mut events, _) = start(config("alice@localhost", "pass1234"));
+        wait_for(&mut events, XmppEventKind::Online).await;
+        let err = iq(&tx, Some("nobody@localhost/none"), IqKind::Get, "<ping xmlns='urn:xmpp:ping'/>")
+            .await
+            .unwrap_err();
+        println!("{err}");
+        assert!(matches!(err, IqError::Stanza { .. }));
+        tx.send(Command::Close).unwrap();
+    }
+
+    /// Reconnect now on a live link: the stream is cut and resumed
+    /// (XEP-0198), nothing is lost, and the probe path leaves a healthy link
+    /// alone.
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn reconnect_now_resumes_the_stream() {
+        let (tx, mut events, _) = start(config("alice@localhost", "pass1234"));
+        let first = wait_for(&mut events, XmppEventKind::Online).await;
+        assert!(!first.resumed);
+
+        // Probe: the link answers, so nothing happens.
+        tx.send(Command::ReconnectNow { force: false }).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        ping(&tx).await.unwrap();
+
+        tx.send(Command::ReconnectNow { force: true }).unwrap();
+        wait_for(&mut events, XmppEventKind::Connecting).await;
+        let started = Instant::now();
+        let again = wait_for(&mut events, XmppEventKind::Online).await;
+        println!("back online after {:?}, resumed={}", started.elapsed(), again.resumed);
+        assert!(again.resumed, "XEP-0198 resumption");
+        assert!(started.elapsed() < Duration::from_secs(5), "no backoff wait");
+        ping(&tx).await.unwrap();
+        tx.send(Command::Close).unwrap();
+        wait_for(&mut events, XmppEventKind::Closed).await;
+    }
+
+    /// Messages restored from a previous run are sent on the first session,
+    /// keep their id, and leave the outbox once acked.
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn restored_outbox_is_sent_after_sign_in() {
+        let (bob, mut bob_events, _) = start(config("bob@localhost", "pass1234"));
+        wait_for(&mut bob_events, XmppEventKind::Online).await;
+
+        let id = format!("restored-{}", std::process::id());
+        let text = format!("sent from the outbox {}", std::process::id());
+        let m = outgoing_chat(id.clone(), Jid::new("bob@localhost").unwrap(), text.clone());
+        let entry = OutboxEntry::new(id.clone(), &m, now_ms());
+
+        let (alice, mut alice_events, shared) = start(config("alice@localhost", "pass1234"));
+        alice.send(Command::RestoreOutbox(vec![entry])).unwrap();
+        wait_for(&mut alice_events, XmppEventKind::Online).await;
+        let acked = wait_for(&mut alice_events, XmppEventKind::Acked).await;
+        assert_eq!(acked.id.as_deref(), Some(id.as_str()));
+        assert!(shared.outbox.lock().unwrap().is_empty());
+        loop {
+            let got = wait_for(&mut bob_events, XmppEventKind::Message).await;
+            if got.text.as_deref() == Some(text.as_str()) {
+                assert_eq!(got.id.as_deref(), Some(id.as_str()));
+                break;
+            }
+        }
+        alice.send(Command::Close).unwrap();
+        bob.send(Command::Close).unwrap();
+    }
+
+    /// Direct TLS (XEP-0368) on 5223 with the dev server's self-signed
+    /// certificate accepted through its pinned key. The pin is read from the
+    /// server first (trust on first use, test only); a wrong pin must fail.
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn direct_tls_with_pinned_key() {
+        let port: u16 = std::env::var("SKYLAR_XMPP_TLS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5223);
+        let pin = crate::tls::tests_support::fetch_pin(&host(), port, "localhost").await;
+        println!("dev server pin: {pin}");
+
+        let mut cfg = config("alice@localhost", "pass1234");
+        cfg.allow_plaintext = false;
+        cfg.direct_tls = true;
+        cfg.port = port;
+        cfg.tls_pins = vec![pin];
+        let (tx, mut events, _) = start(cfg.clone());
+        wait_for(&mut events, XmppEventKind::Online).await;
+        ping(&tx).await.unwrap();
+        tx.send(Command::Close).unwrap();
+        wait_for(&mut events, XmppEventKind::Closed).await;
+
+        // A wrong pin: never online; the error names the pin mismatch.
+        cfg.tls_pins = vec!["H3K41lmTIoPOlM9IQgRDs9avGnIdRuOi4oLo2OabmBI=".into()];
+        cfg.connect_timeout_secs = 4;
+        let (_tx, mut events, _) = start(cfg.clone());
+        let failed = wait_for(&mut events, XmppEventKind::ConnectFailed).await;
+        let text = failed.text.unwrap();
+        println!("{text}");
+        assert!(text.contains("pinned"), "{text}");
+
+        // Without pins the self-signed certificate is not trusted.
+        cfg.tls_pins.clear();
+        let (_tx, mut events, _) = start(cfg);
         let failed = wait_for(&mut events, XmppEventKind::ConnectFailed).await;
         println!("{}", failed.text.unwrap());
+    }
+
+    /// STARTTLS on 5222 with the pinned key. The dev ejabberd does not offer
+    /// STARTTLS on 5222 today; then the session must refuse to sign in in
+    /// plain text (never send the password unencrypted) and say why.
+    #[tokio::test]
+    #[ignore = "needs the local dev XMPP server"]
+    async fn starttls_with_pinned_key() {
+        let tls_port: u16 = std::env::var("SKYLAR_XMPP_TLS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5223);
+        let pin = crate::tls::tests_support::fetch_pin(&host(), tls_port, "localhost").await;
+        let mut cfg = config("alice@localhost", "pass1234");
+        cfg.allow_plaintext = false;
+        cfg.tls_pins = vec![pin];
+        cfg.connect_timeout_secs = 4;
+        let (tx, mut events, _) = start(cfg);
+        let outcome = loop {
+            let e = events.recv().await.expect("session ended");
+            if matches!(e.kind, XmppEventKind::Online | XmppEventKind::ConnectFailed) {
+                break e;
+            }
+        };
+        if outcome.kind == XmppEventKind::Online {
+            ping(&tx).await.unwrap();
+            tx.send(Command::Close).unwrap();
+        } else {
+            let text = outcome.text.unwrap();
+            println!("server offers no STARTTLS: {text}");
+            assert!(text.contains("no TLS available"), "{text}");
+        }
+        wait_for(&mut events, XmppEventKind::Closed).await;
     }
 }
