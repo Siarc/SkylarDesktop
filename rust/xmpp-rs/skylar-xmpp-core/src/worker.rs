@@ -64,6 +64,11 @@ pub(crate) enum Command {
     SetPresence { show: PresenceShow, status: Option<String>, priority: i8 },
     /// A subscription stanza to a contact.
     Subscription { to: BareJid, kind: PresenceType },
+    /// Directed presence to one contact: our current presence when
+    /// `available`, else unavailable (used around blocking, XEP-0191).
+    DirectedPresence { to: BareJid, available: bool },
+    /// Re-send our presence to everyone.
+    RefreshPresence,
     /// XEP-0352: the app is in the foreground (`true`) or background.
     ClientState(bool),
     /// We set our avatar: its XEP-0153 hash goes into our presence.
@@ -439,6 +444,17 @@ impl Worker {
             }
             Command::Subscription { to, kind } => {
                 self.send_untracked(crate::presence::subscription(to, kind).into()).await
+            }
+            Command::RefreshPresence => self.presence_changed().await,
+            Command::DirectedPresence { to, available } => {
+                if self.online {
+                    let p = if available {
+                        own_presence(&self.presence, self.router.caps(self.payloads.namespaces()))
+                    } else {
+                        Presence::new(PresenceType::Unavailable)
+                    };
+                    self.send_untracked(p.with_to(Jid::from(to)).into()).await
+                }
             }
             Command::ClientState(active) => {
                 self.client_active = active;

@@ -426,17 +426,35 @@ impl XmppSession {
             return Err(IqError::Invalid("nothing to block".into()));
         }
         let jids = jids.iter().map(|j| Self::iq_jid(j)).collect::<Result<Vec<_>, _>>()?;
+        // Servers need not tell a blocked contact we went away (ejabberd
+        // does not), so say it ourselves while presence can still reach them.
+        self.directed_presence(&jids, false);
         self.request(None, IqKind::Set, crate::blocking::change_request(true, jids))
             .await
             .map(|_| ())
     }
 
+    /// Directed presence to the contacts among `jids` (those with a local
+    /// part; domains are skipped).
+    fn directed_presence(&self, jids: &[Jid], available: bool) {
+        for jid in jids.iter().filter(|j| j.node().is_some()) {
+            let _ = self.send(Command::DirectedPresence { to: jid.to_bare(), available });
+        }
+    }
+
     /// Unblocks `jids`; an empty list unblocks everyone.
     pub async fn unblock(&self, jids: &[String]) -> Result<(), IqError> {
         let jids = jids.iter().map(|j| Self::iq_jid(j)).collect::<Result<Vec<_>, _>>()?;
-        self.request(None, IqKind::Set, crate::blocking::change_request(false, jids))
-            .await
-            .map(|_| ())
+        self.request(None, IqKind::Set, crate::blocking::change_request(false, jids.clone()))
+            .await?;
+        // Let unblocked contacts see our presence again without waiting for
+        // our next change. An empty list (everyone) re-sends it to all.
+        if jids.is_empty() {
+            let _ = self.send(Command::RefreshPresence);
+        } else {
+            self.directed_presence(&jids, true);
+        }
+        Ok(())
     }
 
     // --- Archive (XEP-0313, XEP-0059) ------------------------------------------
