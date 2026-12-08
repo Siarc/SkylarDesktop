@@ -1669,11 +1669,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PayloadOptions dco_decode_payload_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return PayloadOptions(
       storeHint: dco_decode_store_hint(arr[0]),
       outbox: dco_decode_bool(arr[1]),
+      fallbackBody: dco_decode_opt_String(arr[2]),
+      encryptionName: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -2250,7 +2252,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_storeHint = sse_decode_store_hint(deserializer);
     var var_outbox = sse_decode_bool(deserializer);
-    return PayloadOptions(storeHint: var_storeHint, outbox: var_outbox);
+    var var_fallbackBody = sse_decode_opt_String(deserializer);
+    var var_encryptionName = sse_decode_opt_String(deserializer);
+    return PayloadOptions(
+      storeHint: var_storeHint,
+      outbox: var_outbox,
+      fallbackBody: var_fallbackBody,
+      encryptionName: var_encryptionName,
+    );
   }
 
   @protected
@@ -2809,6 +2818,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_store_hint(self.storeHint, serializer);
     sse_encode_bool(self.outbox, serializer);
+    sse_encode_opt_String(self.fallbackBody, serializer);
+    sse_encode_opt_String(self.encryptionName, serializer);
   }
 
   @protected

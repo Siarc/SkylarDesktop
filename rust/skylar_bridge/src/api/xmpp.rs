@@ -240,12 +240,18 @@ impl From<StoreHint> for core::StoreHint {
 }
 
 /// How to send a custom payload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayloadOptions {
     pub store_hint: StoreHint,
     /// Keep it in the outbox until the server acks it (re-sent after a
     /// fresh session or a restart). Off for time-critical signals.
     pub outbox: bool,
+    /// A fixed plain `<body>` for clients that don't understand the
+    /// payload; it must say nothing about the content.
+    pub fallback_body: Option<String>,
+    /// Adds an XEP-0380 `<encryption>` element with this name and the
+    /// payload's namespace.
+    pub encryption_name: Option<String>,
 }
 
 impl From<PayloadOptions> for core::PayloadOptions {
@@ -253,6 +259,8 @@ impl From<PayloadOptions> for core::PayloadOptions {
         core::PayloadOptions {
             store_hint: o.store_hint.into(),
             outbox: o.outbox,
+            fallback_body: o.fallback_body,
+            encryption_name: o.encryption_name,
         }
     }
 }
@@ -482,10 +490,14 @@ mod tests {
         let o: core::PayloadOptions = PayloadOptions {
             store_hint: StoreHint::NoPermanentStore,
             outbox: false,
+            fallback_body: Some("fallback".into()),
+            encryption_name: Some("Skylar".into()),
         }
         .into();
         assert_eq!(o.store_hint, core::StoreHint::NoPermanentStore);
         assert!(!o.outbox);
+        assert_eq!(o.fallback_body.as_deref(), Some("fallback"));
+        assert_eq!(o.encryption_name.as_deref(), Some("Skylar"));
         assert_eq!(core::IqKind::from(IqKind::Set), core::IqKind::Set);
     }
 }

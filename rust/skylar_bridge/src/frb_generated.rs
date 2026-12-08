@@ -1858,9 +1858,13 @@ impl SseDecode for crate::api::xmpp::PayloadOptions {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_storeHint = <crate::api::xmpp::StoreHint>::sse_decode(deserializer);
         let mut var_outbox = <bool>::sse_decode(deserializer);
+        let mut var_fallbackBody = <Option<String>>::sse_decode(deserializer);
+        let mut var_encryptionName = <Option<String>>::sse_decode(deserializer);
         return crate::api::xmpp::PayloadOptions {
             store_hint: var_storeHint,
             outbox: var_outbox,
+            fallback_body: var_fallbackBody,
+            encryption_name: var_encryptionName,
         };
     }
 }
@@ -2497,6 +2501,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::xmpp::PayloadOptions {
         [
             self.store_hint.into_into_dart().into_dart(),
             self.outbox.into_into_dart().into_dart(),
+            self.fallback_body.into_into_dart().into_dart(),
+            self.encryption_name.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3063,6 +3069,8 @@ impl SseEncode for crate::api::xmpp::PayloadOptions {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::xmpp::StoreHint>::sse_encode(self.store_hint, serializer);
         <bool>::sse_encode(self.outbox, serializer);
+        <Option<String>>::sse_encode(self.fallback_body, serializer);
+        <Option<String>>::sse_encode(self.encryption_name, serializer);
     }
 }
 

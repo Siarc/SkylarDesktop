@@ -128,10 +128,27 @@ class PayloadOptions {
   /// fresh session or a restart). Off for time-critical signals.
   final bool outbox;
 
-  const PayloadOptions({required this.storeHint, required this.outbox});
+  /// A fixed plain `<body>` for clients that don't understand the
+  /// payload; it must say nothing about the content.
+  final String? fallbackBody;
+
+  /// Adds an XEP-0380 `<encryption>` element with this name and the
+  /// payload's namespace.
+  final String? encryptionName;
+
+  const PayloadOptions({
+    required this.storeHint,
+    required this.outbox,
+    this.fallbackBody,
+    this.encryptionName,
+  });
 
   @override
-  int get hashCode => storeHint.hashCode ^ outbox.hashCode;
+  int get hashCode =>
+      storeHint.hashCode ^
+      outbox.hashCode ^
+      fallbackBody.hashCode ^
+      encryptionName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -139,7 +156,9 @@ class PayloadOptions {
       other is PayloadOptions &&
           runtimeType == other.runtimeType &&
           storeHint == other.storeHint &&
-          outbox == other.outbox;
+          outbox == other.outbox &&
+          fallbackBody == other.fallbackBody &&
+          encryptionName == other.encryptionName;
 }
 
 /// XEP-0334 message processing hint for a payload message.
