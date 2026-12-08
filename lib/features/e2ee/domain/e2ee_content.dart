@@ -73,6 +73,11 @@ sealed class E2eeContent {
         replaces: need('replaces'),
         body: need('body'),
       ),
+      RetractionContent.typeName => RetractionContent(
+        id: id,
+        sentAt: sentAt,
+        retracts: need('retracts'),
+      ),
       ReactionContent.typeName => ReactionContent(
         id: id,
         sentAt: sentAt,
@@ -148,6 +153,26 @@ final class CorrectionContent extends E2eeContent {
 
   @override
   Map<String, Object?> _fields() => {'replaces': replaces, 'body': body};
+}
+
+/// Deletes an earlier message of the same sender for everyone ("delete for
+/// everyone"); receivers show it as deleted.
+final class RetractionContent extends E2eeContent {
+  const RetractionContent({
+    required super.id,
+    required super.sentAt,
+    required this.retracts,
+  });
+
+  static const typeName = 'retraction';
+
+  final String retracts;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> _fields() => {'retracts': retracts};
 }
 
 /// The sender's full set of reactions to a message (empty removes them).

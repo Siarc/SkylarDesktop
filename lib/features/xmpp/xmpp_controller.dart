@@ -161,6 +161,29 @@ abstract interface class XmppChatTransport {
   void sendChatState({required String to, required String state});
 
   void sendDisplayed({required String to, required String id});
+
+  /// Plain-text message features (the developer sign-in); each returns the
+  /// stanza id. See [XmppClient.sendCorrection] and the others.
+  String sendCorrection({
+    required String to,
+    required String replaces,
+    required String body,
+  });
+
+  String sendRetraction({required String to, required String target});
+
+  String sendReply({
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  });
+
+  String sendReaction({
+    required String to,
+    required String target,
+    required List<String> emojis,
+  });
 }
 
 /// What the call layer needs from the XMPP connection.
@@ -335,15 +358,18 @@ class XmppController extends Notifier<XmppState>
   Future<MamPage> catchUp({String? afterId, int limit = 0}) =>
       _connected().catchUp(afterId: afterId, limit: limit);
 
+  @override
   String sendCorrection({
     required String to,
     required String replaces,
     required String body,
   }) => _connected().sendCorrection(to: to, replaces: replaces, body: body);
 
+  @override
   String sendRetraction({required String to, required String target}) =>
       _connected().sendRetraction(to: to, target: target);
 
+  @override
   String sendReply({
     required String to,
     required String body,
@@ -356,6 +382,7 @@ class XmppController extends Notifier<XmppState>
     replyToJid: replyToJid,
   );
 
+  @override
   String sendReaction({
     required String to,
     required String target,
