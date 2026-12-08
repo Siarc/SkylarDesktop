@@ -28,6 +28,7 @@ import 'package:skylar_desktop/features/calls/data/skylar_e2ee.dart';
 import 'package:skylar_desktop/features/calls/domain/call_signal.dart';
 import 'package:skylar_desktop/features/chats/domain/models.dart';
 import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
+import 'package:skylar_desktop/features/chats/presentation/conversation_pane.dart';
 import 'package:skylar_desktop/features/chats/presentation/widgets.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
@@ -136,8 +137,14 @@ void main() {
         what: 'conversation',
       );
       // The developer sign-in is plain text, and the chat says so.
-      expect(find.text('Not encrypted (developer sign-in)'), findsOneWidget);
-      expect(find.text('Messages are end-to-end encrypted'), findsNothing);
+      // Look inside the conversation only: the sign-in screen, which also
+      // mentions encryption, may still be fading out.
+      Finder inChat(String text) => find.descendant(
+        of: find.byType(ConversationPane),
+        matching: find.text(text),
+      );
+      expect(inChat('Not encrypted (developer sign-in)'), findsOneWidget);
+      expect(inChat('Messages are end-to-end encrypted'), findsNothing);
 
       final text =
           'Hello Bob, from the desktop app ${DateTime.now().millisecond}';
