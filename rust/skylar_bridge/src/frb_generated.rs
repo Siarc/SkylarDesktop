@@ -3790,6 +3790,7 @@ impl SseDecode for crate::api::xmpp::XmppEventKind {
             26 => crate::api::xmpp::XmppEventKind::Correction,
             27 => crate::api::xmpp::XmppEventKind::Retraction,
             28 => crate::api::xmpp::XmppEventKind::Reaction,
+            29 => crate::api::xmpp::XmppEventKind::Replaced,
             _ => unreachable!("Invalid variant for XmppEventKind: {}", inner),
         };
     }
@@ -4775,6 +4776,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::xmpp::XmppEventKind {
             Self::Correction => 26.into_dart(),
             Self::Retraction => 27.into_dart(),
             Self::Reaction => 28.into_dart(),
+            Self::Replaced => 29.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -5509,6 +5511,7 @@ impl SseEncode for crate::api::xmpp::XmppEventKind {
                 crate::api::xmpp::XmppEventKind::Correction => 26,
                 crate::api::xmpp::XmppEventKind::Retraction => 27,
                 crate::api::xmpp::XmppEventKind::Reaction => 28,
+                crate::api::xmpp::XmppEventKind::Replaced => 29,
                 _ => {
                     unimplemented!("");
                 }
