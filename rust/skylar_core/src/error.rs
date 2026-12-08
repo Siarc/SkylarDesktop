@@ -48,6 +48,10 @@ pub enum Error {
     /// The envelope starts a new session: pass the sender's bundle (fetched
     /// from the key directory) to accept it.
     InitiatorBundleNeeded,
+    /// An attachment's SHA-256 is not the one the message announced.
+    DigestMismatch,
+    /// Reading or writing a stream failed.
+    Io,
 }
 
 impl fmt::Display for Error {
@@ -74,6 +78,8 @@ impl fmt::Display for Error {
             Error::NotARecipient => "not a recipient",
             Error::NoSession => "no session",
             Error::InitiatorBundleNeeded => "initiator bundle needed",
+            Error::DigestMismatch => "digest mismatch",
+            Error::Io => "I/O error",
         })
     }
 }
