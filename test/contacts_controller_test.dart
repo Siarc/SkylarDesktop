@@ -8,6 +8,7 @@ import 'package:skylar_desktop/features/chats/domain/models.dart';
 import 'package:skylar_desktop/features/contacts/application/contacts_controller.dart';
 import 'package:skylar_desktop/features/contacts/application/own_presence.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
+import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
 import 'support/contacts_fakes.dart';
 
@@ -381,5 +382,45 @@ void main() {
       presence.setForeground(true);
       expect(target.calls, hasLength(4));
     });
+
+    testWidgets('idle in front: away, but the client stays active', (
+      tester,
+    ) async {
+      var now = DateTime(2026, 12, 8, 12);
+      final idleTarget = FakePresenceTarget();
+      final idle = ProviderContainer(
+        overrides: [
+          presenceTargetProvider.overrideWithValue(idleTarget),
+          presenceClockProvider.overrideWithValue(() => now),
+          xmppControllerProvider.overrideWith(_OnlineXmppController.new),
+        ],
+      );
+      addTearDown(idle.dispose);
+      idle.listen(ownPresenceProvider, (_, _) {});
+      idle.read(ownPresenceProvider.notifier).noteInput();
+
+      now = now.add(OwnPresence.idleAfter + const Duration(seconds: 1));
+      await tester.pump(OwnPresence.idleAfter + const Duration(seconds: 1));
+      expect(idle.read(ownPresenceProvider), isFalse);
+      expect(idleTarget.calls, ['presence away'], reason: 'no CSI change');
+
+      // Hidden: now inactive; shown again: active and available.
+      idle.read(ownPresenceProvider.notifier).setForeground(false);
+      idle.read(ownPresenceProvider.notifier).setForeground(true);
+      expect(idleTarget.calls.skip(1), [
+        'active false',
+        'active true',
+        'presence available',
+      ]);
+    });
   });
+}
+
+/// Always online (for the idle timer, which runs only while online).
+class _OnlineXmppController extends XmppController {
+  @override
+  XmppState build() => const XmppOnline(
+    account: 'alice@localhost',
+    boundJid: 'alice@localhost/d',
+  );
 }

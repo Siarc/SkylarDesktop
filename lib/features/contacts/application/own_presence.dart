@@ -6,9 +6,13 @@ import '../../xmpp/xmpp_client.dart';
 import '../../xmpp/xmpp_controller.dart';
 
 /// Our own presence: available while the app is in front and used, away
-/// when it is in the background or nobody touched it for [idleAfter]. The
-/// same moments switch XEP-0352 client state (active / inactive), so the
-/// server can hold back non-urgent traffic while nobody looks.
+/// when it is in the background or nobody touched it for [idleAfter].
+///
+/// XEP-0352 client state follows the window alone: inactive while it is
+/// hidden or minimized, so the server can hold back non-urgent traffic
+/// (presence, typing) while nobody can see it; active whenever it is shown,
+/// even when idle, so an open chat keeps updating. [XmppController] keeps
+/// the state across reconnects and sessions.
 ///
 /// The XMPP session starts available; a new session (sign-in, or a
 /// reconnect without resumption) gets "away" again when it applies.
@@ -72,6 +76,7 @@ class OwnPresence extends Notifier<bool> {
     if (_foreground == foreground) return;
     _foreground = foreground;
     if (foreground) _lastInput = _now();
+    ref.read(presenceTargetProvider).setClientActive(foreground);
     _update();
   }
 
@@ -98,7 +103,6 @@ class OwnPresence extends Notifier<bool> {
   void _apply({bool force = false}) {
     final target = ref.read(presenceTargetProvider);
     try {
-      target.setClientActive(state);
       target.setPresence(state ? PresenceShow.available : PresenceShow.away);
     } on StateError {
       // Not connected: the next session gets it on [XmppOnline].
