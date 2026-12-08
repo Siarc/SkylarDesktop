@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1949525308;
+  int get rustContentHash => -515374783;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -84,9 +84,61 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  void crateApiXmppXmppSessionApproveSubscription({
+    required XmppSession that,
+    required String jid,
+  });
+
+  Future<void> crateApiXmppXmppSessionBlock({
+    required XmppSession that,
+    required List<String> jids,
+  });
+
+  Future<List<String>> crateApiXmppXmppSessionBlocklist({
+    required XmppSession that,
+  });
+
+  Future<MamPage> crateApiXmppXmppSessionCatchUp({
+    required XmppSession that,
+    String? afterId,
+    required int limit,
+  });
+
   void crateApiXmppXmppSessionClose({required XmppSession that});
 
+  void crateApiXmppXmppSessionDenySubscription({
+    required XmppSession that,
+    required String jid,
+  });
+
+  Future<DiscoInfo> crateApiXmppXmppSessionDiscoInfo({
+    required XmppSession that,
+    String? jid,
+    String? node,
+  });
+
+  Future<List<DiscoItem>> crateApiXmppXmppSessionDiscoItems({
+    required XmppSession that,
+    String? jid,
+    String? node,
+  });
+
   Stream<XmppEvent> crateApiXmppXmppSessionEvents({required XmppSession that});
+
+  Future<VCard> crateApiXmppXmppSessionGetVcard({
+    required XmppSession that,
+    String? jid,
+  });
+
+  Future<LastActivity> crateApiXmppXmppSessionLastActivity({
+    required XmppSession that,
+    required String jid,
+  });
+
+  Future<MamPage> crateApiXmppXmppSessionMamQuery({
+    required XmppSession that,
+    required MamQuery query,
+  });
 
   XmppSession crateApiXmppXmppSessionNew({required XmppConfig config});
 
@@ -101,10 +153,24 @@ abstract class RustLibApi extends BaseApi {
     required String ns,
   });
 
+  Future<void> crateApiXmppXmppSessionRemoveRosterItem({
+    required XmppSession that,
+    required String jid,
+  });
+
+  Future<UploadSlot> crateApiXmppXmppSessionRequestUploadSlot({
+    required XmppSession that,
+    required String filename,
+    required BigInt size,
+    String? contentType,
+  });
+
   void crateApiXmppXmppSessionRestoreOutbox({
     required XmppSession that,
     required List<OutboxEntry> entries,
   });
+
+  List<RosterItem> crateApiXmppXmppSessionRoster({required XmppSession that});
 
   String crateApiXmppXmppSessionSendCallSignal({
     required XmppSession that,
@@ -116,6 +182,13 @@ abstract class RustLibApi extends BaseApi {
     required XmppSession that,
     required String to,
     required String state,
+  });
+
+  String crateApiXmppXmppSessionSendCorrection({
+    required XmppSession that,
+    required String to,
+    required String replaces,
+    required String body,
   });
 
   void crateApiXmppXmppSessionSendDisplayed({
@@ -145,9 +218,73 @@ abstract class RustLibApi extends BaseApi {
     required PayloadOptions options,
   });
 
+  String crateApiXmppXmppSessionSendReaction({
+    required XmppSession that,
+    required String to,
+    required String target,
+    required List<String> emojis,
+  });
+
+  String crateApiXmppXmppSessionSendReply({
+    required XmppSession that,
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  });
+
+  String crateApiXmppXmppSessionSendRetraction({
+    required XmppSession that,
+    required String to,
+    required String target,
+  });
+
+  void crateApiXmppXmppSessionSetClientActive({
+    required XmppSession that,
+    required bool active,
+  });
+
+  void crateApiXmppXmppSessionSetPresence({
+    required XmppSession that,
+    required PresenceShow show_,
+    String? status,
+    required int priority,
+  });
+
+  Future<void> crateApiXmppXmppSessionSetRosterItem({
+    required XmppSession that,
+    required String jid,
+    String? name,
+    required List<String> groups,
+  });
+
+  Future<void> crateApiXmppXmppSessionSetVcard({
+    required XmppSession that,
+    required VCard card,
+  });
+
+  void crateApiXmppXmppSessionSubscribe({
+    required XmppSession that,
+    required String jid,
+  });
+
+  Future<void> crateApiXmppXmppSessionUnblock({
+    required XmppSession that,
+    required List<String> jids,
+  });
+
   void crateApiXmppXmppSessionUnregisterPayloadNamespace({
     required XmppSession that,
     required String ns,
+  });
+
+  void crateApiXmppXmppSessionUnsubscribe({
+    required XmppSession that,
+    required String jid,
+  });
+
+  Future<UploadService?> crateApiXmppXmppSessionUploadService({
+    required XmppSession that,
   });
 
   CoreInfo crateApiCoreCoreInfo();
@@ -252,6 +389,153 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  void crateApiXmppXmppSessionApproveSubscription({
+    required XmppSession that,
+    required String jid,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionApproveSubscriptionConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionApproveSubscriptionConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_approve_subscription",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionBlock({
+    required XmppSession that,
+    required List<String> jids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(jids, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionBlockConstMeta,
+        argValues: [that, jids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionBlockConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_block",
+        argNames: ["that", "jids"],
+      );
+
+  @override
+  Future<List<String>> crateApiXmppXmppSessionBlocklist({
+    required XmppSession that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionBlocklistConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionBlocklistConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_blocklist",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<MamPage> crateApiXmppXmppSessionCatchUp({
+    required XmppSession that,
+    String? afterId,
+    required int limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(afterId, serializer);
+          sse_encode_u_32(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_mam_page,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionCatchUpConstMeta,
+        argValues: [that, afterId, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionCatchUpConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_catch_up",
+        argNames: ["that", "afterId", "limit"],
+      );
+
+  @override
   void crateApiXmppXmppSessionClose({required XmppSession that}) {
     return handler.executeSync(
       SyncTask(
@@ -261,7 +545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -276,6 +560,119 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiXmppXmppSessionCloseConstMeta =>
       const TaskConstMeta(debugName: "XmppSession_close", argNames: ["that"]);
+
+  @override
+  void crateApiXmppXmppSessionDenySubscription({
+    required XmppSession that,
+    required String jid,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionDenySubscriptionConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionDenySubscriptionConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_deny_subscription",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<DiscoInfo> crateApiXmppXmppSessionDiscoInfo({
+    required XmppSession that,
+    String? jid,
+    String? node,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(jid, serializer);
+          sse_encode_opt_String(node, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_disco_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionDiscoInfoConstMeta,
+        argValues: [that, jid, node],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionDiscoInfoConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_disco_info",
+        argNames: ["that", "jid", "node"],
+      );
+
+  @override
+  Future<List<DiscoItem>> crateApiXmppXmppSessionDiscoItems({
+    required XmppSession that,
+    String? jid,
+    String? node,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(jid, serializer);
+          sse_encode_opt_String(node, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_disco_item,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionDiscoItemsConstMeta,
+        argValues: [that, jid, node],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionDiscoItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_disco_items",
+        argNames: ["that", "jid", "node"],
+      );
 
   @override
   Stream<XmppEvent> crateApiXmppXmppSessionEvents({required XmppSession that}) {
@@ -293,7 +690,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 2,
+              funcId: 9,
               port: port_,
             );
           },
@@ -317,13 +714,127 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<VCard> crateApiXmppXmppSessionGetVcard({
+    required XmppSession that,
+    String? jid,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_opt_String(jid, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_v_card,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionGetVcardConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionGetVcardConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_get_vcard",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<LastActivity> crateApiXmppXmppSessionLastActivity({
+    required XmppSession that,
+    required String jid,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_last_activity,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionLastActivityConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionLastActivityConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_last_activity",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<MamPage> crateApiXmppXmppSessionMamQuery({
+    required XmppSession that,
+    required MamQuery query,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_mam_query(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_mam_page,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionMamQueryConstMeta,
+        argValues: [that, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionMamQueryConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_mam_query",
+        argNames: ["that", "query"],
+      );
+
+  @override
   XmppSession crateApiXmppXmppSessionNew({required XmppConfig config}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_xmpp_config(config, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -350,7 +861,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_outbox_entry,
@@ -379,7 +890,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 15,
             port: port_,
           );
         },
@@ -407,7 +918,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -440,7 +951,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(ns, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -460,6 +971,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiXmppXmppSessionRemoveRosterItem({
+    required XmppSession that,
+    required String jid,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRemoveRosterItemConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRemoveRosterItemConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_remove_roster_item",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<UploadSlot> crateApiXmppXmppSessionRequestUploadSlot({
+    required XmppSession that,
+    required String filename,
+    required BigInt size,
+    String? contentType,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(filename, serializer);
+          sse_encode_u_64(size, serializer);
+          sse_encode_opt_String(contentType, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_upload_slot,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRequestUploadSlotConstMeta,
+        argValues: [that, filename, size, contentType],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRequestUploadSlotConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_request_upload_slot",
+        argNames: ["that", "filename", "size", "contentType"],
+      );
+
+  @override
   void crateApiXmppXmppSessionRestoreOutbox({
     required XmppSession that,
     required List<OutboxEntry> entries,
@@ -473,7 +1064,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_outbox_entry(entries, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -493,6 +1084,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  List<RosterItem> crateApiXmppXmppSessionRoster({required XmppSession that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_roster_item,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRosterConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRosterConstMeta =>
+      const TaskConstMeta(debugName: "XmppSession_roster", argNames: ["that"]);
+
+  @override
   String crateApiXmppXmppSessionSendCallSignal({
     required XmppSession that,
     required String to,
@@ -508,7 +1125,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(payload, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -543,7 +1160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(state, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -563,6 +1180,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  String crateApiXmppXmppSessionSendCorrection({
+    required XmppSession that,
+    required String to,
+    required String replaces,
+    required String body,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_String(replaces, serializer);
+          sse_encode_String(body, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSendCorrectionConstMeta,
+        argValues: [that, to, replaces, body],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSendCorrectionConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_send_correction",
+        argNames: ["that", "to", "replaces", "body"],
+      );
+
+  @override
   void crateApiXmppXmppSessionSendDisplayed({
     required XmppSession that,
     required String to,
@@ -578,7 +1232,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -620,7 +1274,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 26,
             port: port_,
           );
         },
@@ -657,7 +1311,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -694,7 +1348,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_String(xml, serializer);
           sse_encode_box_autoadd_payload_options(options, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -714,6 +1368,338 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  String crateApiXmppXmppSessionSendReaction({
+    required XmppSession that,
+    required String to,
+    required String target,
+    required List<String> emojis,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_String(target, serializer);
+          sse_encode_list_String(emojis, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSendReactionConstMeta,
+        argValues: [that, to, target, emojis],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSendReactionConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_send_reaction",
+        argNames: ["that", "to", "target", "emojis"],
+      );
+
+  @override
+  String crateApiXmppXmppSessionSendReply({
+    required XmppSession that,
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_String(body, serializer);
+          sse_encode_String(replyTo, serializer);
+          sse_encode_opt_String(replyToJid, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSendReplyConstMeta,
+        argValues: [that, to, body, replyTo, replyToJid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSendReplyConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_send_reply",
+        argNames: ["that", "to", "body", "replyTo", "replyToJid"],
+      );
+
+  @override
+  String crateApiXmppXmppSessionSendRetraction({
+    required XmppSession that,
+    required String to,
+    required String target,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_String(target, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSendRetractionConstMeta,
+        argValues: [that, to, target],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSendRetractionConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_send_retraction",
+        argNames: ["that", "to", "target"],
+      );
+
+  @override
+  void crateApiXmppXmppSessionSetClientActive({
+    required XmppSession that,
+    required bool active,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_bool(active, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetClientActiveConstMeta,
+        argValues: [that, active],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetClientActiveConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_client_active",
+        argNames: ["that", "active"],
+      );
+
+  @override
+  void crateApiXmppXmppSessionSetPresence({
+    required XmppSession that,
+    required PresenceShow show_,
+    String? status,
+    required int priority,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_presence_show(show_, serializer);
+          sse_encode_opt_String(status, serializer);
+          sse_encode_i_32(priority, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetPresenceConstMeta,
+        argValues: [that, show_, status, priority],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetPresenceConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_presence",
+        argNames: ["that", "show_", "status", "priority"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionSetRosterItem({
+    required XmppSession that,
+    required String jid,
+    String? name,
+    required List<String> groups,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          sse_encode_opt_String(name, serializer);
+          sse_encode_list_String(groups, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetRosterItemConstMeta,
+        argValues: [that, jid, name, groups],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetRosterItemConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_roster_item",
+        argNames: ["that", "jid", "name", "groups"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionSetVcard({
+    required XmppSession that,
+    required VCard card,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_v_card(card, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 35,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetVcardConstMeta,
+        argValues: [that, card],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetVcardConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_vcard",
+        argNames: ["that", "card"],
+      );
+
+  @override
+  void crateApiXmppXmppSessionSubscribe({
+    required XmppSession that,
+    required String jid,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSubscribeConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSubscribeConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_subscribe",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionUnblock({
+    required XmppSession that,
+    required List<String> jids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(jids, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionUnblockConstMeta,
+        argValues: [that, jids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionUnblockConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_unblock",
+        argNames: ["that", "jids"],
+      );
+
+  @override
   void crateApiXmppXmppSessionUnregisterPayloadNamespace({
     required XmppSession that,
     required String ns,
@@ -727,7 +1713,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(ns, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -748,12 +1734,81 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiXmppXmppSessionUnsubscribe({
+    required XmppSession that,
+    required String jid,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(jid, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionUnsubscribeConstMeta,
+        argValues: [that, jid],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionUnsubscribeConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_unsubscribe",
+        argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<UploadService?> crateApiXmppXmppSessionUploadService({
+    required XmppSession that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_upload_service,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionUploadServiceConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionUploadServiceConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_upload_service",
+        argNames: ["that"],
+      );
+
+  @override
   CoreInfo crateApiCoreCoreInfo() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_info,
@@ -785,7 +1840,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 42,
             port: port_,
           );
         },
@@ -827,7 +1882,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 43,
             port: port_,
           );
         },
@@ -875,7 +1930,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(seed, serializer);
           sse_encode_String(callId, serializer);
           sse_encode_u_32(keyIndex, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -906,7 +1961,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 45,
             port: port_,
           );
         },
@@ -944,7 +1999,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 46,
             port: port_,
           );
         },
@@ -993,7 +2048,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 47,
             port: port_,
           );
         },
@@ -1019,7 +2074,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1044,7 +2099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 49,
             port: port_,
           );
         },
@@ -1068,7 +2123,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1098,7 +2153,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 51,
             port: port_,
           );
         },
@@ -1134,7 +2189,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 52,
             port: port_,
           );
         },
@@ -1160,7 +2215,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
@@ -1188,7 +2243,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 54,
             port: port_,
           );
         },
@@ -1243,7 +2298,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 55,
             port: port_,
           );
         },
@@ -1303,7 +2358,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 56,
             port: port_,
           );
         },
@@ -1384,6 +2439,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MamQuery dco_decode_box_autoadd_mam_query(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_mam_query(raw);
+  }
+
+  @protected
   OneTimeKeyRecord dco_decode_box_autoadd_one_time_key_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_one_time_key_record(raw);
@@ -1399,6 +2460,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
+  }
+
+  @protected
+  UploadService dco_decode_box_autoadd_upload_service(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_upload_service(raw);
+  }
+
+  @protected
+  VCard dco_decode_box_autoadd_v_card(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_v_card(raw);
   }
 
   @protected
@@ -1442,6 +2521,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return DeviceBundle(
       bundle: dco_decode_list_prim_u_8_strict(arr[0]),
       expires: dco_decode_u_64(arr[1]),
+    );
+  }
+
+  @protected
+  DiscoIdentity dco_decode_disco_identity(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DiscoIdentity(
+      category: dco_decode_String(arr[0]),
+      kind: dco_decode_String(arr[1]),
+      name: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  DiscoInfo dco_decode_disco_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DiscoInfo(
+      identities: dco_decode_list_disco_identity(arr[0]),
+      features: dco_decode_list_String(arr[1]),
+      extensions: dco_decode_list_String(arr[2]),
+    );
+  }
+
+  @protected
+  DiscoItem dco_decode_disco_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DiscoItem(
+      jid: dco_decode_String(arr[0]),
+      node: dco_decode_opt_String(arr[1]),
+      name: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -1492,9 +2610,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LastActivity dco_decode_last_activity(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return LastActivity(
+      seconds: dco_decode_u_64(arr[0]),
+      status: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<DiscoIdentity> dco_decode_list_disco_identity(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_disco_identity).toList();
+  }
+
+  @protected
+  List<DiscoItem> dco_decode_list_disco_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_disco_item).toList();
   }
 
   @protected
@@ -1528,6 +2670,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<RosterItem> dco_decode_list_roster_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_roster_item).toList();
+  }
+
+  @protected
+  List<UploadHeader> dco_decode_list_upload_header(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_upload_header).toList();
+  }
+
+  @protected
+  List<XmppEvent> dco_decode_list_xmpp_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_xmpp_event).toList();
+  }
+
+  @protected
   MaintainedDevice dco_decode_maintained_device(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1536,6 +2696,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return MaintainedDevice(
       deviceKeys: dco_decode_list_prim_u_8_strict(arr[0]),
       bundleChanged: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
+  MamPage dco_decode_mam_page(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return MamPage(
+      queryId: dco_decode_String(arr[0]),
+      complete: dco_decode_bool(arr[1]),
+      first: dco_decode_opt_String(arr[2]),
+      last: dco_decode_opt_String(arr[3]),
+      count: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      messages: dco_decode_list_xmpp_event(arr[5]),
+    );
+  }
+
+  @protected
+  MamQuery dco_decode_mam_query(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return MamQuery(
+      with_: dco_decode_opt_String(arr[0]),
+      startMs: dco_decode_opt_box_autoadd_u_64(arr[1]),
+      endMs: dco_decode_opt_box_autoadd_u_64(arr[2]),
+      after: dco_decode_opt_String(arr[3]),
+      before: dco_decode_opt_String(arr[4]),
+      max: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -1645,6 +2837,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  UploadService? dco_decode_opt_box_autoadd_upload_service(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_upload_service(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
@@ -1678,6 +2882,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PresenceShow dco_decode_presence_show(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PresenceShow.values[raw as int];
+  }
+
+  @protected
   RecipientSession dco_decode_recipient_session(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1687,6 +2897,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       user: dco_decode_String(arr[0]),
       deviceId: dco_decode_String(arr[1]),
       sessionRecord: dco_decode_list_prim_u_8_strict(arr[2]),
+    );
+  }
+
+  @protected
+  RosterItem dco_decode_roster_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RosterItem(
+      jid: dco_decode_String(arr[0]),
+      name: dco_decode_opt_String(arr[1]),
+      subscription: dco_decode_String(arr[2]),
+      pending: dco_decode_bool(arr[3]),
+      groups: dco_decode_list_String(arr[4]),
+      approved: dco_decode_bool(arr[5]),
     );
   }
 
@@ -1765,9 +2991,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UploadHeader dco_decode_upload_header(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return UploadHeader(
+      name: dco_decode_String(arr[0]),
+      value: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  UploadService dco_decode_upload_service(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return UploadService(
+      jid: dco_decode_String(arr[0]),
+      maxFileSize: dco_decode_opt_box_autoadd_u_64(arr[1]),
+    );
+  }
+
+  @protected
+  UploadSlot dco_decode_upload_slot(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return UploadSlot(
+      putUrl: dco_decode_String(arr[0]),
+      headers: dco_decode_list_upload_header(arr[1]),
+      getUrl: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   BigInt dco_decode_usize(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeU64(raw);
+  }
+
+  @protected
+  VCard dco_decode_v_card(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return VCard(
+      fullName: dco_decode_opt_String(arr[0]),
+      nickname: dco_decode_opt_String(arr[1]),
+      photoType: dco_decode_opt_String(arr[2]),
+      photo: dco_decode_opt_list_prim_u_8_strict(arr[3]),
+    );
   }
 
   @protected
@@ -1810,8 +3087,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   XmppEvent dco_decode_xmpp_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return XmppEvent(
       kind: dco_decode_xmpp_event_kind(arr[0]),
       jid: dco_decode_opt_String(arr[1]),
@@ -1820,6 +3097,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       resumed: dco_decode_bool(arr[4]),
       available: dco_decode_bool(arr[5]),
       namespace: dco_decode_opt_String(arr[6]),
+      to: dco_decode_opt_String(arr[7]),
+      stanzaId: dco_decode_opt_String(arr[8]),
+      originId: dco_decode_opt_String(arr[9]),
+      carbon: dco_decode_bool(arr[10]),
+      outgoing: dco_decode_bool(arr[11]),
+      timestampMs: dco_decode_opt_box_autoadd_u_64(arr[12]),
+      refId: dco_decode_opt_String(arr[13]),
+      refJid: dco_decode_opt_String(arr[14]),
+      items: dco_decode_list_String(arr[15]),
+      show_: dco_decode_opt_String(arr[16]),
+      priority: dco_decode_i_32(arr[17]),
+      subscription: dco_decode_opt_String(arr[18]),
+      pending: dco_decode_bool(arr[19]),
     );
   }
 
@@ -1894,6 +3184,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MamQuery sse_decode_box_autoadd_mam_query(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_mam_query(deserializer));
+  }
+
+  @protected
   OneTimeKeyRecord sse_decode_box_autoadd_one_time_key_record(
     SseDeserializer deserializer,
   ) {
@@ -1913,6 +3209,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  UploadService sse_decode_box_autoadd_upload_service(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_upload_service(deserializer));
+  }
+
+  @protected
+  VCard sse_decode_box_autoadd_v_card(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_v_card(deserializer));
   }
 
   @protected
@@ -1953,6 +3269,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_bundle = sse_decode_list_prim_u_8_strict(deserializer);
     var var_expires = sse_decode_u_64(deserializer);
     return DeviceBundle(bundle: var_bundle, expires: var_expires);
+  }
+
+  @protected
+  DiscoIdentity sse_decode_disco_identity(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_category = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    return DiscoIdentity(
+      category: var_category,
+      kind: var_kind,
+      name: var_name,
+    );
+  }
+
+  @protected
+  DiscoInfo sse_decode_disco_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_identities = sse_decode_list_disco_identity(deserializer);
+    var var_features = sse_decode_list_String(deserializer);
+    var var_extensions = sse_decode_list_String(deserializer);
+    return DiscoInfo(
+      identities: var_identities,
+      features: var_features,
+      extensions: var_extensions,
+    );
+  }
+
+  @protected
+  DiscoItem sse_decode_disco_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jid = sse_decode_String(deserializer);
+    var var_node = sse_decode_opt_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    return DiscoItem(jid: var_jid, node: var_node, name: var_name);
   }
 
   @protected
@@ -2003,6 +3354,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LastActivity sse_decode_last_activity(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_seconds = sse_decode_u_64(deserializer);
+    var var_status = sse_decode_opt_String(deserializer);
+    return LastActivity(seconds: var_seconds, status: var_status);
+  }
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2010,6 +3369,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DiscoIdentity> sse_decode_list_disco_identity(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DiscoIdentity>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_disco_identity(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DiscoItem> sse_decode_list_disco_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DiscoItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_disco_item(deserializer));
     }
     return ans_;
   }
@@ -2069,6 +3454,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<RosterItem> sse_decode_list_roster_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RosterItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_roster_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<UploadHeader> sse_decode_list_upload_header(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <UploadHeader>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_upload_header(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<XmppEvent> sse_decode_list_xmpp_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <XmppEvent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_xmpp_event(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   MaintainedDevice sse_decode_maintained_device(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_deviceKeys = sse_decode_list_prim_u_8_strict(deserializer);
@@ -2076,6 +3499,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return MaintainedDevice(
       deviceKeys: var_deviceKeys,
       bundleChanged: var_bundleChanged,
+    );
+  }
+
+  @protected
+  MamPage sse_decode_mam_page(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_queryId = sse_decode_String(deserializer);
+    var var_complete = sse_decode_bool(deserializer);
+    var var_first = sse_decode_opt_String(deserializer);
+    var var_last = sse_decode_opt_String(deserializer);
+    var var_count = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_messages = sse_decode_list_xmpp_event(deserializer);
+    return MamPage(
+      queryId: var_queryId,
+      complete: var_complete,
+      first: var_first,
+      last: var_last,
+      count: var_count,
+      messages: var_messages,
+    );
+  }
+
+  @protected
+  MamQuery sse_decode_mam_query(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_with_ = sse_decode_opt_String(deserializer);
+    var var_startMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_endMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_after = sse_decode_opt_String(deserializer);
+    var var_before = sse_decode_opt_String(deserializer);
+    var var_max = sse_decode_u_32(deserializer);
+    return MamQuery(
+      with_: var_with_,
+      startMs: var_startMs,
+      endMs: var_endMs,
+      after: var_after,
+      before: var_before,
+      max: var_max,
     );
   }
 
@@ -2218,6 +3679,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  UploadService? sse_decode_opt_box_autoadd_upload_service(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_upload_service(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2254,6 +3739,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PresenceShow sse_decode_presence_show(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PresenceShow.values[inner];
+  }
+
+  @protected
   RecipientSession sse_decode_recipient_session(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_user = sse_decode_String(deserializer);
@@ -2263,6 +3755,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       user: var_user,
       deviceId: var_deviceId,
       sessionRecord: var_sessionRecord,
+    );
+  }
+
+  @protected
+  RosterItem sse_decode_roster_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jid = sse_decode_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_subscription = sse_decode_String(deserializer);
+    var var_pending = sse_decode_bool(deserializer);
+    var var_groups = sse_decode_list_String(deserializer);
+    var var_approved = sse_decode_bool(deserializer);
+    return RosterItem(
+      jid: var_jid,
+      name: var_name,
+      subscription: var_subscription,
+      pending: var_pending,
+      groups: var_groups,
+      approved: var_approved,
     );
   }
 
@@ -2339,9 +3850,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UploadHeader sse_decode_upload_header(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    return UploadHeader(name: var_name, value: var_value);
+  }
+
+  @protected
+  UploadService sse_decode_upload_service(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jid = sse_decode_String(deserializer);
+    var var_maxFileSize = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return UploadService(jid: var_jid, maxFileSize: var_maxFileSize);
+  }
+
+  @protected
+  UploadSlot sse_decode_upload_slot(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_putUrl = sse_decode_String(deserializer);
+    var var_headers = sse_decode_list_upload_header(deserializer);
+    var var_getUrl = sse_decode_String(deserializer);
+    return UploadSlot(
+      putUrl: var_putUrl,
+      headers: var_headers,
+      getUrl: var_getUrl,
+    );
+  }
+
+  @protected
   BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getBigUint64();
+  }
+
+  @protected
+  VCard sse_decode_v_card(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_fullName = sse_decode_opt_String(deserializer);
+    var var_nickname = sse_decode_opt_String(deserializer);
+    var var_photoType = sse_decode_opt_String(deserializer);
+    var var_photo = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    return VCard(
+      fullName: var_fullName,
+      nickname: var_nickname,
+      photoType: var_photoType,
+      photo: var_photo,
+    );
   }
 
   @protected
@@ -2400,6 +3955,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_resumed = sse_decode_bool(deserializer);
     var var_available = sse_decode_bool(deserializer);
     var var_namespace = sse_decode_opt_String(deserializer);
+    var var_to = sse_decode_opt_String(deserializer);
+    var var_stanzaId = sse_decode_opt_String(deserializer);
+    var var_originId = sse_decode_opt_String(deserializer);
+    var var_carbon = sse_decode_bool(deserializer);
+    var var_outgoing = sse_decode_bool(deserializer);
+    var var_timestampMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_refId = sse_decode_opt_String(deserializer);
+    var var_refJid = sse_decode_opt_String(deserializer);
+    var var_items = sse_decode_list_String(deserializer);
+    var var_show_ = sse_decode_opt_String(deserializer);
+    var var_priority = sse_decode_i_32(deserializer);
+    var var_subscription = sse_decode_opt_String(deserializer);
+    var var_pending = sse_decode_bool(deserializer);
     return XmppEvent(
       kind: var_kind,
       jid: var_jid,
@@ -2408,6 +3976,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       resumed: var_resumed,
       available: var_available,
       namespace: var_namespace,
+      to: var_to,
+      stanzaId: var_stanzaId,
+      originId: var_originId,
+      carbon: var_carbon,
+      outgoing: var_outgoing,
+      timestampMs: var_timestampMs,
+      refId: var_refId,
+      refJid: var_refJid,
+      items: var_items,
+      show_: var_show_,
+      priority: var_priority,
+      subscription: var_subscription,
+      pending: var_pending,
     );
   }
 
@@ -2496,6 +4077,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_mam_query(
+    MamQuery self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_mam_query(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_one_time_key_record(
     OneTimeKeyRecord self,
     SseSerializer serializer,
@@ -2517,6 +4107,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_upload_service(
+    UploadService self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_upload_service(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_v_card(VCard self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_v_card(self, serializer);
   }
 
   @protected
@@ -2549,6 +4160,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.bundle, serializer);
     sse_encode_u_64(self.expires, serializer);
+  }
+
+  @protected
+  void sse_encode_disco_identity(DiscoIdentity self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.category, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.name, serializer);
+  }
+
+  @protected
+  void sse_encode_disco_info(DiscoInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_disco_identity(self.identities, serializer);
+    sse_encode_list_String(self.features, serializer);
+    sse_encode_list_String(self.extensions, serializer);
+  }
+
+  @protected
+  void sse_encode_disco_item(DiscoItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jid, serializer);
+    sse_encode_opt_String(self.node, serializer);
+    sse_encode_opt_String(self.name, serializer);
   }
 
   @protected
@@ -2591,11 +4226,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_last_activity(LastActivity self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.seconds, serializer);
+    sse_encode_opt_String(self.status, serializer);
+  }
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_disco_identity(
+    List<DiscoIdentity> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_disco_identity(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_disco_item(
+    List<DiscoItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_disco_item(item, serializer);
     }
   }
 
@@ -2658,6 +4324,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_roster_item(
+    List<RosterItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_roster_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_upload_header(
+    List<UploadHeader> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_upload_header(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_xmpp_event(
+    List<XmppEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_xmpp_event(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_maintained_device(
     MaintainedDevice self,
     SseSerializer serializer,
@@ -2665,6 +4367,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.deviceKeys, serializer);
     sse_encode_bool(self.bundleChanged, serializer);
+  }
+
+  @protected
+  void sse_encode_mam_page(MamPage self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.queryId, serializer);
+    sse_encode_bool(self.complete, serializer);
+    sse_encode_opt_String(self.first, serializer);
+    sse_encode_opt_String(self.last, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.count, serializer);
+    sse_encode_list_xmpp_event(self.messages, serializer);
+  }
+
+  @protected
+  void sse_encode_mam_query(MamQuery self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.with_, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.startMs, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.endMs, serializer);
+    sse_encode_opt_String(self.after, serializer);
+    sse_encode_opt_String(self.before, serializer);
+    sse_encode_u_32(self.max, serializer);
   }
 
   @protected
@@ -2779,6 +4503,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_upload_service(
+    UploadService? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_upload_service(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -2812,6 +4559,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_presence_show(PresenceShow self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_recipient_session(
     RecipientSession self,
     SseSerializer serializer,
@@ -2820,6 +4573,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.user, serializer);
     sse_encode_String(self.deviceId, serializer);
     sse_encode_list_prim_u_8_strict(self.sessionRecord, serializer);
+  }
+
+  @protected
+  void sse_encode_roster_item(RosterItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jid, serializer);
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_String(self.subscription, serializer);
+    sse_encode_bool(self.pending, serializer);
+    sse_encode_list_String(self.groups, serializer);
+    sse_encode_bool(self.approved, serializer);
   }
 
   @protected
@@ -2890,9 +4654,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_upload_header(UploadHeader self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.value, serializer);
+  }
+
+  @protected
+  void sse_encode_upload_service(UploadService self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jid, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.maxFileSize, serializer);
+  }
+
+  @protected
+  void sse_encode_upload_slot(UploadSlot self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.putUrl, serializer);
+    sse_encode_list_upload_header(self.headers, serializer);
+    sse_encode_String(self.getUrl, serializer);
+  }
+
+  @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_v_card(VCard self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.fullName, serializer);
+    sse_encode_opt_String(self.nickname, serializer);
+    sse_encode_opt_String(self.photoType, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.photo, serializer);
   }
 
   @protected
@@ -2931,6 +4726,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.resumed, serializer);
     sse_encode_bool(self.available, serializer);
     sse_encode_opt_String(self.namespace, serializer);
+    sse_encode_opt_String(self.to, serializer);
+    sse_encode_opt_String(self.stanzaId, serializer);
+    sse_encode_opt_String(self.originId, serializer);
+    sse_encode_bool(self.carbon, serializer);
+    sse_encode_bool(self.outgoing, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.timestampMs, serializer);
+    sse_encode_opt_String(self.refId, serializer);
+    sse_encode_opt_String(self.refJid, serializer);
+    sse_encode_list_String(self.items, serializer);
+    sse_encode_opt_String(self.show_, serializer);
+    sse_encode_i_32(self.priority, serializer);
+    sse_encode_opt_String(self.subscription, serializer);
+    sse_encode_bool(self.pending, serializer);
   }
 
   @protected
@@ -2962,12 +4770,62 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
         RustLib.instance.api.rust_arc_decrement_strong_count_XmppSessionPtr,
   );
 
+  /// Lets `jid` see our presence (answers a `SubscriptionRequest`).
+  void approveSubscription({required String jid}) => RustLib.instance.api
+      .crateApiXmppXmppSessionApproveSubscription(that: this, jid: jid);
+
+  Future<void> block({required List<String> jids}) =>
+      RustLib.instance.api.crateApiXmppXmppSessionBlock(that: this, jids: jids);
+
+  Future<List<String>> blocklist() =>
+      RustLib.instance.api.crateApiXmppXmppSessionBlocklist(that: this);
+
+  /// Every archived message after `after_id` (the last stored
+  /// `stanza_id`), up to `limit` (0: 1,000); without `after_id`, the
+  /// newest `limit`. `complete` is false when the limit cut it short.
+  Future<MamPage> catchUp({String? afterId, required int limit}) =>
+      RustLib.instance.api.crateApiXmppXmppSessionCatchUp(
+        that: this,
+        afterId: afterId,
+        limit: limit,
+      );
+
   /// Sends unavailable presence, closes the stream and ends the session.
   void close() => RustLib.instance.api.crateApiXmppXmppSessionClose(that: this);
+
+  /// Refuses a `SubscriptionRequest`, or stops `jid` seeing our presence.
+  void denySubscription({required String jid}) => RustLib.instance.api
+      .crateApiXmppXmppSessionDenySubscription(that: this, jid: jid);
+
+  /// What `jid` (our server with null) is and supports.
+  Future<DiscoInfo> discoInfo({String? jid, String? node}) => RustLib
+      .instance
+      .api
+      .crateApiXmppXmppSessionDiscoInfo(that: this, jid: jid, node: node);
+
+  /// The items of `jid` (our server with null).
+  Future<List<DiscoItem>> discoItems({String? jid, String? node}) => RustLib
+      .instance
+      .api
+      .crateApiXmppXmppSessionDiscoItems(that: this, jid: jid, node: node);
 
   /// Starts connecting and streams session events. Call once.
   Stream<XmppEvent> events() =>
       RustLib.instance.api.crateApiXmppXmppSessionEvents(that: this);
+
+  /// The vCard of `jid` (bare), or ours with null.
+  Future<VCard> getVcard({String? jid}) => RustLib.instance.api
+      .crateApiXmppXmppSessionGetVcard(that: this, jid: jid);
+
+  /// XEP-0012 last activity of `jid`.
+  Future<LastActivity> lastActivity({required String jid}) => RustLib
+      .instance
+      .api
+      .crateApiXmppXmppSessionLastActivity(that: this, jid: jid);
+
+  /// One page of our message archive.
+  Future<MamPage> mamQuery({required MamQuery query}) => RustLib.instance.api
+      .crateApiXmppXmppSessionMamQuery(that: this, query: query);
 
   /// Unacked outgoing messages, to persist (see `OutboxChanged`).
   List<OutboxEntry> outbox() =>
@@ -2986,12 +4844,34 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
   void registerPayloadNamespace({required String ns}) => RustLib.instance.api
       .crateApiXmppXmppSessionRegisterPayloadNamespace(that: this, ns: ns);
 
+  /// Removes `jid` from the roster, cancelling both subscriptions.
+  Future<void> removeRosterItem({required String jid}) => RustLib.instance.api
+      .crateApiXmppXmppSessionRemoveRosterItem(that: this, jid: jid);
+
+  /// Requests an upload slot; the app then PUTs the (encrypted) file to
+  /// `put_url` with the slot's headers and shares `get_url`.
+  Future<UploadSlot> requestUploadSlot({
+    required String filename,
+    required BigInt size,
+    String? contentType,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionRequestUploadSlot(
+    that: this,
+    filename: filename,
+    size: size,
+    contentType: contentType,
+  );
+
   /// Hands back unacked messages from a previous run (before `events()`,
   /// or later).
   void restoreOutbox({required List<OutboxEntry> entries}) => RustLib
       .instance
       .api
       .crateApiXmppXmppSessionRestoreOutbox(that: this, entries: entries);
+
+  /// The roster as last fetched (after `RosterLoaded`) and updated by
+  /// pushes.
+  List<RosterItem> roster() =>
+      RustLib.instance.api.crateApiXmppXmppSessionRoster(that: this);
 
   /// Sends a call signal (ring, accept, decline, cancel, hang-up) and
   /// returns its message id. `payload` arrives unchanged as the `text` of a
@@ -3009,6 +4889,19 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
       .instance
       .api
       .crateApiXmppXmppSessionSendChatState(that: this, to: to, state: state);
+
+  /// XEP-0308: replaces the text of our message `replaces`. Returns the
+  /// correction's id.
+  String sendCorrection({
+    required String to,
+    required String replaces,
+    required String body,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSendCorrection(
+    that: this,
+    to: to,
+    replaces: replaces,
+    body: body,
+  );
 
   /// Read marker (XEP-0333): tells `to` that message `id` and everything
   /// before it was displayed.
@@ -3055,6 +4948,91 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
     options: options,
   );
 
+  /// XEP-0444: our complete set of reactions to `target` (empty removes
+  /// them).
+  String sendReaction({
+    required String to,
+    required String target,
+    required List<String> emojis,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSendReaction(
+    that: this,
+    to: to,
+    target: target,
+    emojis: emojis,
+  );
+
+  /// XEP-0461: a message replying to `reply_to`, written by
+  /// `reply_to_jid` when known.
+  String sendReply({
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSendReply(
+    that: this,
+    to: to,
+    body: body,
+    replyTo: replyTo,
+    replyToJid: replyToJid,
+  );
+
+  /// XEP-0424: retracts our message `target`.
+  String sendRetraction({required String to, required String target}) =>
+      RustLib.instance.api.crateApiXmppXmppSessionSendRetraction(
+        that: this,
+        to: to,
+        target: target,
+      );
+
+  /// XEP-0352: whether the app is in use (false when backgrounded or the
+  /// window is hidden).
+  void setClientActive({required bool active}) => RustLib.instance.api
+      .crateApiXmppXmppSessionSetClientActive(that: this, active: active);
+
+  /// Our presence: `show`, a status message and the priority (-128..127).
+  void setPresence({
+    required PresenceShow show_,
+    String? status,
+    required int priority,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSetPresence(
+    that: this,
+    show_: show_,
+    status: status,
+    priority: priority,
+  );
+
+  /// Adds `jid` to the roster or updates its name and groups.
+  Future<void> setRosterItem({
+    required String jid,
+    String? name,
+    required List<String> groups,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSetRosterItem(
+    that: this,
+    jid: jid,
+    name: name,
+    groups: groups,
+  );
+
+  /// Updates our name, nickname and avatar; other vCard fields are kept.
+  Future<void> setVcard({required VCard card}) => RustLib.instance.api
+      .crateApiXmppXmppSessionSetVcard(that: this, card: card);
+
+  /// Asks to see `jid`'s presence.
+  void subscribe({required String jid}) => RustLib.instance.api
+      .crateApiXmppXmppSessionSubscribe(that: this, jid: jid);
+
+  /// Unblocks `jids`; an empty list unblocks everyone.
+  Future<void> unblock({required List<String> jids}) => RustLib.instance.api
+      .crateApiXmppXmppSessionUnblock(that: this, jids: jids);
+
   void unregisterPayloadNamespace({required String ns}) => RustLib.instance.api
       .crateApiXmppXmppSessionUnregisterPayloadNamespace(that: this, ns: ns);
+
+  /// Stops seeing `jid`'s presence.
+  void unsubscribe({required String jid}) => RustLib.instance.api
+      .crateApiXmppXmppSessionUnsubscribe(that: this, jid: jid);
+
+  /// The server's HTTP upload service, or null.
+  Future<UploadService?> uploadService() =>
+      RustLib.instance.api.crateApiXmppXmppSessionUploadService(that: this);
 }
