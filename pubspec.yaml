@@ -47,6 +47,7 @@ dependencies:
   livekit_client: 2.15.0
   flutter_webrtc: 1.7.0
   crypto: ^3.0.8
+  path_provider: ^2.1.5
 
 # Skylar patch: passes the 256-bit frame key size to WebRTC (see
 # packages/flutter_webrtc/SKYLAR_PATCH.md). Must stay at version 1.7.0.
