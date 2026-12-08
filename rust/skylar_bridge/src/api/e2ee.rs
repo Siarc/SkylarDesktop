@@ -275,7 +275,8 @@ impl From<skylar_core::Error> for E2eeError {
             C::NoSendingChain | C::CounterExhausted => E2eeErrorKind::CannotSend,
             C::Malformed => E2eeErrorKind::Malformed,
             C::InvalidLength => E2eeErrorKind::InvalidInput,
-            C::Random => E2eeErrorKind::Internal,
+            C::DigestMismatch => E2eeErrorKind::Undecryptable,
+            C::Random | C::Io => E2eeErrorKind::Internal,
         };
         Self::new(kind, e.to_string())
     }
