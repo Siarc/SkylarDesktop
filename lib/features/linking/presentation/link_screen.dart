@@ -6,6 +6,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/config/dev_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../account/application/account_controller.dart';
+import '../../account/presentation/devices_review.dart';
+import '../../account/presentation/phone_sign_in_card.dart';
 import '../../chats/presentation/widgets.dart';
 import '../application/linking_controller.dart';
 import '../data/linking_service.dart';
@@ -153,14 +156,18 @@ class _MockBubbles extends StatelessWidget {
   }
 }
 
-class _LinkContent extends StatelessWidget {
+/// Phone sign-in first (then the devices review), the QR link card below
+/// it in debug builds (or alone when no sign-in server is configured), and
+/// the DEV password card last.
+class _LinkContent extends ConsumerWidget {
   const _LinkContent({required this.state});
 
   final LinkState state;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final account = ref.watch(accountControllerProvider);
     final theme = Theme.of(context);
     final surfaces = context.surfaces;
 
@@ -231,38 +238,80 @@ class _LinkContent extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 760),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(36),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final code = _CodePanel(state: state);
-                      if (constraints.maxWidth < 560) {
-                        return Column(
-                          children: [steps, const SizedBox(height: 32), code],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: steps),
-                          const SizedBox(width: 36),
-                          code,
-                        ],
-                      );
-                    },
+              if (account is AccountRestoring)
+                const Padding(
+                  padding: EdgeInsets.all(48),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (account case AccountSignedIn(reviewingDevices: true))
+                const DevicesReviewCard()
+              else ...[
+                if (account is! AccountUnavailable) ...[
+                  const PhoneSignInCard(),
+                  const SizedBox(height: 16),
+                ],
+                if (account is AccountUnavailable || kDebugMode)
+                  ..._qrCard(
+                    context,
+                    steps,
+                    showLabel: account is! AccountUnavailable,
                   ),
-                ),
-              ),
-              if (DevConfig.xmppHost != null) ...[
-                const SizedBox(height: 16),
-                const DevSignInCard(),
+                if (DevConfig.xmppHost != null) ...[
+                  const SizedBox(height: 16),
+                  const DevSignInCard(),
+                ],
               ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  List<Widget> _qrCard(
+    BuildContext context,
+    Widget steps, {
+    required bool showLabel,
+  }) {
+    final theme = Theme.of(context);
+    return [
+      if (showLabel)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
+          child: Text(
+            AppLocalizations.of(context).linkOtherWays.toUpperCase(),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: context.surfaces.muted,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(36),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final code = _CodePanel(state: state);
+              if (constraints.maxWidth < 560) {
+                return Column(
+                  children: [steps, const SizedBox(height: 32), code],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: steps),
+                  const SizedBox(width: 36),
+                  code,
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    ];
   }
 }
 

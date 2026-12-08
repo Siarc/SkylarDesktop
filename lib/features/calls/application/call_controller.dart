@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import '../../../core/config/dev_config.dart';
+import '../../account/application/account_controller.dart';
 import '../../xmpp/xmpp_client.dart';
 import '../../xmpp/xmpp_controller.dart';
 import '../data/dev_call_seeds.dart';
@@ -159,6 +160,52 @@ final callAccountProvider = Provider<String?>(
   ),
 );
 
+/// What joining a LiveKit room needs: server, token and our identity.
+typedef CallJoinPass = ({String url, String token, String identity});
+
+/// Gets a [CallJoinPass] for a room as an account (bare JID).
+typedef CallJoinPassSource = Future<CallJoinPass> Function({
+  required String room,
+  required String account,
+});
+
+/// Where LiveKit tokens come from, or null when calls are not available.
+///
+/// Signed in by phone: the Skylar server issues them (`POST
+/// /v2/calls/token`), so no LiveKit secret is in the app. Otherwise, only
+/// for the old dev password sign-in, the app mints its own from
+/// [DevConfig] (debug builds only, see [mintDevLivekitToken]).
+final callJoinPassProvider = Provider<CallJoinPassSource?>((ref) {
+  final signedIn = ref.watch(
+    accountControllerProvider.select((s) => s is AccountSignedIn),
+  );
+  if (signedIn) {
+    final controller = ref.read(accountControllerProvider.notifier);
+    return ({required room, required account}) async {
+      final pass = await controller.callToken(room);
+      return (url: pass.url, token: pass.token, identity: pass.identity);
+    };
+  }
+  final url = DevConfig.livekitUrl;
+  final key = DevConfig.livekitApiKey;
+  final secret = DevConfig.livekitApiSecret;
+  if (url == null || key == null || secret == null) return null;
+  return ({required room, required account}) async {
+    final identity = livekitIdentity(account);
+    return (
+      url: url,
+      identity: identity,
+      token: mintDevLivekitToken(
+        apiKey: key,
+        apiSecret: secret,
+        room: room,
+        identity: identity,
+        name: account.split('@').first,
+      ),
+    );
+  };
+});
+
 /// How long a call rings before it counts as unanswered.
 final callRingTimeoutProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 45),
@@ -192,8 +239,9 @@ String _bare(String jid) => jid.split('/').first;
 /// like Android (see [SkylarE2ee]). The caller joins a fresh random room,
 /// then rings; the callee joins it on answering.
 ///
-/// Dev stage: the app signs its own LiveKit tokens from [DevConfig] (see
-/// [mintDevLivekitToken]) and takes seeds from [callSeedSourceProvider];
+/// LiveKit tokens come from [callJoinPassProvider] (the Skylar server, or
+/// dev-minted for the old password sign-in); seeds from
+/// [callSeedSourceProvider];
 /// signals are plain text until the encrypted envelope exists.
 class CallController extends Notifier<CallState> {
   /// An invite older than this is not rung: it was stored while we were
@@ -251,7 +299,7 @@ class CallController extends Notifier<CallState> {
     if (account == null) {
       return _showEnded(peer, 'Sign in to make calls', failed: true);
     }
-    if (!DevConfig.livekitConfigured) {
+    if (ref.read(callJoinPassProvider) == null) {
       return _showEnded(
         peer,
         'Calls are not configured (config/dev.json)',
@@ -646,9 +694,7 @@ class CallController extends Notifier<CallState> {
     bool current() => generation == _generation;
 
     final bool publishMedia = publish ?? ref.read(callPublishMediaProvider);
-    final url = DevConfig.livekitUrl;
-    final key = DevConfig.livekitApiKey;
-    final secret = DevConfig.livekitApiSecret;
+    final passSource = ref.read(callJoinPassProvider);
     final roomName = call.callId;
 
     Future<bool> fail(String message) async {
@@ -661,26 +707,21 @@ class CallController extends Notifier<CallState> {
       return false;
     }
 
-    if (url == null || key == null || secret == null) {
+    if (passSource == null) {
       return fail('Calls are not configured (config/dev.json)');
     }
     await _teardownRoom();
     if (!current()) return false;
 
     final account = _account ?? 'desktop-${Random().nextInt(1 << 32)}@local';
-    final identity = livekitIdentity(account);
-    final String token;
+    final CallJoinPass pass;
     try {
-      token = mintDevLivekitToken(
-        apiKey: key,
-        apiSecret: secret,
-        room: roomName,
-        identity: identity,
-        name: account.split('@').first,
-      );
+      pass = await passSource(room: roomName, account: account);
     } catch (e) {
       return fail('Could not start the call: $e');
     }
+    if (!current()) return false;
+    final identity = pass.identity;
 
     BaseKeyProvider? keyProvider;
     if (ref.read(callEncryptionProvider)) {
@@ -779,11 +820,15 @@ class CallController extends Notifier<CallState> {
         await SkylarE2ee.installKey(
           keyProvider,
           identity: identity,
-          seed: seeds.seedFor(callId: roomName, bareJid: account),
+          // Peers derive our seed from the account in our identity.
+          seed: seeds.seedFor(
+            callId: roomName,
+            bareJid: bareJidOfIdentity(identity),
+          ),
           callId: roomName,
         );
       }
-      await room.connect(url, token);
+      await room.connect(pass.url, pass.token);
       if (!current()) {
         await _disposeRoom(room, keyProvider);
         return false;

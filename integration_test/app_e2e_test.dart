@@ -19,6 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skylar_desktop/app.dart';
 import 'package:skylar_desktop/core/config/dev_config.dart';
 import 'package:skylar_desktop/core/settings/settings_controller.dart';
+import 'package:skylar_desktop/features/account/application/account_controller.dart';
+import 'package:skylar_desktop/features/account/data/session_store.dart';
 import 'package:skylar_desktop/features/calls/application/call_controller.dart';
 import 'package:skylar_desktop/features/calls/data/dev_call_seeds.dart';
 import 'package:skylar_desktop/features/calls/data/dev_livekit_token.dart';
@@ -85,7 +87,11 @@ void main() {
 
       // --- alice: the app ----------------------------------------------
       final app = ProviderContainer(
-        overrides: [callPublishMediaProvider.overrideWithValue(false)],
+        overrides: [
+          callPublishMediaProvider.overrideWithValue(false),
+          // Start signed out, whatever phone session this Mac has saved.
+          sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+        ],
       );
       addTearDown(app.dispose);
       app.read(settingsProvider.notifier).setThemeMode(ThemeMode.light);
@@ -109,7 +115,11 @@ void main() {
         find.widgetWithText(TextField, 'Password'),
         'pass1234',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      // The DEV card sits below phone sign-in and the QR card.
+      final signIn = find.widgetWithText(FilledButton, 'Sign in');
+      await tester.ensureVisible(signIn);
+      await tester.pump();
+      await tester.tap(signIn);
       await pumpUntil(
         tester,
         () => find.text('Bob').evaluate().isNotEmpty,

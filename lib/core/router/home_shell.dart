@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/account/application/account_controller.dart';
 import '../../features/calls/presentation/call_overlay.dart';
 import '../../features/chats/application/chat_providers.dart';
 import '../../features/chats/presentation/widgets.dart';
@@ -160,7 +161,9 @@ class _SelfAvatar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final link = ref.watch(linkingControllerProvider);
     final xmpp = ref.watch(xmppControllerProvider);
+    final account = ref.watch(accountControllerProvider);
     final name = switch (xmpp) {
+      _ when account is AccountSignedIn => account.phone,
       XmppOnline(:final account) ||
       XmppConnecting(:final account) => account.split('@').first,
       _ => link is Linked ? link.device.deviceName : '?',

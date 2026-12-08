@@ -46,6 +46,27 @@ abstract final class DevConfig {
       ? String.fromEnvironment('SKYLAR_LIVEKIT_API_SECRET')
       : '';
 
+  /// The Skylar server (skylarsdk-server): phone sign-in, devices, key
+  /// directory, XMPP and call tokens. The read token is the deployment's
+  /// `Authorization: Bearer` token: a shared value, not an account secret,
+  /// but still kept out of the repository (config/dev.json).
+  ///
+  /// TODO(release): release builds need the production server URL (and
+  /// however production identifies the app); until then they have no
+  /// sign-in server at all.
+  static const _serverUrl = enabled
+      ? String.fromEnvironment('SKYLAR_SERVER_URL')
+      : '';
+  static const _serverReadToken = enabled
+      ? String.fromEnvironment('SKYLAR_SERVER_READ_TOKEN')
+      : '';
+
+  /// Fixed sign-in code of the dev server (`SKYLAR_OTP_DEV_CODE`). Only the
+  /// integration tests use it; the app never fills it in.
+  static const _devOtpCode = enabled
+      ? String.fromEnvironment('SKYLAR_DEV_OTP_CODE')
+      : '';
+
   /// Dev accounts shown as chats after a developer sign-in.
   static const _devContacts = String.fromEnvironment(
     'SKYLAR_DEV_CONTACTS',
@@ -67,6 +88,16 @@ abstract final class DevConfig {
 
   static String? get xmppHost =>
       enabled && _xmppHost.isNotEmpty ? _xmppHost : null;
+
+  static String? get serverUrl =>
+      enabled && _serverUrl.isNotEmpty ? _serverUrl : null;
+  static String? get serverReadToken =>
+      enabled && _serverReadToken.isNotEmpty ? _serverReadToken : null;
+  static String? get devOtpCode =>
+      enabled && _devOtpCode.isNotEmpty ? _devOtpCode : null;
+
+  static bool get serverConfigured =>
+      serverUrl != null && serverReadToken != null;
 
   static String? get livekitUrl =>
       enabled && _livekitUrl.isNotEmpty ? _livekitUrl : null;
