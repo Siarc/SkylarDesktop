@@ -36,7 +36,7 @@ use tokio::sync::{mpsc, oneshot};
 use xmpp_parsers::{jid::Jid, stream_features::StreamFeatures};
 
 use crate::connect::ServerConnector;
-use crate::xmlstream::Timeouts;
+use crate::xmlstream::{Timeouts, XmppStreamElement};
 use crate::Stanza;
 
 mod connected;
@@ -277,6 +277,22 @@ impl StanzaStream {
     /// bug), this function may panic.
     pub async fn send(&self, stanza: Box<Stanza>) -> StanzaToken {
         let (queue_entry, token) = QueueEntry::tracked(stanza);
+        self.assert_send(queue_entry).await;
+        token
+    }
+
+    /// Send an XEP-0352 client state indication: `<active/>` when `active`,
+    /// else `<inactive/>`. Sent in order with stanzas, but not counted by
+    /// stream management and not retransmitted on resumption; the server
+    /// forgets the state on a fresh session, so send it again after
+    /// [`StreamEvent::Reset`]. Skylar addition (see SKYLAR_UPSTREAM.md).
+    pub async fn send_client_state(&self, active: bool) -> StanzaToken {
+        let nonza = if active {
+            XmppStreamElement::CsiActive(xmpp_parsers::csi::Active)
+        } else {
+            XmppStreamElement::CsiInactive(xmpp_parsers::csi::Inactive)
+        };
+        let (queue_entry, token) = QueueEntry::nonza(nonza);
         self.assert_send(queue_entry).await;
         token
     }

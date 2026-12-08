@@ -23,7 +23,7 @@ use crate::xmlstream::{FallibleStreamElement, ReadError, StreamElementError, Xmp
 use crate::Stanza;
 
 use super::negotiation::{NegotiationResult, NegotiationState};
-use super::queue::{QueueEntry, StanzaState, TransmitQueue};
+use super::queue::{Outgoing, QueueEntry, StanzaState, TransmitQueue};
 use super::stream_management::*;
 use super::worker::{WorkerEvent, XmppStream, LOCAL_SHUTDOWN_TIMEOUT};
 
@@ -255,7 +255,15 @@ impl ConnectedState {
             // serialise, we don't want to reattempt sending it (
             // unless by SM resumption retransmission).
             let next = next.take();
-            match stream.as_mut().start_send(&next.stanza) {
+            let result = match &next.stanza {
+                Outgoing::Stanza(stanza) => stream.as_mut().start_send(&**stanza),
+                Outgoing::Nonza(nonza) => stream.as_mut().start_send(nonza),
+            };
+            match result {
+                // Skylar change: nonzas are not counted by stream management.
+                Ok(()) if matches!(next.stanza, Outgoing::Nonza(_)) => {
+                    next.token.send_replace(StanzaState::Sent {});
+                }
                 Ok(()) => {
                     next.token.send_replace(StanzaState::Sent {});
                     if let Some(sm_state) = sm_state.as_mut() {
