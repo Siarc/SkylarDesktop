@@ -36,6 +36,12 @@ const RESERVED: &[&str] = &[
     "urn:xmpp:forward:0",
     "urn:xmpp:mam:2",
     "urn:xmpp:delay",
+    // Message features the core interprets (edits.rs).
+    "urn:xmpp:message-correct:0",
+    "urn:xmpp:message-retract:1",
+    "urn:xmpp:reply:0",
+    "urn:xmpp:reactions:0",
+    "urn:xmpp:fallback:0",
 ];
 
 /// XEP-0334 message processing hint for a payload message.
@@ -163,7 +169,7 @@ impl PayloadRegistry {
         self.namespaces.contains(ns)
     }
 
-    pub(crate) fn namespaces(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn namespaces(&self) -> impl Iterator<Item = &str> + Clone {
         self.namespaces.iter().map(String::as_str)
     }
 

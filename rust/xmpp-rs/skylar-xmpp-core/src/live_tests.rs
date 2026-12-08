@@ -1,0 +1,505 @@
+//! Live tests of the phase 3c-3g features through the public API, against
+//! the dev server (docker ejabberd with alice and bob):
+//!   SKYLAR_XMPP_HOST=192.168.60.52 cargo test -p skylar-xmpp-core live_ -- --ignored --nocapture
+//! Each test cleans up what it changes on the server.
+
+use std::time::Duration;
+
+use tokio::sync::mpsc;
+
+use crate::{
+    IqKind, MamQuery, PayloadOptions, PresenceShow, StoreHint, VCard, XmppConfig, XmppEvent, XmppEventKind,
+    XmppSession,
+};
+
+fn host() -> String {
+    std::env::var("SKYLAR_XMPP_HOST").unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+fn config(jid: &str, resource: Option<String>) -> XmppConfig {
+    XmppConfig {
+        jid: jid.into(),
+        password: "pass1234".into(),
+        resource,
+        host: host(),
+        port: 5222,
+        allow_plaintext: true,
+        connect_timeout_secs: 10,
+        ..XmppConfig::default()
+    }
+}
+
+struct Client {
+    session: XmppSession,
+    events: mpsc::UnboundedReceiver<XmppEvent>,
+    jid: String,
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.session.close();
+    }
+}
+
+async fn connect(cfg: XmppConfig) -> Client {
+    let session = XmppSession::new(cfg);
+    let (tx, mut events) = mpsc::unbounded_channel();
+    session
+        .start(move |e| {
+            let _ = tx.send(e);
+        })
+        .unwrap();
+    let online = wait(&mut events, |e| e.kind == XmppEventKind::Online).await;
+    Client {
+        session,
+        events,
+        jid: online.jid.unwrap(),
+    }
+}
+
+/// Waits for the first event matching `want`, dropping the others
+/// (`SKYLAR_TEST_TRACE=1` prints every event).
+async fn wait(events: &mut mpsc::UnboundedReceiver<XmppEvent>, want: impl Fn(&XmppEvent) -> bool) -> XmppEvent {
+    wait_all(events, &[&want]).await.remove(0)
+}
+
+type Want<'a> = &'a dyn Fn(&XmppEvent) -> bool;
+
+/// Waits until each of `wants` matched an event, in any order.
+async fn wait_all(events: &mut mpsc::UnboundedReceiver<XmppEvent>, wants: &[Want<'_>]) -> Vec<XmppEvent> {
+    let mut found: Vec<Option<XmppEvent>> = vec![None; wants.len()];
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while found.iter().any(Option::is_none) {
+            let e = events.recv().await.expect("session ended");
+            if std::env::var("SKYLAR_TEST_TRACE").is_ok() {
+                eprintln!("event: {e:?}");
+            }
+            if let Some(i) = (0..wants.len()).find(|&i| found[i].is_none() && wants[i](&e)) {
+                found[i] = Some(e);
+            }
+        }
+    })
+    .await
+    .expect("expected event did not arrive");
+    found.into_iter().map(Option::unwrap).collect()
+}
+
+fn tag() -> String {
+    format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            % 1_000_000
+    )
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
+
+/// Roster add/update/remove and a full subscription handshake between
+/// alice and bob, then both rosters back as they were.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_roster_and_subscriptions() {
+    let mut alice = connect(config("alice@localhost", None)).await;
+    let mut bob = connect(config("bob@localhost", None)).await;
+    wait(&mut alice.events, |e| e.kind == XmppEventKind::RosterLoaded).await;
+    wait(&mut bob.events, |e| e.kind == XmppEventKind::RosterLoaded).await;
+    let alice_before = alice.session.roster();
+    let bob_before = bob.session.roster();
+    println!("alice roster before: {alice_before:?}");
+    println!("bob roster before: {bob_before:?}");
+    let had_bob = alice_before.iter().find(|i| i.jid == "bob@localhost").cloned();
+    let had_alice = bob_before.iter().find(|i| i.jid == "alice@localhost").cloned();
+
+    // Add (or rename) bob: a roster push on alice's side.
+    let name = format!("Bob {}", tag());
+    alice
+        .session
+        .set_roster_item("bob@localhost", Some(&name), &["Skylar test".into()])
+        .await
+        .unwrap();
+    let push = wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::RosterItem && e.jid.as_deref() == Some("bob@localhost")
+    })
+    .await;
+    assert_eq!(push.text.as_deref(), Some(name.as_str()));
+    assert_eq!(push.items, ["Skylar test"]);
+    let item = alice.session.roster().into_iter().find(|i| i.jid == "bob@localhost").unwrap();
+    assert_eq!(item.name.as_deref(), Some(name.as_str()));
+
+    // Subscription handshake (only meaningful when not already subscribed).
+    let subscribed_before = had_bob.as_ref().is_some_and(|i| i.subscription == "to" || i.subscription == "both");
+    if !subscribed_before {
+        alice.session.subscribe("bob@localhost").unwrap();
+        let request = wait(&mut bob.events, |e| e.kind == XmppEventKind::SubscriptionRequest).await;
+        assert_eq!(request.jid.as_deref(), Some("alice@localhost"));
+        bob.session.approve_subscription("alice@localhost").unwrap();
+        // The roster push and the `subscribed` presence come in either order.
+        let got = wait_all(
+            &mut alice.events,
+            &[
+                &|e: &XmppEvent| e.kind == XmppEventKind::Subscribed && e.jid.as_deref() == Some("bob@localhost"),
+                &|e: &XmppEvent| {
+                    e.kind == XmppEventKind::RosterItem
+                        && e.jid.as_deref() == Some("bob@localhost")
+                        && matches!(e.subscription.as_deref(), Some("to") | Some("both"))
+                },
+            ],
+        )
+        .await;
+        println!("alice sees bob with subscription {:?}", got[1].subscription);
+    }
+
+    // Bob's presence per device, with show and status.
+    bob.session
+        .set_presence(PresenceShow::Away, Some("testing presence"), 3)
+        .unwrap();
+    let p = wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::Presence && e.jid.as_deref() == Some(bob.jid.as_str()) && e.show.is_some()
+    })
+    .await;
+    assert_eq!(p.show.as_deref(), Some("away"));
+    assert_eq!(p.text.as_deref(), Some("testing presence"));
+    assert_eq!(p.priority, 3);
+    bob.session.set_presence(PresenceShow::Available, None, 0).unwrap();
+
+    // Last activity of an online contact (the server answers for the bare JID).
+    match alice.session.last_activity("bob@localhost").await {
+        Ok(last) => println!("last activity of bob: {last:?}"),
+        Err(e) => println!("last activity of bob refused: {e}"),
+    }
+    let server_uptime = alice.session.last_activity("localhost").await;
+    println!("server last activity (uptime): {server_uptime:?}");
+
+    // Clean up: back to the rosters from before.
+    match had_bob {
+        None => {
+            alice.session.remove_roster_item("bob@localhost").await.unwrap();
+            wait(&mut alice.events, |e| {
+                e.kind == XmppEventKind::RosterItem
+                    && e.jid.as_deref() == Some("bob@localhost")
+                    && e.subscription.as_deref() == Some("remove")
+            })
+            .await;
+        }
+        Some(item) => alice
+            .session
+            .set_roster_item(&item.jid, item.name.as_deref(), &item.groups)
+            .await
+            .unwrap(),
+    }
+    match had_alice {
+        None => {
+            // The approval put alice on bob's roster (subscription "from").
+            if bob.session.roster().iter().any(|i| i.jid == "alice@localhost") {
+                bob.session.remove_roster_item("alice@localhost").await.unwrap();
+            }
+        }
+        Some(item) => bob
+            .session
+            .set_roster_item(&item.jid, item.name.as_deref(), &item.groups)
+            .await
+            .unwrap(),
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let alice_after = alice.session.roster();
+    let bob_after = bob.session.roster();
+    println!("alice roster after: {alice_after:?}");
+    println!("bob roster after: {bob_after:?}");
+    assert_eq!(
+        alice_after.iter().map(|i| (&i.jid, &i.subscription)).collect::<Vec<_>>(),
+        alice_before.iter().map(|i| (&i.jid, &i.subscription)).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        bob_after.iter().map(|i| (&i.jid, &i.subscription)).collect::<Vec<_>>(),
+        bob_before.iter().map(|i| (&i.jid, &i.subscription)).collect::<Vec<_>>()
+    );
+}
+
+/// Carbons between two resources of alice: what one sends (a message and
+/// a custom payload) and receives shows up on the other, marked.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_carbons_between_two_resources() {
+    let t = tag();
+    let mut one = connect(config("alice@localhost", Some(format!("carbons-a-{t}")))).await;
+    let mut two_cfg = config("alice@localhost", Some(format!("carbons-b-{t}")));
+    two_cfg.payload_namespaces = vec!["urn:skylar:test:0".into()];
+    let mut two = connect(two_cfg).await;
+    let bob = connect(config("bob@localhost", None)).await;
+    // Let carbons be enabled on both before sending.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let text = format!("sent from one {t}");
+    let id = one.session.send_message("bob@localhost", &text).unwrap();
+    let sent = wait(&mut two.events, |e| e.kind == XmppEventKind::Message && e.text.as_deref() == Some(text.as_str())).await;
+    assert!(sent.carbon && sent.outgoing, "{sent:?}");
+    assert_eq!(sent.to.as_deref(), Some("bob@localhost"));
+    assert_eq!(sent.id.as_deref(), Some(id.as_str()));
+    assert_eq!(sent.origin_id.as_deref(), Some(id.as_str()));
+    println!("sent carbon: {sent:?}");
+
+    // The encrypted envelope must reach our other devices the same way.
+    let xml = format!("<env xmlns='urn:skylar:test:0' n='{t}'/>");
+    let pid = one
+        .session
+        .send_payload(
+            "bob@localhost",
+            &xml,
+            PayloadOptions {
+                store_hint: StoreHint::Store,
+                outbox: true,
+            },
+        )
+        .unwrap();
+    let payload = wait(&mut two.events, |e| e.kind == XmppEventKind::Payload && e.id.as_deref() == Some(pid.as_str())).await;
+    assert!(payload.carbon && payload.outgoing);
+    assert_eq!(payload.namespace.as_deref(), Some("urn:skylar:test:0"));
+
+    // Bob writes to resource one: resource two gets a received carbon.
+    let reply = format!("to resource one {t}");
+    bob.session.send_message(&one.jid, &reply).unwrap();
+    let live = wait(&mut one.events, |e| e.kind == XmppEventKind::Message && e.text.as_deref() == Some(reply.as_str())).await;
+    assert!(!live.carbon);
+    println!("live stanza id on one: {:?}", live.stanza_id);
+    let copy = wait(&mut two.events, |e| e.kind == XmppEventKind::Message && e.text.as_deref() == Some(reply.as_str())).await;
+    assert!(copy.carbon && !copy.outgoing, "{copy:?}");
+    assert!(copy.jid.unwrap().starts_with("bob@localhost"));
+}
+
+/// MAM with RSM paging: five messages, read back two at a time, then a
+/// catch-up from the first id.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_mam_paging_and_catch_up() {
+    let t = tag();
+    let alice = connect(config("alice@localhost", None)).await;
+    let mut bob = connect(config("bob@localhost", None)).await;
+    let start = now_ms().saturating_sub(2_000);
+    let mut ids = Vec::new();
+    for i in 0..5 {
+        ids.push(alice.session.send_message("bob@localhost", &format!("mam {t} #{i}")).unwrap());
+    }
+    for _ in 0..5 {
+        wait(&mut bob.events, |e| e.kind == XmppEventKind::Message && e.text.as_deref().is_some_and(|x| x.contains(&t))).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let mut texts = Vec::new();
+    let mut our_ids = Vec::new();
+    let mut after = None;
+    let mut pages = 0;
+    loop {
+        let page = alice
+            .session
+            .mam_query(MamQuery {
+                with: Some("bob@localhost".into()),
+                start_ms: Some(start),
+                after: after.clone(),
+                max: 2,
+                ..MamQuery::default()
+            })
+            .await
+            .unwrap();
+        pages += 1;
+        println!(
+            "page {pages}: {} messages, complete={}, first={:?}, last={:?}, count={:?}",
+            page.messages.len(),
+            page.complete,
+            page.first,
+            page.last,
+            page.count
+        );
+        assert!(page.messages.len() <= 2);
+        for m in &page.messages {
+            assert!(m.stanza_id.is_some(), "archive id on every result");
+            assert!(m.timestamp_ms.is_some());
+            if m.text.as_deref().is_some_and(|x| x.contains(&t)) {
+                assert!(m.outgoing, "alice's own messages");
+                texts.push(m.text.clone().unwrap());
+                our_ids.push(m.stanza_id.clone().unwrap());
+            }
+        }
+        if page.complete || page.messages.is_empty() {
+            break;
+        }
+        after = page.last;
+        assert!(pages < 20, "paging terminates");
+    }
+    assert_eq!(texts, (0..5).map(|i| format!("mam {t} #{i}")).collect::<Vec<_>>());
+    assert!(pages >= 3, "five messages in pages of two");
+
+    // The newest page, and a catch-up after the first of our messages.
+    let last = alice
+        .session
+        .mam_query(MamQuery {
+            with: Some("bob@localhost".into()),
+            before: Some(String::new()),
+            max: 2,
+            ..MamQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(last.messages.last().unwrap().text.as_deref(), Some(format!("mam {t} #4").as_str()));
+    let caught = alice.session.catch_up(Some(&our_ids[0]), 0).await.unwrap();
+    let caught_texts: Vec<_> = caught
+        .messages
+        .iter()
+        .filter_map(|m| m.text.clone())
+        .filter(|x| x.contains(&t))
+        .collect();
+    println!("catch-up got {} messages, complete={}", caught.messages.len(), caught.complete);
+    assert_eq!(caught_texts, (1..5).map(|i| format!("mam {t} #{i}")).collect::<Vec<_>>());
+    assert!(caught.complete);
+    assert_eq!(ids.len(), 5);
+}
+
+/// vCard set and get on alice, restoring her original vCard afterwards;
+/// bob sees the avatar hash change if he sees alice's presence.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_vcard_set_get_and_restore() {
+    let alice = connect(config("alice@localhost", None)).await;
+    let original = alice
+        .session
+        .send_iq(None, IqKind::Get, "<vCard xmlns='vcard-temp'/>", None)
+        .await;
+    println!("alice's vCard before: {:?}", original.as_ref().map(|o| o.as_ref().map(|x| x.len())));
+    let before = alice.session.get_vcard(None).await.unwrap();
+
+    let t = tag();
+    let card = VCard {
+        full_name: Some(format!("Alice Test {t}")),
+        nickname: Some("al".into()),
+        photo_type: Some("image/png".into()),
+        photo: Some(vec![0x89, b'P', b'N', b'G', 1, 2, 3]),
+    };
+    alice.session.set_vcard(card.clone()).await.unwrap();
+    assert_eq!(alice.session.get_vcard(None).await.unwrap(), card);
+    let bob = connect(config("bob@localhost", None)).await;
+    assert_eq!(bob.session.get_vcard(Some("alice@localhost")).await.unwrap(), card, "others read it");
+
+    // Restore exactly what was there.
+    let restore = match original {
+        Ok(Some(xml)) => xml,
+        _ => "<vCard xmlns='vcard-temp'/>".to_owned(),
+    };
+    alice.session.send_iq(None, IqKind::Set, &restore, None).await.unwrap();
+    assert_eq!(alice.session.get_vcard(None).await.unwrap(), before);
+}
+
+/// Block and unblock (with the pushes), leaving the blocklist as it was.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_block_and_unblock() {
+    let mut alice = connect(config("alice@localhost", None)).await;
+    let before = alice.session.blocklist().await.unwrap();
+    let spammer = format!("spam-{}@localhost", tag());
+    alice.session.block(std::slice::from_ref(&spammer)).await.unwrap();
+    let pushed = wait(&mut alice.events, |e| e.kind == XmppEventKind::Blocked).await;
+    assert_eq!(pushed.items, std::slice::from_ref(&spammer));
+    assert!(alice.session.blocklist().await.unwrap().contains(&spammer));
+    alice.session.unblock(std::slice::from_ref(&spammer)).await.unwrap();
+    let pushed = wait(&mut alice.events, |e| e.kind == XmppEventKind::Unblocked).await;
+    assert_eq!(pushed.items, std::slice::from_ref(&spammer));
+    assert_eq!(alice.session.blocklist().await.unwrap(), before);
+}
+
+/// Upload service discovery and a slot request (no upload).
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_upload_slot() {
+    let alice = connect(config("alice@localhost", None)).await;
+    let service = alice.session.upload_service().await.unwrap().expect("an upload service");
+    println!("upload service: {service:?}");
+    let slot = alice
+        .session
+        .request_upload_slot("skylar-test.bin", 1234, Some("application/octet-stream"))
+        .await
+        .unwrap();
+    println!("PUT {} ({} headers), GET {}", slot.put_url, slot.headers.len(), slot.get_url);
+    assert!(slot.put_url.starts_with("http"));
+    assert!(slot.get_url.contains("skylar-test.bin"));
+    if let Some(max) = service.max_file_size {
+        let err = alice.session.request_upload_slot("big.bin", max + 1, None).await.unwrap_err();
+        println!("too big: {err}");
+    }
+}
+
+/// Disco of the server, and of our own client through caps.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_disco_of_the_server_and_our_caps() {
+    let alice = connect(config("alice@localhost", None)).await;
+    let info = alice.session.disco_info(None, None).await.unwrap();
+    println!("server identities: {:?}", info.identities);
+    println!("server features: {:?}", info.features);
+    assert!(info.identities.iter().any(|i| i.category == "server"));
+    for f in ["urn:xmpp:carbons:2", "urn:xmpp:mam:2", "urn:xmpp:blocking", "jabber:iq:last"] {
+        println!("server supports {f}: {}", info.has_feature(f));
+    }
+    let items = alice.session.disco_items(None, None).await.unwrap();
+    println!("server items: {items:?}");
+
+    // Bob's client answers disco#info with what we support.
+    let bob = connect(config("bob@localhost", Some(format!("disco-{}", tag())))).await;
+    let theirs = alice.session.disco_info(Some(&bob.jid), None).await.unwrap();
+    for f in ["urn:xmpp:carbons:2", "urn:xmpp:message-correct:0", "urn:xmpp:reactions:0", "http://jabber.org/protocol/caps"] {
+        assert!(theirs.has_feature(f), "missing {f}");
+    }
+}
+
+/// Client state indication is accepted by the server (the stream keeps
+/// working after `<inactive/>` and `<active/>`).
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_client_state_indication() {
+    let alice = connect(config("alice@localhost", None)).await;
+    alice.session.set_client_active(false).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    alice.session.ping().await.unwrap();
+    alice.session.set_client_active(true).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    alice.session.ping().await.unwrap();
+}
+
+/// Corrections, replies, reactions and retractions reach the contact as
+/// their own events.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_message_features() {
+    let t = tag();
+    let alice = connect(config("alice@localhost", None)).await;
+    let mut bob = connect(config("bob@localhost", None)).await;
+    let original = alice.session.send_message("bob@localhost", &format!("typo {t}")).unwrap();
+    wait(&mut bob.events, |e| e.kind == XmppEventKind::Message && e.id.as_deref() == Some(original.as_str())).await;
+
+    alice.session.send_correction("bob@localhost", &original, &format!("fixed {t}")).unwrap();
+    let c = wait(&mut bob.events, |e| e.kind == XmppEventKind::Correction).await;
+    assert_eq!(c.ref_id.as_deref(), Some(original.as_str()));
+    assert_eq!(c.text, Some(format!("fixed {t}")));
+
+    alice
+        .session
+        .send_reply("bob@localhost", &format!("reply {t}"), &original, Some("alice@localhost"))
+        .unwrap();
+    let r = wait(&mut bob.events, |e| e.kind == XmppEventKind::Message && e.ref_id.is_some()).await;
+    assert_eq!(r.ref_id.as_deref(), Some(original.as_str()));
+    assert_eq!(r.text, Some(format!("reply {t}")));
+
+    alice.session.send_reaction("bob@localhost", &original, &["👍".into()]).unwrap();
+    let x = wait(&mut bob.events, |e| e.kind == XmppEventKind::Reaction).await;
+    assert_eq!(x.items, ["👍"]);
+
+    alice.session.send_retraction("bob@localhost", &original).unwrap();
+    let y = wait(&mut bob.events, |e| e.kind == XmppEventKind::Retraction).await;
+    assert_eq!(y.ref_id.as_deref(), Some(original.as_str()));
+}
