@@ -241,6 +241,29 @@ class FakeAccountApi implements AccountApi {
     );
   }
 
+  /// Phone (E.164) → JID of the accounts [lookupContacts] finds.
+  final accounts = <String, String>{};
+
+  /// Thrown by the next lookup (then cleared).
+  Object? lookupError;
+
+  @override
+  Future<List<ContactMatch>> lookupContacts(
+    String sessionToken,
+    List<String> phones,
+  ) async {
+    _check(sessionToken);
+    calls.add('lookup ${phones.join(',')}');
+    if (lookupError case final e?) {
+      lookupError = null;
+      throw e;
+    }
+    return [
+      for (final p in phones)
+        if (accounts[p] case final jid?) ContactMatch(phone: p, jid: jid),
+    ];
+  }
+
   @override
   KeyDirectory keyDirectory(String sessionToken) {
     _check(sessionToken);

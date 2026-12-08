@@ -208,6 +208,7 @@ class _ChatTile extends StatelessWidget {
                   title: chat.title,
                   group: chat.kind == ChatKind.group,
                   online: chat.peer?.online ?? false,
+                  image: chat.peer?.avatar,
                   radius: 24,
                 ),
                 const SizedBox(width: 12),

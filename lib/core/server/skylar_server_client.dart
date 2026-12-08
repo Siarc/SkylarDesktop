@@ -45,11 +45,23 @@ abstract interface class AccountApi {
   /// `POST /v2/calls/token`: a LiveKit token for [room].
   Future<CallJoinToken> callToken(String sessionToken, String room);
 
+  /// `POST /v2/contacts/lookup` (A8): which of [phones] (1 to
+  /// [maxLookupPhones] E.164 numbers) have a Skylar account, in the order
+  /// sent. Numbers without one, and our own, are left out. Over the hourly
+  /// limit it throws a [RateLimitedException] with `retryAfter`.
+  Future<List<ContactMatch>> lookupContacts(
+    String sessionToken,
+    List<String> phones,
+  );
+
   /// The key directory, authenticated as the device holding
   /// [sessionToken]. An empty token makes anonymous reads (section 3.3
   /// allows fetching without account credentials).
   KeyDirectory keyDirectory(String sessionToken);
 }
+
+/// Most numbers one `POST /v2/contacts/lookup` takes.
+const maxLookupPhones = 100;
 
 /// [AccountApi] over HTTP with package:http.
 class SkylarServerClient implements AccountApi {
@@ -197,6 +209,29 @@ class SkylarServerClient implements AccountApi {
           ),
         ),
       );
+
+  @override
+  Future<List<ContactMatch>> lookupContacts(
+    String sessionToken,
+    List<String> phones,
+  ) async {
+    if (phones.isEmpty) return const [];
+    if (phones.length > maxLookupPhones) {
+      throw ArgumentError('at most $maxLookupPhones numbers per lookup');
+    }
+    final json = _object(
+      await _send(
+        'POST',
+        '/contacts/lookup',
+        sessionToken: sessionToken,
+        body: {'phones': phones},
+      ),
+    );
+    return [
+      for (final m in json['matches'] as List? ?? const [])
+        ContactMatch.fromJson(m as Map<String, dynamic>),
+    ];
+  }
 
   @override
   KeyDirectory keyDirectory(String sessionToken) =>

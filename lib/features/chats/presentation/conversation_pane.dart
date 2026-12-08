@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../calls/application/call_controller.dart';
+import '../../contacts/application/contacts_controller.dart';
+import '../../contacts/presentation/contact_actions.dart';
 import '../application/chat_providers.dart';
 import '../domain/models.dart';
 import 'widgets.dart';
@@ -33,9 +35,13 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     if (old.chatId != widget.chatId) _markRead();
   }
 
-  void _markRead() => Future.microtask(
-    () => ref.read(chatRepositoryProvider).markRead(widget.chatId),
-  );
+  void _markRead() => Future.microtask(() {
+    ref.read(chatRepositoryProvider).markRead(widget.chatId);
+    // The peer's profile and "last seen", when not known yet.
+    final contacts = ref.read(contactsControllerProvider.notifier);
+    contacts.requestProfile(widget.chatId);
+    contacts.requestLastSeen(widget.chatId);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +112,10 @@ class _Header extends ConsumerWidget {
         ],
       ),
       Chat(kind: ChatKind.group) => Text(l10n.chatsMembers(chat.memberCount)),
+      _ when peer?.blocked ?? false => Text(
+        l10n.chatsBlockedNote,
+        key: const ValueKey('chat-blocked'),
+      ),
       _ when peer?.online ?? false => Text(
         l10n.chatsOnline,
         style: const TextStyle(color: SkylarColors.online),
@@ -128,6 +138,7 @@ class _Header extends ConsumerWidget {
             title: chat.title,
             group: chat.kind == ChatKind.group,
             online: peer?.online ?? false,
+            image: peer?.avatar,
             radius: 20,
           ),
           const SizedBox(width: 12),
@@ -177,6 +188,9 @@ class _Header extends ConsumerWidget {
               icon: const Icon(Icons.call_outlined),
               onPressed: () => _call(ref, video: false),
             ),
+            if (peer != null &&
+                ref.watch(contactsControllerProvider.select((s) => s.enabled)))
+              ContactMenuButton(jid: peer.jid, name: chat.title),
           ],
         ],
       ),

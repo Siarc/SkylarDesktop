@@ -6,6 +6,8 @@ import '../../features/account/application/account_controller.dart';
 import '../../features/calls/presentation/call_overlay.dart';
 import '../../features/chats/application/chat_providers.dart';
 import '../../features/chats/presentation/widgets.dart';
+import '../../features/contacts/application/contacts_controller.dart';
+import '../../features/contacts/presentation/presence_lifecycle.dart';
 import '../../features/linking/application/linking_controller.dart';
 import '../../features/xmpp/xmpp_controller.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -22,13 +24,15 @@ class HomeShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: CallOverlay(
-        child: Row(
-          children: [
-            _Sidebar(location: location),
-            VerticalDivider(width: 1, color: context.surfaces.border),
-            Expanded(child: child),
-          ],
+      body: PresenceLifecycle(
+        child: CallOverlay(
+          child: Row(
+            children: [
+              _Sidebar(location: location),
+              VerticalDivider(width: 1, color: context.surfaces.border),
+              Expanded(child: child),
+            ],
+          ),
         ),
       ),
     );
@@ -49,6 +53,9 @@ class _Sidebar extends ConsumerWidget {
             .value
             ?.fold<int>(0, (sum, c) => sum + c.unreadCount) ??
         0;
+    final requests = ref.watch(
+      contactsControllerProvider.select((s) => s.requests.length),
+    );
 
     return Container(
       width: 76,
@@ -65,6 +72,14 @@ class _Sidebar extends ConsumerWidget {
             selected: location.startsWith('/chats'),
             badge: unread,
             onTap: () => context.go('/chats'),
+          ),
+          _NavButton(
+            icon: Icons.people_outline_rounded,
+            selectedIcon: Icons.people_rounded,
+            label: l10n.navContacts,
+            selected: location.startsWith('/contacts'),
+            badge: requests,
+            onTap: () => context.go('/contacts'),
           ),
           _NavButton(
             icon: Icons.call_outlined,
@@ -162,6 +177,9 @@ class _SelfAvatar extends ConsumerWidget {
     final link = ref.watch(linkingControllerProvider);
     final xmpp = ref.watch(xmppControllerProvider);
     final account = ref.watch(accountControllerProvider);
+    final own = ref.watch(
+      contactsControllerProvider.select((s) => s.ownProfile),
+    );
     final name = switch (xmpp) {
       _ when account is AccountSignedIn => account.phone,
       XmppOnline(:final account) ||
@@ -188,7 +206,7 @@ class _SelfAvatar extends ConsumerWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          ChatAvatar(title: name, radius: 18),
+          ChatAvatar(title: own?.name ?? name, image: own?.avatar, radius: 18),
           PositionedDirectional(
             end: -2,
             bottom: -2,

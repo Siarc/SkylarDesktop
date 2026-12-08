@@ -234,3 +234,26 @@ class CallJoinToken {
     expiresAt: timeFromSeconds(json['expiresAt'] as num),
   );
 }
+
+/// One match from `POST /v2/contacts/lookup` (A8): a phone number that has
+/// a Skylar account, and that account's bare JID.
+class ContactMatch {
+  const ContactMatch({required this.phone, required this.jid});
+
+  /// E.164, as the server normalized it.
+  final String phone;
+  final String jid;
+
+  factory ContactMatch.fromJson(Map<String, dynamic> json) =>
+      ContactMatch(phone: json['phone'] as String, jid: json['jid'] as String);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ContactMatch && other.phone == phone && other.jid == jid;
+
+  @override
+  int get hashCode => Object.hash(phone, jid);
+
+  @override
+  String toString() => 'ContactMatch($phone, $jid)';
+}

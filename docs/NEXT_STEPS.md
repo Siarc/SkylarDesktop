@@ -86,7 +86,16 @@ Left from 3b: own other devices only see what they send through carbons (13); hi
 11. ~~Avatars and profiles~~ Done with vCard-temp (0054) and XEP-0153 avatar hashes in presence (`AvatarChanged`); `get_vcard`/`set_vcard` keep the vCard fields we do not edit. Chosen over XEP-0084 because the server's vCard support puts the avatar hash into our presence, so contacts learn about a new avatar without PEP notifications (+notify caps, per-node access models), and one request gets or sets name and photo together. Moving to XEP-0084 later only changes the core's `vcard` module.
 12. ~~Blocking (0191)~~ Done: `blocklist`, `block`, `unblock`, and `Blocked`/`Unblocked` pushes from all our devices.
 
-Left for 3c (app): replace the hard-coded dev contacts with the roster, a contact list with add/remove and subscription prompts, per-device presence and last seen in the UI, avatar display and an edit-profile screen, a blocked-contacts list in Settings.
+**3c app (done 2026-12-08, phone sign-in only)**: `lib/features/contacts/`.
+- `ContactsController` (Riverpod) fed by roster, presence, subscription, avatar and blocklist events; presence per device, "last seen" live when the last device leaves or from XEP-0012 when a chat or contact tile opens.
+- Contacts tab (sidebar, with a badge for requests): search, add by phone number (normalized like sign-in, `POST /v2/contacts/lookup` through `AccountController.lookupContacts`, 429 shown with the wait), then roster add + subscribe; "not on Skylar" otherwise. Incoming requests with Accept (approve + subscribe back) / Decline; a request from someone we added is approved at once. Remove, block and unblock from a contact's menu or the chat header.
+- Chats take title, photo, presence dot and last seen from contacts; tapping a contact opens its chat. Phone sign-in no longer seeds the dev contacts as chats; the developer password sign-in still does (and has no contacts feature).
+- Settings → Profile: own name and photo (file_selector, cropped and re-encoded to JPEG under 48 KiB with `image`) via `setVcard`. Others' profiles via `getVcard` after the roster loads, on `AvatarChanged`, and throttled (3 s) on presence updates, since a profile change re-sends presence. Memory cache only.
+- Own presence: available while the window is in front, away (and CSI inactive) when hidden or after 5 minutes without input.
+- Settings → Blocked contacts; messages from blocked contacts are dropped by the chat repository and hidden in the conversation.
+- English and Arabic strings. Tests: `test/contacts_controller_test.dart`, `test/contacts_screens_test.dart`, lookup in `test/skylar_server_client_test.dart`, blocking in `test/xmpp_chat_repository_test.dart`; `integration_test/contacts_test.dart` (two fresh phone accounts over the dev server).
+
+Left for 3c (app): run `integration_test/contacts_test.dart` against the dev server (written, not yet run); persist profiles and last seen with the local database (phase 4); rename contacts (roster name) in the UI; address-book import; show per-device presence details; the chat list's free-text "New chat" (JID) dialog is still there for the developer sign-in.
 
 **3d. Multi-device and history (protocol done 2026-12-08)**
 
@@ -94,7 +103,7 @@ Left for 3c (app): replace the hard-coded dev contacts with the roster, a contac
 14. ~~MAM with paging, catch-up, stanza ids~~ Done: `mam_query` (RSM `after`/`before`, newest page with `before: ""`) and `catch_up(after_id, limit)`; archive results come back in the page, not as live events. Every message event carries `stanza_id` (only when stamped by our own server), `origin_id` and the delay `timestamp_ms`.
 15. ~~Client state indication (0352)~~ Done: `set_client_active`, kept across reconnects and re-sent after resumption (small upstream change to send CSI nonzas, recorded in `SKYLAR_UPSTREAM.md`).
 
-Left for 3d (app): store the last `stanza_id` and call `catch_up` after a fresh session, deduplicate by stanza id, show sent carbons in the chat, page older history when scrolling up, call `set_client_active` from the window/app lifecycle. Envelope consumers must handle `carbon`/`outgoing` payloads (our own messages from other devices).
+Left for 3d (app): store the last `stanza_id` and call `catch_up` after a fresh session, deduplicate by stanza id, show sent carbons in the chat, page older history when scrolling up. (`set_client_active` from the app lifecycle is done with 3c own presence.) Envelope consumers must handle `carbon`/`outgoing` payloads (our own messages from other devices).
 
 **3e. Message features (protocol done 2026-12-08, plain XMPP)**
 

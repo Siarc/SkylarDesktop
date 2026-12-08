@@ -1,10 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../domain/models.dart';
 
-/// Gradient avatar with initials, optional group icon and presence dot.
+/// Gradient avatar with initials (or the [image]), optional group icon and
+/// presence dot.
 class ChatAvatar extends StatelessWidget {
   const ChatAvatar({
     super.key,
@@ -12,12 +15,16 @@ class ChatAvatar extends StatelessWidget {
     this.group = false,
     this.online = false,
     this.radius = 22,
+    this.image,
   });
 
   final String title;
   final bool group;
   final bool online;
   final double radius;
+
+  /// A profile photo, shown instead of the initials.
+  final Uint8List? image;
 
   static String initials(String title) {
     final words = title.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
@@ -42,7 +49,17 @@ class ChatAvatar extends StatelessWidget {
               gradient: SkylarColors.avatar(title),
             ),
             alignment: Alignment.center,
-            child: group
+            clipBehavior: image != null ? Clip.antiAlias : Clip.none,
+            child: image != null
+                ? Image.memory(
+                    image!,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  )
+                : group
                 ? Icon(Icons.groups_rounded, size: radius, color: Colors.white)
                 : Text(
                     initials(title),

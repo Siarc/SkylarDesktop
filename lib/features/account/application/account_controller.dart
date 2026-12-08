@@ -393,6 +393,18 @@ class AccountController extends Notifier<AccountState> {
     return _authed(() => _require().callToken(s.session.sessionToken, room));
   }
 
+  // --- contacts ------------------------------------------------------------
+
+  /// Which of [phones] (E.164, at most [maxLookupPhones]) have a Skylar
+  /// account (A8). A refused session signs out ([SessionEndedException]);
+  /// over the hourly limit it throws [RateLimitedException].
+  Future<List<ContactMatch>> lookupContacts(List<String> phones) {
+    final s = _signedIn();
+    return _authed(
+      () => _require().lookupContacts(s.session.sessionToken, phones),
+    );
+  }
+
   // --- internals -----------------------------------------------------------
 
   AccountApi _require() {
