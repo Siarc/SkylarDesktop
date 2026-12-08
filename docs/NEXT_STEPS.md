@@ -2,7 +2,8 @@
 
 ## Where we are
 - Modern UI shell in light and dark (sidebar, chat list, conversation, call stage, link screen, settings).
-- Developer sign-in to the local comm-sdk ejabberd (debug builds, `config/dev.json`). Chats run over XMPP (xmpp-rs / tokio-xmpp 6.0) in plain text, with server acks, delivery receipts, read markers and typing indicators.
+- Phone sign-in: chats between phone-signed-in accounts are end-to-end encrypted over XMPP (xmpp-rs / tokio-xmpp 6.0) in the Skylar envelope, with server acks, delivery receipts, read markers, typing indicators and call signals all inside it.
+- Developer sign-in to the local comm-sdk ejabberd (debug builds, `config/dev.json`): the same chats in plain text, labelled "Not encrypted" in the chat header.
 - LiveKit test calls (`livekit_client` 2.14.0) with dev-signed tokens, not encrypted yet.
 - Tests: `flutter test`, the integration tests against the dev servers (`integration_test/`), and the Rust tests (`cargo test -- --ignored` for the live ones).
 
@@ -67,13 +68,16 @@ Done so far: sign-in, automatic reconnect and XEP-0198 resumption with server ac
 
 Left from 3a: handling the `<conflict/>` stream error (two sessions with the same fixed resource can keep replacing each other), entity capabilities (XEP-0115), and checking the native build on Windows and Linux. The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
 
-**3b. Encrypted envelope**
+**3b. Encrypted envelope (done 2026-12-08)**
 
-The crypto side is done (2026-12-08, design in `docs/E2EE_ENVELOPE.md`): the envelope in the Rust core, the bridge calls and `E2eeService` in the app. What remains is wiring:
+Design in `docs/E2EE_ENVELOPE.md`: the envelope in the Rust core, the bridge calls and `E2eeService` in the app, now on the wire.
 
-7. ~~Send and receive custom payloads in general~~ Done (2026-12-08): `send_payload` sends one namespaced XML element (parsed and checked, core namespaces refused, 60 kB limit) to a bare or full JID with optional XEP-0334 store hints; payloads in registered namespaces arrive as `Payload` events. Call signals now go through it. Still to wire: send `<skylar-enc xmlns="urn:skylar:e2ee:0">` (base64, plus the EME, store hint and fallback body, design section 2). Outgoing: `E2eeService.encryptForUser(jid, content)` then send `EncryptedMessage.xml` to `jid`. Incoming: `E2eeService.decrypt(envelope, from: stanza from)`.
-8. Move receipts, typing, corrections and replies into the envelope (the content types exist: `receipt`, `displayed`, `typing`, `correction`, `text.replyTo`, `reaction`, `call`).
-   - ~~The keydir client as `PeerKeySource`; `E2eeService` the only owner of the DeviceKeys blob~~ Done (2026-12-08): `KeyDirectoryPeerKeySource`, `DeviceKeyMaintainer` (publish, rotate, refill one-time keys below 20 with batches of 100), `e2eeServiceProvider` (one service per signed-in account; sign-out clears its store). `integration_test/e2ee_keydir_test.dart` proves two real accounts exchanging envelopes through the real key directory. Left: sending them over XMPP from the chat repository.
+7. ~~Send and receive custom payloads in general~~ Done: `send_payload` sends one namespaced XML element (parsed and checked, core namespaces refused, 60 kB limit) to a bare or full JID with optional XEP-0334 store hints, and now an optional fixed fallback body and XEP-0380 EME element (`PayloadOptions.fallback_body`, `encryption_name`). A message carrying a registered payload never also becomes a plain chat message.
+8. ~~Chats, receipts, markers, typing and call signals inside the envelope~~ Done: `E2eeMessenger` (one per phone-signed-in account) registers `urn:skylar:e2ee:0`, encrypts with `encryptForUser` and sends `<skylar-enc>` to the peer's bare JID (design section 2), and decrypts every incoming envelope exactly once (deduplicated by stanza id, the core drops replays), replaying results to late listeners. `XmppChatRepository` routes the content: `text` (with `replyTo` stored), `receipt`, `displayed`, `typing`; `correction` updates the text ("edited"); `reaction` is received and ignored for now. Envelopes that fail show "Couldn't decrypt this message" and are logged (kind and device only). A changed safety number shows a banner in the chat and pauses sending until the user accepts (`trustNewIdentity`). No plaintext fallback: a message that can't be encrypted (no devices, no keys) shows as failed with the reason; plain-text stanzas arriving at an encrypted account are ignored. Call invite/accept/decline/cancel/hang-up go as `call` content (`EncryptedCallSignalChannel`); the plain `urn:skylar:call:0` path is only for the developer sign-in. Copies from our own other devices show as outgoing, which today only happens for notes to self (no carbons yet).
+   - ~~The keydir client as `PeerKeySource`; `E2eeService` the only owner of the DeviceKeys blob~~ Done (2026-12-08): `KeyDirectoryPeerKeySource`, `DeviceKeyMaintainer` (publish, rotate, refill one-time keys below 20 with batches of 100), `e2eeServiceProvider` (one service per signed-in account; sign-out clears its store).
+   - Tests: `test/xmpp_chat_e2ee_test.dart` (the repository and call channel through the real Rust core and an in-memory server), `integration_test/e2ee_keydir_test.dart` (the real key directory) and `integration_test/e2ee_chat_test.dart` (two fresh phone accounts chatting over ejabberd: text, receipt, read marker and reply, with no plaintext on the wire).
+
+Left from 3b: own other devices only see what they send through carbons (13); history from MAM (14); sending corrections, replies and reactions from the UI and showing reactions (3e); splitting envelopes larger than the 60 kB payload limit; safety-number display and verification; call seeds inside `call_inv` / `call_acc` (phase 2, now unblocked).
 
 **3c. Contacts and presence**
 
@@ -140,5 +144,5 @@ QR linking where the phone signs the device list, history transfer, a device pas
 - **Encrypted envelope, crypto side** (2026-12-08): one XMPP message per chat message for all of the peer's devices and the sender's own other devices. The content is padded and encrypted once; each device gets the key through its own v2 session, with a key commitment and a binding to the sender, conversation and recipient list. Up to 1,000 recipient devices, so group messages fan out per device with the same sessions. Session records keep 3 sessions per peer device, so simultaneous starts and reinstalls converge; a changed signing key is reported as "safety number changed". Bridge: `start_session`, `encrypt_envelope`, `envelope_info`, `decrypt_envelope`, `verify_peer_bundle`, `session_record_info`. App: `E2eeService` with typed content (`E2eeContent`), a `PeerKeySource` interface for the keydir client, and state in a debug-only file (memory in release). Tested in the core (tampering of every byte, wrong recipient, replay, missing session or bundle, devices added and removed, races, reinstalls, restarts, a 40-device fan-out), in the bridge, and in Dart through the real Rust library.
 
 ## Next up
-1. Wire the envelope: `<skylar-enc>` over XMPP (step 3b-7), the keydir client as `PeerKeySource` and bundle publishing, then receipts and typing inside the envelope (3b-8) and carbons (13). Then sealed sender, attachments, safety-number display, and the OS key store (phase 4) for keys and sessions.
+1. Carbons (13) and MAM (14) for the encrypted chats, then sealed sender, attachments, safety-number display, and the OS key store (phase 4) for keys and sessions.
 2. Phase 2: call invite/accept with real seeds and the 30–60 s rotation; raise the Windows/Linux key size with LiveKit.

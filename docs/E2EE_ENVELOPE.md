@@ -1,6 +1,6 @@
 # Skylar encrypted envelope (`urn:skylar:e2ee:0`)
 
-**Status:** first version, 2026-12-08. Implemented in the Rust core (`rust/skylar_core/src/v2/envelope.rs`), the bridge (`rust/skylar_bridge/src/api/e2ee.rs`) and the app (`lib/features/e2ee/`). Not yet on the wire: the XMPP transport (step 3b-7) and the key directory client are separate work.
+**Status:** first version, 2026-12-08. Implemented in the Rust core (`rust/skylar_core/src/v2/envelope.rs`), the bridge (`rust/skylar_bridge/src/api/e2ee.rs`) and the app (`lib/features/e2ee/`). On the wire since 2026-12-08 for phone-signed-in accounts: chat messages, delivery receipts, read markers, typing and call signals travel only inside it (`E2eeMessenger`, `XmppChatRepository`, `EncryptedCallSignalChannel`). The developer password sign-in (debug builds) stays in plain text and its chats say so.
 
 How one chat message reaches every device of the peer and the sender's own other devices, end-to-end encrypted, in one XMPP message.
 
@@ -29,9 +29,21 @@ How one chat message reaches every device of the peer and the sender's own other
 - `to` is the peer's bare JID (or the room's, later), never a full JID: the server delivers it to every online device of the peer and stores it for offline ones.
 - `type="chat"` for 1:1. Group messages will use `type="groupchat"` to the room.
 - `<encryption>` (XEP-0380) tells other clients what this is; `<store>` (XEP-0334) and the fallback `<body>` make the server archive (MAM) and forward it like any chat message. The body is a fixed string and says nothing about the content.
-- Receipts, read markers, typing, corrections, replies, reactions and call signals travel **inside** the envelope (section 5). The plaintext XEP elements for them disappear once step 3b-8 moves them (receipts would otherwise leak which message was read).
-- The sender's own other devices receive the same stanza as a sent carbon (XEP-0280, step 13) or from MAM. Until carbons are on, they hold their entry but never see the stanza.
+- Receipts, read markers, typing, corrections, replies, reactions and call signals travel **inside** the envelope (section 5), never as the plaintext XEP-0184, XEP-0333 or XEP-0085 elements (receipts would otherwise leak which message was read).
+- The sender's own other devices receive the same stanza as a sent carbon (XEP-0280, step 13) or from MAM. Until carbons are on, they hold their entry but never see the stanza; the only copies they get today are of messages sent to the own bare JID (notes to self), which show as outgoing.
 - The receiving app passes the stanza's `from` to `E2eeService.decrypt`; a sender account that differs from the envelope's is refused.
+- A receiver that registered `urn:skylar:e2ee:0` never sees the fallback body as a message: `skylar-xmpp-core` hands the message over as a `Payload` event only (and sends no plaintext receipt for it).
+
+How each content type is sent (`E2eeDelivery` in `lib/features/e2ee/application/e2ee_messenger.dart`). Every envelope carries the EME element.
+
+| Content | Hint (XEP-0334) | Fallback body | Outbox (re-sent until acked) |
+|---|---|---|---|
+| `text`, `correction`, `reaction` | `<store/>` | yes | yes |
+| `receipt`, `displayed` | `<no-permanent-store/>` (offline delivery, not archived) | no | yes |
+| `typing` | `<no-store/>` | no | no |
+| `call` | none (the server's rules: stored offline, shown as a missed call later) | no | no |
+
+So the server can tell a chat message from a control message by the body and hint, even though their content is hidden.
 
 ## 3. Binary format
 
@@ -168,7 +180,8 @@ Sealed sender (planned) would hide the sender from the server.
 
 ## 10. Open items
 
-- **Transport:** send and receive `<skylar-enc>` (step 3b-7); move receipts, typing, corrections and replies inside (3b-8); carbons (13) so own devices see sent messages.
+- **Transport:** done for 1:1 (3b). Left: carbons (13) so own devices see sent messages; MAM catch-up (14); showing reactions (received and ignored today) and sending corrections, replies and reactions from the UI (3e).
+- **Stanza limit:** `skylar-xmpp-core` refuses payloads over 60 kB, so a first message to very many new devices fails with a reason until envelopes are split (below).
 - **Large fan-outs:** an envelope over the server's stanza limit (many new sessions at once) should be split into several self-contained envelopes, each for a subset of devices.
 - **Post-quantum steps in groups:** in v2 a chain with a PQ step carries 2.3 KB per device until that device replies, so a busy group with silent members pays it on many messages. The v3 Triple Ratchet (SPQR chunks) removes it.
 - **Storage:** release builds keep sessions in memory only until the OS key store (phase 4); the "start a new session" marks are kept in memory only.
