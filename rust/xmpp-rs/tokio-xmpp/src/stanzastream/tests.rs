@@ -296,3 +296,14 @@ async fn drop_stanza_with_unparsable_payload_sm() {
         other => panic!("unexpected recv result on client side: {other:?}"),
     }
 }
+
+// Skylar addition (see SKYLAR_UPSTREAM.md): a connector that gives up by
+// dropping its slot ends the stream instead of panicking the worker.
+#[tokio::test]
+async fn aborted_reconnect_ends_the_stream() {
+    let mut stream = StanzaStream::new(Box::new(|_, slot| drop(slot)), 16);
+    let next = tokio::time::timeout(Duration::from_secs(5), stream.next())
+        .await
+        .expect("stream ends instead of hanging");
+    assert!(next.is_none());
+}

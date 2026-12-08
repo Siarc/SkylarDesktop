@@ -546,7 +546,13 @@ impl StanzaStreamWorker {
                             }
                         }
                         WorkerEvent::ReconnectAborted => {
-                            panic!("Backend was unable to handle reconnect request.");
+                            // Skylar change (see SKYLAR_UPSTREAM.md): a
+                            // connector that gives up (authentication
+                            // rejected, or the stream is being closed while
+                            // reconnecting) ends the stream instead of
+                            // panicking.
+                            log::debug!("Reconnect aborted by the connector. Ending the stream.");
+                            break;
                         }
                     }
                 },

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>>
 abstract class XmppSession implements RustOpaqueInterface {
@@ -20,8 +20,22 @@ abstract class XmppSession implements RustOpaqueInterface {
   factory XmppSession({required XmppConfig config}) =>
       RustLib.instance.api.crateApiXmppXmppSessionNew(config: config);
 
+  /// Unacked outgoing messages, to persist (see `OutboxChanged`).
+  List<OutboxEntry> outbox();
+
   /// XEP-0199 ping to the server. Returns the round trip in milliseconds.
   Future<BigInt> ping();
+
+  /// Call when the OS reports a network change: retries at once when
+  /// offline; when online, checks the link and reconnects if it is dead.
+  void reconnectNow();
+
+  /// Delivers payloads in `ns` as `Payload` events from now on.
+  void registerPayloadNamespace({required String ns});
+
+  /// Hands back unacked messages from a previous run (before `events()`,
+  /// or later).
+  void restoreOutbox({required List<OutboxEntry> entries});
 
   /// Sends a call signal (ring, accept, decline, cancel, hang-up) and
   /// returns its message id. `payload` arrives unchanged as the `text` of a
@@ -36,10 +50,111 @@ abstract class XmppSession implements RustOpaqueInterface {
   /// before it was displayed.
   void sendDisplayed({required String to, required String id});
 
+  /// IQ request; returns the result payload as XML (null when empty).
+  /// Throws on an error reply, a timeout (`timeout_ms`, default 15 s) or a
+  /// closed session. `to: null` addresses our own account.
+  Future<String?> sendIq({
+    String? to,
+    required IqKind kind,
+    required String payloadXml,
+    int? timeoutMs,
+  });
+
   /// Sends a plain (unencrypted) chat message and returns its id. Dev and
   /// testing only until the Skylar envelope exists. Progress arrives as
   /// `Acked`, `Delivered` and `Displayed` events carrying this id.
   String sendMessage({required String to, required String body});
+
+  /// Sends a custom payload (one namespaced XML element) to a bare or full
+  /// JID and returns the message id. Throws if the XML is invalid or uses
+  /// a namespace the core manages.
+  String sendPayload({
+    required String to,
+    required String xml,
+    required PayloadOptions options,
+  });
+
+  void unregisterPayloadNamespace({required String ns});
+}
+
+/// `get` reads, `set` changes.
+enum IqKind { get_, set_ }
+
+/// One unacknowledged outgoing message, to persist across restarts.
+class OutboxEntry {
+  final String id;
+  final String to;
+
+  /// The complete `<message/>` stanza as XML.
+  final String stanza;
+
+  /// When it was first queued, in Unix milliseconds.
+  final BigInt createdMs;
+  final int attempts;
+
+  const OutboxEntry({
+    required this.id,
+    required this.to,
+    required this.stanza,
+    required this.createdMs,
+    required this.attempts,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      to.hashCode ^
+      stanza.hashCode ^
+      createdMs.hashCode ^
+      attempts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OutboxEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          to == other.to &&
+          stanza == other.stanza &&
+          createdMs == other.createdMs &&
+          attempts == other.attempts;
+}
+
+/// How to send a custom payload.
+class PayloadOptions {
+  final StoreHint storeHint;
+
+  /// Keep it in the outbox until the server acks it (re-sent after a
+  /// fresh session or a restart). Off for time-critical signals.
+  final bool outbox;
+
+  const PayloadOptions({required this.storeHint, required this.outbox});
+
+  @override
+  int get hashCode => storeHint.hashCode ^ outbox.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayloadOptions &&
+          runtimeType == other.runtimeType &&
+          storeHint == other.storeHint &&
+          outbox == other.outbox;
+}
+
+/// XEP-0334 message processing hint for a payload message.
+enum StoreHint {
+  /// The server's own rules.
+  none,
+
+  /// Store even without a body (offline storage and archive).
+  store,
+
+  /// Never store; online resources only.
+  noStore,
+
+  /// Offline delivery, but not in the archive.
+  noPermanentStore,
 }
 
 /// How to reach and sign in to the server.
@@ -66,12 +181,28 @@ class XmppConfig {
   final String host;
   final int port;
 
-  /// Plain TCP without STARTTLS. Only for the local dev server, which has a
+  /// Plain TCP without TLS. Only for the local dev server, which has a
   /// self-signed certificate. Never enable against a real server.
   final bool allowPlaintext;
 
   /// Give up if the first sign-in has not completed within this time.
   final int connectTimeoutSecs;
+
+  /// TLS from the first byte (XEP-0368, usually port 5223) instead of
+  /// STARTTLS. Cannot be combined with `allow_plaintext`.
+  final bool directTls;
+
+  /// Pinned server keys (SHA-256 of the certificate's SubjectPublicKeyInfo,
+  /// base64 or hex). When not empty, only a certificate with one of these
+  /// keys is accepted and the OS trust store is not used.
+  final List<String> tlsPins;
+
+  /// Time to wait for an IQ reply; 0 means 15 s.
+  final int iqTimeoutSecs;
+
+  /// Namespaces whose message payloads arrive as `payload` events from the
+  /// first moment of the session.
+  final List<String> payloadNamespaces;
 
   const XmppConfig({
     required this.jid,
@@ -82,6 +213,10 @@ class XmppConfig {
     required this.port,
     required this.allowPlaintext,
     required this.connectTimeoutSecs,
+    required this.directTls,
+    required this.tlsPins,
+    required this.iqTimeoutSecs,
+    required this.payloadNamespaces,
   });
 
   @override
@@ -93,7 +228,11 @@ class XmppConfig {
       host.hashCode ^
       port.hashCode ^
       allowPlaintext.hashCode ^
-      connectTimeoutSecs.hashCode;
+      connectTimeoutSecs.hashCode ^
+      directTls.hashCode ^
+      tlsPins.hashCode ^
+      iqTimeoutSecs.hashCode ^
+      payloadNamespaces.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -107,7 +246,11 @@ class XmppConfig {
           host == other.host &&
           port == other.port &&
           allowPlaintext == other.allowPlaintext &&
-          connectTimeoutSecs == other.connectTimeoutSecs;
+          connectTimeoutSecs == other.connectTimeoutSecs &&
+          directTls == other.directTls &&
+          tlsPins == other.tlsPins &&
+          iqTimeoutSecs == other.iqTimeoutSecs &&
+          payloadNamespaces == other.payloadNamespaces;
 }
 
 /// Flat event struct (rather than an enum with data) so the Dart side needs
@@ -120,6 +263,9 @@ class XmppEvent {
   final bool resumed;
   final bool available;
 
+  /// The payload namespace (`Payload` events only).
+  final String? namespace;
+
   const XmppEvent({
     required this.kind,
     this.jid,
@@ -127,6 +273,7 @@ class XmppEvent {
     this.text,
     required this.resumed,
     required this.available,
+    this.namespace,
   });
 
   @override
@@ -136,7 +283,8 @@ class XmppEvent {
       id.hashCode ^
       text.hashCode ^
       resumed.hashCode ^
-      available.hashCode;
+      available.hashCode ^
+      namespace.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -148,11 +296,13 @@ class XmppEvent {
           id == other.id &&
           text == other.text &&
           resumed == other.resumed &&
-          available == other.available;
+          available == other.available &&
+          namespace == other.namespace;
 }
 
 enum XmppEventKind {
-  /// Connecting, or reconnecting after the link dropped.
+  /// Connecting, or reconnecting after the link dropped. `text`, when set,
+  /// says why the last attempt failed and when the next one follows.
   connecting,
 
   /// Signed in. `jid` is the full bound JID (its resource is
@@ -160,7 +310,8 @@ enum XmppEventKind {
   /// dropped stream was resumed (XEP-0198) rather than started fresh.
   online,
 
-  /// The first sign-in failed; `text` says why. The session has stopped.
+  /// The first sign-in did not complete in time, or the config is invalid;
+  /// `text` says why. The session has stopped.
   connectFailed,
 
   /// A chat message with a body arrived. `jid` is the sender, `id` the
@@ -182,17 +333,35 @@ enum XmppEventKind {
   /// `paused`, `active`, `inactive` or `gone` (XEP-0085).
   chatState,
 
-  /// Our message `id` could not be delivered: sending failed locally, or
-  /// the server bounced it (`type="error"`).
+  /// Our message `id` could not be delivered: sending failed locally, the
+  /// server bounced it, or the outbox gave up on it.
   sendFailed,
 
   /// A contact's presence changed. `jid` is the contact.
   presence,
 
-  /// The session ended after `close()`.
+  /// The session ended. Always the last event.
   closed,
 
   /// A call signal arrived from `jid`; `text` is its payload, exactly as
   /// sent with `send_call_signal`.
   callSignal,
+
+  /// The server rejected the password or token, at the first sign-in or
+  /// any later reconnect (revoked device). `text` says why. The session
+  /// stops; sign in again with new credentials.
+  authFailed,
+
+  /// The connection is unstable (`text` says why); the session goes on.
+  unstable,
+
+  /// Stable again after `Unstable`.
+  stable,
+
+  /// A custom payload in a registered namespace: `jid` sender, `id`
+  /// message id, `namespace`, and `text` the element as XML.
+  payload,
+
+  /// The outbox changed; read `outbox()` to persist it.
+  outboxChanged,
 }

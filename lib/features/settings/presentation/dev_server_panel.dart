@@ -40,10 +40,18 @@ class _DevServerPanelState extends ConsumerState<DevServerPanel> {
     final online = state is XmppOnline;
 
     final (String status, Color color) = switch (state) {
-      XmppOnline(:final boundJid) => ('Online as $boundJid', Colors.green),
-      XmppConnecting(:final reconnecting) => (
-        reconnecting ? 'Reconnecting…' : 'Connecting…',
+      XmppOnline(:final boundJid, :final unstable?) => (
+        'Online as $boundJid, unstable: $unstable',
         Colors.orange,
+      ),
+      XmppOnline(:final boundJid) => ('Online as $boundJid', Colors.green),
+      XmppConnecting(:final reconnecting, :final lastError) => (
+        [reconnecting ? 'Reconnecting…' : 'Connecting…', ?lastError].join(' '),
+        Colors.orange,
+      ),
+      XmppAuthFailed(:final message) => (
+        'Credentials rejected: $message',
+        theme.colorScheme.error,
       ),
       XmppFailed(:final message) => (message, theme.colorScheme.error),
       XmppOffline() => ('Not signed in', theme.colorScheme.outline),
@@ -62,6 +70,13 @@ class _DevServerPanelState extends ConsumerState<DevServerPanel> {
             TextButton(
               onPressed: online ? _ping : null,
               child: const Text('Ping'),
+            ),
+            TextButton(
+              onPressed: state is XmppOnline || state is XmppConnecting
+                  ? () =>
+                        ref.read(xmppControllerProvider.notifier).reconnectNow()
+                  : null,
+              child: const Text('Reconnect'),
             ),
           ],
         ),

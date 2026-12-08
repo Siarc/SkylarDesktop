@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:skylar_desktop/features/account/application/account_controller.dart';
 import 'package:skylar_desktop/features/account/data/session_store.dart';
 import 'package:skylar_desktop/features/e2ee/data/device_keys.dart';
+import 'package:skylar_desktop/features/xmpp/outbox_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
+import 'package:skylar_desktop/src/rust/api/xmpp.dart' as rust;
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
 const testDeviceId = 'desktop-0123456789ab';
@@ -300,11 +302,13 @@ class FakeXmppClient implements XmppClient {
         text: text,
         resumed: false,
         available: false,
+        namespace: null,
       );
 
   @override
   Stream<XmppEvent> events() {
     scheduleMicrotask(() {
+      if (_events.isClosed) return;
       if (rejectedTokens.contains(config.token)) {
         _events.add(
           _event(XmppEventKind.connectFailed, text: 'not-authorized'),
@@ -335,6 +339,26 @@ class FakeXmppClient implements XmppClient {
 
   @override
   Future<int> ping() async => 1;
+
+  @override
+  String sendPayload({
+    required String to,
+    required String xml,
+    rust.StoreHint storeHint = rust.StoreHint.none,
+    bool outbox = true,
+  }) => 'p1';
+
+  @override
+  void registerPayloadNamespace(String ns) {}
+
+  @override
+  void reconnectNow() {}
+
+  @override
+  List<rust.OutboxEntry> outbox() => const [];
+
+  @override
+  void restoreOutbox(List<rust.OutboxEntry> entries) {}
 
   @override
   void close() {
@@ -373,7 +397,11 @@ class AccountTestRig {
       port: 5222,
       domain: 'localhost',
       plaintext: true,
+      directTls: false,
+      pins: const <String>[],
     )),
+    outboxStoreProvider.overrideWithValue(MemoryOutboxStore()),
+    networkChangesProvider.overrideWithValue(const Stream<Object?>.empty()),
     xmppClientFactoryProvider.overrideWithValue((config) {
       final client = FakeXmppClient(config, rejectedTokens);
       clients.add(client);

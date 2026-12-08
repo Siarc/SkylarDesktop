@@ -36,6 +36,25 @@ abstract final class DevConfig {
       enabled &&
       bool.fromEnvironment('SKYLAR_XMPP_PLAINTEXT', defaultValue: true);
 
+  /// Direct TLS (XEP-0368, usually port 5223) instead of STARTTLS. Ignored
+  /// when [xmppAllowPlaintext] is set.
+  static const xmppDirectTls =
+      enabled && bool.fromEnvironment('SKYLAR_XMPP_DIRECT_TLS');
+
+  /// Pinned server keys, comma-separated: SHA-256 of the certificate's
+  /// SubjectPublicKeyInfo in base64 (see rust/xmpp-rs/skylar-xmpp-core
+  /// tls.rs for the openssl command). Lets the app trust the dev server's
+  /// self-signed certificate without plaintext. A pin is public, not a
+  /// secret.
+  static const _xmppTlsPins = enabled
+      ? String.fromEnvironment('SKYLAR_XMPP_TLS_PINS')
+      : '';
+
+  static List<String> get xmppTlsPins => [
+    for (final pin in _xmppTlsPins.split(','))
+      if (pin.trim().isNotEmpty) pin.trim(),
+  ];
+
   static const _livekitUrl = enabled
       ? String.fromEnvironment('SKYLAR_LIVEKIT_URL')
       : '';

@@ -1,16 +1,37 @@
 import '../../src/rust/api/xmpp.dart' as rust;
 
-export '../../src/rust/api/xmpp.dart' show XmppConfig, XmppEvent, XmppEventKind;
+export '../../src/rust/api/xmpp.dart'
+    show
+        OutboxEntry,
+        PayloadOptions,
+        StoreHint,
+        XmppConfig,
+        XmppEvent,
+        XmppEventKind;
 
 /// The XMPP connection as the app sees it. [RustXmppClient] is the real one
-/// (tokio-xmpp in rust/skylar_bridge); tests substitute a fake.
+/// (skylar-xmpp-core through rust/skylar_bridge); tests substitute a fake.
 abstract interface class XmppClient {
   /// Starts connecting. Call once.
   Stream<rust.XmppEvent> events();
 
   /// Plain-text chat message. Returns its id; progress arrives as `acked`,
-  /// `delivered` and `displayed` events with that id.
+  /// `delivered` and `displayed` events with that id. It stays in the
+  /// outbox until the server acks it.
   String sendMessage({required String to, required String body});
+
+  /// Custom payload: [xml] is one element in the app's own namespace, sent
+  /// in a body-less message to a bare or full JID. Returns the message id.
+  /// Throws when the XML is invalid or uses a namespace the core manages.
+  String sendPayload({
+    required String to,
+    required String xml,
+    rust.StoreHint storeHint = rust.StoreHint.none,
+    bool outbox = true,
+  });
+
+  /// Delivers payloads in [ns] as `payload` events from now on.
+  void registerPayloadNamespace(String ns);
 
   /// Call signal (ring, accept, decline, cancel, hang-up). [payload] arrives
   /// unchanged as the `text` of a `callSignal` event. Returns its id.
@@ -24,6 +45,16 @@ abstract interface class XmppClient {
 
   /// Server round trip in milliseconds.
   Future<int> ping();
+
+  /// The OS reported a network change: retry at once when offline, or check
+  /// the link and reconnect if it is dead.
+  void reconnectNow();
+
+  /// Unacked outgoing messages (changes arrive as `outboxChanged`).
+  List<rust.OutboxEntry> outbox();
+
+  /// Unacked messages from a previous run; call before [events].
+  void restoreOutbox(List<rust.OutboxEntry> entries);
 
   void close();
 }
@@ -44,6 +75,22 @@ class RustXmppClient implements XmppClient {
       _session.sendMessage(to: to, body: body);
 
   @override
+  String sendPayload({
+    required String to,
+    required String xml,
+    rust.StoreHint storeHint = rust.StoreHint.none,
+    bool outbox = true,
+  }) => _session.sendPayload(
+    to: to,
+    xml: xml,
+    options: rust.PayloadOptions(storeHint: storeHint, outbox: outbox),
+  );
+
+  @override
+  void registerPayloadNamespace(String ns) =>
+      _session.registerPayloadNamespace(ns: ns);
+
+  @override
   String sendCallSignal({required String to, required String payload}) =>
       _session.sendCallSignal(to: to, payload: payload);
 
@@ -57,6 +104,16 @@ class RustXmppClient implements XmppClient {
 
   @override
   Future<int> ping() async => (await _session.ping()).toInt();
+
+  @override
+  void reconnectNow() => _session.reconnectNow();
+
+  @override
+  List<rust.OutboxEntry> outbox() => _session.outbox();
+
+  @override
+  void restoreOutbox(List<rust.OutboxEntry> entries) =>
+      _session.restoreOutbox(entries: entries);
 
   @override
   void close() => _session.close();

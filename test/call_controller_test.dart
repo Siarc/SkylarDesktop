@@ -27,6 +27,7 @@ class FakeCallTransport implements XmppCallTransport {
       text: signal.encode(),
       resumed: false,
       available: false,
+      namespace: null,
     ),
   );
 }

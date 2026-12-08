@@ -1,4 +1,4 @@
-# Skylar Desktop plan (updated 2026-12-07)
+# Skylar Desktop plan (updated 2026-12-08)
 
 ## Where we are
 - Modern UI shell in light and dark (sidebar, chat list, conversation, call stage, link screen, settings).
@@ -57,19 +57,21 @@ All of this goes into `rust/xmpp-rs/skylar-xmpp-core`, so Android and iOS get it
 
 Done so far: sign-in, automatic reconnect and XEP-0198 resumption with server acks, basic presence, 1:1 text with receipts (0184), read markers (0333) and typing (0085), call signals, ping (0199).
 
-**3a. Foundations (cheap, needed by everything else)**
-1. Answer every incoming request from the server (server pings, disco#info), with an error reply for anything unsupported, as XMPP requires.
-2. A general request/reply API with a timeout on every request (only ping has one today).
-3. Detect a wrong or revoked password at any time, not only on the first sign-in, and stop retrying.
-4. Reconnect jitter, "reconnect now" when the OS reports a network change, and a "connection unstable" signal for the UI.
-5. After a fresh (not resumed) session, re-send messages the server never acked; keep unsent messages across app restarts.
-6. Pinned server certificate, and direct TLS (XEP-0368) as an option.
+**3a. Foundations (done 2026-12-08)**
+1. ~~Answer every incoming request from the server~~ Done: ping, disco#info (identity client/pc and the features the session supports), `service-unavailable` for anything else, through an IQ router that later features (roster, carbons, MAM, MUC, upload) plug into as modules.
+2. ~~A general request/reply API with a timeout on every request~~ Done: `send_iq` with a 15 s default timeout (configurable), typed errors (timeout, stanza error, closed, invalid); ping uses it.
+3. ~~Detect a wrong or revoked password at any time~~ Done: an `AuthFailed` event with the reason, on the first sign-in or any later reconnect, and the retry loop stops (upstream #163 solved in the core with our own reconnect loop, plus one small recorded upstream fix). The app shows `XmppAuthFailed`.
+4. ~~Reconnect jitter, "reconnect now", "connection unstable"~~ Done: exponential backoff with jitter (1 s up to 60 s), `reconnect_now()` called on OS network changes (connectivity_plus on macOS, Windows, Linux), `Unstable`/`Stable` events (acks or replies 10 s late, or 3 drops in 2 minutes). Shown in the sidebar and the dev panel.
+5. ~~Re-send unacked messages, keep them across restarts~~ Done: stable ids, re-send after a fresh session, receivers drop duplicates by id. The core exposes the outbox and accepts a restored one. Debug builds keep it in a file in the app support directory; release builds keep it in memory only until the envelope and the encrypted database exist (phase 4).
+6. ~~Pinned server certificate, and direct TLS~~ Done: optional SPKI SHA-256 pins (`SKYLAR_XMPP_TLS_PINS`) and direct TLS on 5223 (`SKYLAR_XMPP_DIRECT_TLS`). Pins check the leaf certificate only.
+
+Left from 3a: handling the `<conflict/>` stream error (two sessions with the same fixed resource can keep replacing each other), entity capabilities (XEP-0115), and checking the native build on Windows and Linux. The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
 
 **3b. Encrypted envelope**
 
 The crypto side is done (2026-12-08, design in `docs/E2EE_ENVELOPE.md`): the envelope in the Rust core, the bridge calls and `E2eeService` in the app. What remains is wiring:
 
-7. Send and receive custom payloads in general (only call signals exist today), for the Skylar encrypted envelope: `<skylar-enc xmlns="urn:skylar:e2ee:0">` with base64, plus the EME, store hint and fallback body (design section 2). Outgoing: `E2eeService.encryptForUser(jid, content)` then send `EncryptedMessage.xml` to `jid`. Incoming: `E2eeService.decrypt(envelope, from: stanza from)`.
+7. ~~Send and receive custom payloads in general~~ Done (2026-12-08): `send_payload` sends one namespaced XML element (parsed and checked, core namespaces refused, 60 kB limit) to a bare or full JID with optional XEP-0334 store hints; payloads in registered namespaces arrive as `Payload` events. Call signals now go through it. Still to wire: send `<skylar-enc xmlns="urn:skylar:e2ee:0">` (base64, plus the EME, store hint and fallback body, design section 2). Outgoing: `E2eeService.encryptForUser(jid, content)` then send `EncryptedMessage.xml` to `jid`. Incoming: `E2eeService.decrypt(envelope, from: stanza from)`.
 8. Move receipts, typing, corrections and replies into the envelope (the content types exist: `receipt`, `displayed`, `typing`, `correction`, `text.replyTo`, `reaction`, `call`).
    - Also: the keydir client implements `PeerKeySource` (device list, bundle with `claim=1` / `claim=0`) and publishes through `E2eeService.createDeviceKeys` / `updateDeviceKeys`, so the service stays the only owner of the DeviceKeys blob.
 

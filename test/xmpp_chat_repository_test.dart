@@ -21,6 +21,7 @@ class FakeTransport implements XmppChatTransport {
           text: text,
           resumed: false,
           available: kind == XmppEventKind.presence,
+          namespace: null,
         ),
       );
 
@@ -170,5 +171,29 @@ void main() {
     await tick();
     msgs = await repo.watchMessages('bob@localhost').first;
     expect(msgs.single.status, MessageStatus.delivered);
+  });
+
+  test('a re-sent message with the same id is shown once', () async {
+    for (var i = 0; i < 2; i++) {
+      transport.emit(
+        XmppEventKind.message,
+        jid: 'bob@localhost/x',
+        id: 'b1',
+        text: 'once',
+      );
+    }
+    transport.emit(
+      XmppEventKind.message,
+      jid: 'tonmoy@localhost/x',
+      id: 'b1',
+      text: 'same id, other chat',
+    );
+    await tick();
+    expect(await repo.watchMessages('bob@localhost').first, hasLength(1));
+    expect(await repo.watchMessages('tonmoy@localhost').first, hasLength(1));
+    final bob = (await repo.watchChats().first).firstWhere(
+      (c) => c.id == 'bob@localhost',
+    );
+    expect(bob.unreadCount, 1);
   });
 }

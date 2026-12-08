@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/dev_config.dart';
+import 'outbox_store.dart';
 import 'xmpp_client.dart';
 
 sealed class XmppState {
@@ -14,20 +16,44 @@ class XmppOffline extends XmppState {
 }
 
 class XmppConnecting extends XmppState {
-  const XmppConnecting(this.account, {this.reconnecting = false});
+  const XmppConnecting(
+    this.account, {
+    this.reconnecting = false,
+    this.lastError,
+  });
   final String account;
   final bool reconnecting;
+
+  /// Why the last attempt failed and when the next one follows, if known.
+  final String? lastError;
 }
 
 class XmppOnline extends XmppState {
-  const XmppOnline({required this.account, required this.boundJid});
+  const XmppOnline({
+    required this.account,
+    required this.boundJid,
+    this.unstable,
+  });
   final String account;
   final String boundJid;
+
+  /// Set while the connection is unstable (late server acks or replies, or
+  /// repeated drops): why. Null when stable.
+  final String? unstable;
 }
 
 class XmppFailed extends XmppState {
   const XmppFailed(this.message);
   final String message;
+}
+
+/// The server rejected the password or device token, on the first sign-in
+/// or on a later reconnect (device unlinked, token revoked, password
+/// changed). The session has stopped; the app must sign in again with new
+/// credentials instead of retrying.
+class XmppAuthFailed extends XmppFailed {
+  const XmppAuthFailed(super.message, {required this.account});
+  final String account;
 }
 
 /// One line in the connection log shown in Settings.
@@ -39,22 +65,45 @@ class XmppLogEntry {
 
 /// Where to connect. Defaults to the dev server from [DevConfig]; null when
 /// none is configured.
-typedef XmppServer = ({String host, int port, String domain, bool plaintext});
+typedef XmppServer = ({
+  String host,
+  int port,
+  String domain,
+  bool plaintext,
+  bool directTls,
+  List<String> pins,
+});
 
 final xmppServerProvider = Provider<XmppServer?>((ref) {
   final host = DevConfig.xmppHost;
   if (host == null) return null;
+  final plaintext = DevConfig.xmppAllowPlaintext;
   return (
     host: host,
     port: DevConfig.xmppPort,
     domain: DevConfig.xmppDomain,
-    plaintext: DevConfig.xmppAllowPlaintext,
+    plaintext: plaintext,
+    // TLS settings only matter without plaintext.
+    directTls: !plaintext && DevConfig.xmppDirectTls,
+    pins: plaintext ? const <String>[] : DevConfig.xmppTlsPins,
   );
 });
 
 final xmppClientFactoryProvider = Provider<XmppClientFactory>(
   (ref) => RustXmppClient.new,
 );
+
+/// OS network changes (interface up/down, Wi-Fi switch). connectivity_plus
+/// covers macOS, Windows and Linux (NetworkManager); each change makes the
+/// session reconnect at once instead of waiting for timeouts.
+final networkChangesProvider = Provider<Stream<Object?>>((ref) {
+  try {
+    return Connectivity().onConnectivityChanged.handleError((Object _) {});
+  } catch (_) {
+    // No connectivity service (e.g. Linux without NetworkManager).
+    return const Stream.empty();
+  }
+});
 
 final xmppControllerProvider = NotifierProvider<XmppController, XmppState>(
   XmppController.new,
@@ -101,12 +150,34 @@ abstract interface class XmppCallTransport {
   void sendCallSignal({required String to, required String payload});
 }
 
+/// Custom payloads (the Skylar encrypted envelope uses this).
+abstract interface class XmppPayloadTransport {
+  /// Every event from the current session; payloads arrive as
+  /// [XmppEventKind.payload] with `namespace` and `text` (the XML).
+  Stream<XmppEvent> get events;
+
+  /// Sends one namespaced XML element; returns the message id.
+  String sendPayload({
+    required String to,
+    required String xml,
+    StoreHint storeHint = StoreHint.none,
+    bool outbox = true,
+  });
+
+  /// Delivers payloads in [ns] as events, in this and every later session.
+  void registerPayloadNamespace(String ns);
+}
+
 class XmppController extends Notifier<XmppState>
-    implements XmppChatTransport, XmppCallTransport {
+    implements XmppChatTransport, XmppCallTransport, XmppPayloadTransport {
   XmppClient? _client;
   StreamSubscription<XmppEvent>? _sub;
+  StreamSubscription<Object?>? _network;
   Completer<String>? _pendingSignIn;
   final _events = StreamController<XmppEvent>.broadcast();
+
+  /// Payload namespaces the app registered; every session starts with them.
+  final Set<String> _payloadNamespaces = {};
 
   /// Events of the current session, replayed to late subscribers. The chat
   /// repository starts listening only once the chat screen opens, after
@@ -163,15 +234,36 @@ class XmppController extends Notifier<XmppState>
   void sendDisplayed({required String to, required String id}) =>
       _connected().sendDisplayed(to: to, id: id);
 
+  @override
+  String sendPayload({
+    required String to,
+    required String xml,
+    StoreHint storeHint = StoreHint.none,
+    bool outbox = true,
+  }) => _connected().sendPayload(
+    to: to,
+    xml: xml,
+    storeHint: storeHint,
+    outbox: outbox,
+  );
+
+  @override
+  void registerPayloadNamespace(String ns) {
+    if (_payloadNamespaces.add(ns)) _client?.registerPayloadNamespace(ns);
+  }
+
   XmppLog get _log => ref.read(xmppLogProvider.notifier);
 
   /// Signs in to the dev server from [DevConfig]. Completes with the bound
-  /// JID, or throws a [StateError] with a readable reason.
+  /// JID, or throws a [StateError] with a readable reason (also when the
+  /// server rejects the password or token; the state is then
+  /// [XmppAuthFailed]).
   ///
   /// With [token] (the per-device "device pass" from phone sign-in) the
   /// session logs in with SASL X-OAUTH2 and [password] is ignored. With
   /// [resource] (the device id) it binds exactly that resource; otherwise
-  /// the server picks one.
+  /// the server picks one. Messages left unsent by the previous run of this
+  /// account are restored and sent after sign-in.
   Future<String> signIn({
     required String username,
     String password = '',
@@ -200,16 +292,34 @@ class XmppController extends Notifier<XmppState>
         port: server.port,
         allowPlaintext: server.plaintext,
         connectTimeoutSecs: 10,
+        directTls: server.directTls,
+        tlsPins: server.pins,
+        iqTimeoutSecs: 0,
+        payloadNamespaces: _payloadNamespaces.toList(),
       ),
     );
     state = XmppConnecting(account);
     _log.add(
       'Connecting to ${server.host}:${server.port} as $account'
       '${resource != null ? '/$resource' : ''}'
-      '${token != null ? ' with a device token' : ''}',
+      '${token != null ? ' with a device token' : ''}'
+      '${server.plaintext
+          ? ''
+          : server.directTls
+          ? ' (direct TLS)'
+          : ' (STARTTLS)'}'
+      '${server.pins.isNotEmpty ? ', pinned key' : ''}',
     );
 
     final first = _pendingSignIn = Completer<String>();
+    final store = ref.read(outboxStoreProvider);
+    final saved = await store.load(account);
+    if (!identical(_client, client)) return first.future; // superseded
+    if (saved.isNotEmpty) {
+      client.restoreOutbox(saved);
+      _log.add('Restored ${saved.length} unsent message(s)');
+    }
+
     _sub = client.events().listen(
       (event) => _onEvent(account, event, first),
       onError: (Object e) {
@@ -230,6 +340,9 @@ class XmppController extends Notifier<XmppState>
         }
       },
     );
+    _network = ref
+        .read(networkChangesProvider)
+        .listen((_) => _onNetworkChange(client));
     return first.future;
   }
 
@@ -249,6 +362,21 @@ class XmppController extends Notifier<XmppState>
     return ms;
   }
 
+  /// Reconnect at once (skip the backoff wait, or replace a dead link).
+  /// Called on OS network changes; also usable from a "retry" button.
+  void reconnectNow() {
+    final client = _client;
+    if (client == null) return;
+    _log.add('Reconnect now');
+    client.reconnectNow();
+  }
+
+  void _onNetworkChange(XmppClient client) {
+    if (!identical(_client, client)) return;
+    _log.add('Network changed');
+    client.reconnectNow();
+  }
+
   /// Plain-text message, for testing the connection only.
   void sendTestMessage({required String to, required String body}) {
     _connected().sendMessage(to: to, body: body);
@@ -263,9 +391,17 @@ class XmppController extends Notifier<XmppState>
     if (!_events.isClosed) _events.add(e);
     switch (e.kind) {
       case XmppEventKind.connecting:
-        if (state is XmppOnline) {
+        final current = state;
+        if (current is XmppOnline) {
           _log.add('Connection lost, reconnecting…');
           state = XmppConnecting(account, reconnecting: true);
+        } else if (current is XmppConnecting && e.text != null) {
+          _log.add(e.text!);
+          state = XmppConnecting(
+            account,
+            reconnecting: current.reconnecting,
+            lastError: e.text,
+          );
         }
       case XmppEventKind.online:
         final jid = e.jid ?? account;
@@ -278,6 +414,39 @@ class XmppController extends Notifier<XmppState>
         if (!first.isCompleted) first.completeError(StateError(message));
         state = XmppFailed(message);
         _teardown();
+      case XmppEventKind.authFailed:
+        final message = e.text ?? 'The server rejected the sign-in';
+        _log.add('Sign-in rejected: $message');
+        if (!first.isCompleted) first.completeError(StateError(message));
+        state = XmppAuthFailed(message, account: account);
+        _teardown();
+      case XmppEventKind.unstable:
+        final current = state;
+        final reason = e.text ?? 'Connection unstable';
+        _log.add(reason);
+        if (current is XmppOnline) {
+          state = XmppOnline(
+            account: current.account,
+            boundJid: current.boundJid,
+            unstable: reason,
+          );
+        }
+      case XmppEventKind.stable:
+        final current = state;
+        _log.add('Connection stable again');
+        if (current is XmppOnline) {
+          state = XmppOnline(
+            account: current.account,
+            boundJid: current.boundJid,
+          );
+        }
+      case XmppEventKind.outboxChanged:
+        final client = _client;
+        if (client != null) {
+          unawaited(
+            ref.read(outboxStoreProvider).save(account, client.outbox()),
+          );
+        }
       case XmppEventKind.message:
         _log.add('← ${e.jid}: ${e.text}');
       case XmppEventKind.presence:
@@ -286,6 +455,8 @@ class XmppController extends Notifier<XmppState>
         _log.add('Message ${e.id} failed${e.jid != null ? ' (${e.jid})' : ''}');
       case XmppEventKind.callSignal:
         _log.add('Call signal from ${e.jid}');
+      case XmppEventKind.payload:
+        _log.add('Payload ${e.namespace} from ${e.jid}');
       case XmppEventKind.acked:
       case XmppEventKind.delivered:
       case XmppEventKind.displayed:
@@ -298,6 +469,8 @@ class XmppController extends Notifier<XmppState>
   void _teardown() {
     _sub?.cancel();
     _sub = null;
+    _network?.cancel();
+    _network = null;
     _client?.close();
     _client = null;
     _sessionEvents.clear();
