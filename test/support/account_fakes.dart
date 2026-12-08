@@ -374,6 +374,8 @@ class FakeXmppClient implements XmppClient {
     required String xml,
     rust.StoreHint storeHint = rust.StoreHint.none,
     bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
   }) => 'p1';
 
   @override

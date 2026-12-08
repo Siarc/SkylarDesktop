@@ -169,12 +169,15 @@ abstract interface class XmppPayloadTransport {
   /// [XmppEventKind.payload] with `namespace` and `text` (the XML).
   Stream<XmppEvent> get events;
 
-  /// Sends one namespaced XML element; returns the message id.
+  /// Sends one namespaced XML element; returns the message id. See
+  /// [XmppClient.sendPayload] for [fallbackBody] and [encryptionName].
   String sendPayload({
     required String to,
     required String xml,
     StoreHint storeHint = StoreHint.none,
     bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
   });
 
   /// Delivers payloads in [ns] as events, in this and every later session.
@@ -253,11 +256,15 @@ class XmppController extends Notifier<XmppState>
     required String xml,
     StoreHint storeHint = StoreHint.none,
     bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
   }) => _connected().sendPayload(
     to: to,
     xml: xml,
     storeHint: storeHint,
     outbox: outbox,
+    fallbackBody: fallbackBody,
+    encryptionName: encryptionName,
   );
 
   @override

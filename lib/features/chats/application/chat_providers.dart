@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/dev_config.dart';
+import '../../e2ee/application/e2ee_messenger.dart';
 import '../../xmpp/xmpp_controller.dart';
 import '../data/chat_repository.dart';
 import '../data/xmpp_chat_repository.dart';
@@ -21,7 +22,19 @@ final _xmppAccountProvider = Provider<String?>(
   ),
 );
 
-/// Real chats over XMPP after a developer sign-in, sample chats otherwise.
+/// The encrypted envelope for [account], or null when [account] is not the
+/// phone-signed-in account (the developer password sign-in).
+final _e2eeForAccountProvider = Provider.family<E2eeMessenger?, String>((
+  ref,
+  account,
+) {
+  final messenger = ref.watch(e2eeMessengerProvider);
+  return messenger != null && messenger.ownUser == account ? messenger : null;
+});
+
+/// Real chats over XMPP once signed in, sample chats otherwise. Phone
+/// sign-in: end-to-end encrypted. The developer password sign-in (debug
+/// builds): plain text, labelled as such.
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final account = ref.watch(_xmppAccountProvider);
   final ChatRepository repo = account == null
@@ -29,7 +42,11 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
       : XmppChatRepository(
           transport: ref.read(xmppControllerProvider.notifier),
           selfJid: account,
+          e2ee: ref.watch(_e2eeForAccountProvider(account)),
           contacts: DevConfig.devContacts,
+          log: (line) {
+            if (ref.mounted) ref.read(xmppLogProvider.notifier).add(line);
+          },
         );
   ref.onDispose(repo.dispose);
   return repo;

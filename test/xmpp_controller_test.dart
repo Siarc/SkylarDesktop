@@ -13,6 +13,7 @@ class FakeXmppClient implements XmppClient {
   final events$ = StreamController<XmppEvent>();
   final sent = <(String, String)>[];
   final payloads = <(String, String, StoreHint, bool)>[];
+  final fallbacks = <(String?, String?)>[];
   final registered = <String>[];
   List<OutboxEntry> pending = [];
   List<OutboxEntry>? restored;
@@ -55,8 +56,11 @@ class FakeXmppClient implements XmppClient {
     required String xml,
     StoreHint storeHint = StoreHint.none,
     bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
   }) {
     payloads.add((to, xml, storeHint, outbox));
+    fallbacks.add((fallbackBody, encryptionName));
     return 'p${payloads.length}';
   }
 
@@ -331,5 +335,17 @@ void main() {
     expect(id, 'p1');
     expect(client.payloads.single.$3, StoreHint.noStore);
     expect(client.payloads.single.$4, isFalse);
+    expect(client.fallbacks.single, (null, null));
+
+    controller().sendPayload(
+      to: 'bob@localhost',
+      xml: '<x xmlns="urn:skylar:test:0"/>',
+      fallbackBody: 'This message is end-to-end encrypted.',
+      encryptionName: 'Skylar',
+    );
+    expect(client.fallbacks.last, (
+      'This message is end-to-end encrypted.',
+      'Skylar',
+    ));
   });
 }

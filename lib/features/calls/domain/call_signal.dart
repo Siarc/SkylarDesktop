@@ -33,13 +33,15 @@ enum CallSignalType {
   }
 }
 
-/// One call signal, carried over XMPP in `<call xmlns="urn:skylar:call:0">`
-/// as JSON: `{"t":"call_inv","room":"call-…","video":true,"at":<ms>}`.
+/// One call signal, as JSON:
+/// `{"t":"call_inv","room":"call-…","video":true,"at":<ms>}`. Phone-signed-in
+/// accounts send it inside the encrypted envelope as `call` content; the
+/// developer sign-in sends it in plain text in
+/// `<call xmlns="urn:skylar:call:0">` (see `CallSignalChannel`).
 ///
-/// Dev stage: sent in plain text, so it carries no key material. Android
-/// sends its seeds inside `call_inv` / `call_acc` in the encrypted envelope;
-/// desktop adds them when that envelope exists, and until then uses dev seeds
-/// (see `DevCallSeeds`).
+/// It carries no key material yet. Android sends its seeds inside
+/// `call_inv` / `call_acc`; desktop adds them next (phase 2), and until then
+/// uses dev seeds (see `DevCallSeeds`).
 class CallSignal {
   const CallSignal({
     required this.type,

@@ -1,45 +1,82 @@
 import 'dart:async';
+import 'dart:math';
 
+import '../../e2ee/application/e2ee_messenger.dart';
+import '../../e2ee/application/e2ee_service.dart';
+import '../../e2ee/domain/e2ee_content.dart';
 import '../../xmpp/xmpp_client.dart';
 import '../../xmpp/xmpp_controller.dart';
 import '../domain/models.dart';
 import 'chat_repository.dart';
 
-/// Direct chats over the live XMPP connection, in plain text.
+/// Direct chats over the live XMPP connection.
 ///
-/// Dev stage: no message history (MAM), no encryption, no group chats yet.
-/// Chats are the known dev contacts plus anyone who writes to us; the chat id
-/// is the contact's bare JID. Ticks are real: server ack (XEP-0198),
-/// delivery receipt (XEP-0184) and read marker (XEP-0333).
+/// Two modes:
+/// - **End-to-end encrypted** (phone sign-in, [e2ee] set): every message,
+///   delivery receipt, read marker and typing state travels inside the
+///   Skylar envelope (docs/E2EE_ENVELOPE.md). Nothing is ever sent in plain
+///   text: if encryption fails the message shows as failed with the reason.
+///   Plain-text stanzas that arrive are ignored.
+/// - **Plain text** (the developer password sign-in, debug builds only):
+///   XMPP bodies with XEP-0184 receipts, XEP-0333 markers and XEP-0085
+///   typing. Its chats are labelled unencrypted.
+///
+/// Dev stage: no message history (MAM), no group chats yet. Chats are the
+/// known dev contacts plus anyone who writes to us; the chat id is the
+/// contact's bare JID. Ticks are real: server ack (XEP-0198), delivery and
+/// read.
 class XmppChatRepository implements ChatRepository {
   XmppChatRepository({
     required this.transport,
     required this.selfJid,
+    this.e2ee,
     Iterable<String> contacts = const [],
     DateTime Function()? clock,
     this.typingTimeout = const Duration(seconds: 30),
-  }) : _now = clock ?? DateTime.now {
+    void Function(String line)? log,
+  }) : _now = clock ?? DateTime.now,
+       _log = log ?? ((_) {}) {
     for (final jid in contacts) {
       final bare = _bare(jid);
       if (bare != selfJid) _ensureChat(bare);
     }
     _sub = transport.events.listen(_onEvent);
+    _secureSub = e2ee?.incoming.listen(_onSecure);
   }
 
   final XmppChatTransport transport;
 
   /// Our bare JID, e.g. `alice@localhost`.
   final String selfJid;
+
+  /// The encrypted envelope; null for the plain-text developer sign-in.
+  final E2eeMessenger? e2ee;
   final Duration typingTimeout;
   final DateTime Function() _now;
+  final void Function(String line) _log;
+
+  /// Shown instead of a message that could not be decrypted.
+  static const undecryptableText = "Couldn't decrypt this message";
+
+  bool get encrypted => e2ee != null;
 
   final Map<String, Chat> _chats = {};
   final Map<String, List<Message>> _messages = {};
   final Map<String, Timer> _typingTimers = {};
   final Map<String, String> _lastDisplayedSent = {};
   final Set<String> _typingSent = {};
+
+  /// Encrypted mode: stanza id → message id (server acks and bounces
+  /// refer to the stanza).
+  final Map<String, String> _stanzaToMessage = {};
+
+  /// Encrypted mode: peer devices whose safety number changed, per chat.
+  final Map<String, Set<DeviceAddress>> _changedIdentities = {};
+
   final _changes = StreamController<void>.broadcast();
   late final StreamSubscription<XmppEvent> _sub;
+  StreamSubscription<E2eeIncoming>? _secureSub;
+  final _random = Random.secure();
   bool _disposed = false;
 
   static String _bare(String jid) => jid.split('/').first;
@@ -48,6 +85,11 @@ class XmppChatRepository implements ChatRepository {
     final local = jid.split('@').first;
     return local.isEmpty ? jid : local[0].toUpperCase() + local.substring(1);
   }
+
+  String _newId() => List.generate(
+    16,
+    (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
 
   // --- ChatRepository -------------------------------------------------------
 
@@ -63,8 +105,10 @@ class XmppChatRepository implements ChatRepository {
     final body = text.trim();
     if (body.isEmpty) return;
     _ensureChat(chatId);
-    // The message itself carries <active/>, which ends our typing state.
+    // The message itself ends our typing state.
     _typingSent.remove(chatId);
+    if (encrypted) return _sendEncrypted(chatId, body);
+
     String id;
     var status = MessageStatus.sending;
     try {
@@ -83,6 +127,72 @@ class XmppChatRepository implements ChatRepository {
         outgoing: true,
         status: status,
       ),
+    );
+  }
+
+  Future<void> _sendEncrypted(String chatId, String body) async {
+    final sentAt = _now();
+    final message = Message(
+      id: _newId(),
+      chatId: chatId,
+      senderJid: selfJid,
+      text: body,
+      sentAt: sentAt,
+      outgoing: true,
+      status: MessageStatus.sending,
+    );
+    _append(message);
+    if (_chats[chatId]?.safetyNumberChanged ?? false) {
+      return _failMessage(
+        chatId,
+        message.id,
+        'The safety number changed. Accept it to keep sending.',
+      );
+    }
+    try {
+      final sent = await e2ee!.send(
+        chatId,
+        TextContent(id: message.id, sentAt: sentAt.toUtc(), body: body),
+      );
+      _stanzaToMessage[sent.stanzaId] = message.id;
+      _noteChangedIdentities(chatId, sent.message.safetyNumberChanged);
+    } on E2eeException catch (e) {
+      _log('E2EE: message to $chatId not sent: ${e.failure.name}');
+      if (e.failure == E2eeFailure.safetyNumberChanged && e.device != null) {
+        _noteChangedIdentities(chatId, [e.device!]);
+      }
+      _failMessage(chatId, message.id, _reason(e));
+    } catch (e) {
+      _log('E2EE: message to $chatId not sent: $e');
+      _failMessage(chatId, message.id, 'Not sent: $e');
+    }
+  }
+
+  static String _reason(E2eeException e) => switch (e.failure) {
+    E2eeFailure.noRecipients =>
+      'Not sent: the recipient has no device that can receive encrypted '
+          'messages.',
+    E2eeFailure.safetyNumberChanged =>
+      'Not sent: the safety number changed. Accept it to keep sending.',
+    E2eeFailure.notReady => 'Not sent: this device has no encryption keys.',
+    E2eeFailure.badContent => 'Not sent: the message is too large.',
+    _ => 'Not sent: encryption failed (${e.failure.name}).',
+  };
+
+  /// Sends [content] to [chatId] inside the envelope, ignoring failures
+  /// (receipts, markers, typing: best effort, logged).
+  void _sendControl(String chatId, E2eeContent content, E2eeDelivery how) {
+    final messenger = e2ee;
+    if (messenger == null) return;
+    if (_chats[chatId]?.safetyNumberChanged ?? false) return;
+    unawaited(
+      messenger
+          .send(chatId, content, delivery: how)
+          .then<void>(
+            (_) {},
+            onError: (Object e) =>
+                _log('E2EE: ${content.type} to $chatId not sent: $e'),
+          ),
     );
   }
 
@@ -105,12 +215,23 @@ class XmppChatRepository implements ChatRepository {
       _notify();
     }
     final lastIncoming = _messages[chatId]?.lastWhere(
-      (m) => !m.outgoing,
+      (m) => !m.outgoing && !m.undecryptable,
       orElse: () => _none,
     );
     if (lastIncoming == null || identical(lastIncoming, _none)) return;
     if (_lastDisplayedSent[chatId] == lastIncoming.id) return;
     _lastDisplayedSent[chatId] = lastIncoming.id;
+    if (encrypted) {
+      return _sendControl(
+        chatId,
+        DisplayedContent(
+          id: _newId(),
+          sentAt: _now().toUtc(),
+          upTo: lastIncoming.id,
+        ),
+        E2eeDelivery.control,
+      );
+    }
     try {
       transport.sendDisplayed(to: chatId, id: lastIncoming.id);
     } catch (_) {}
@@ -122,6 +243,17 @@ class XmppChatRepository implements ChatRepository {
         ? _typingSent.add(chatId)
         : _typingSent.remove(chatId);
     if (!changed) return;
+    if (encrypted) {
+      return _sendControl(
+        chatId,
+        TypingContent(
+          id: _newId(),
+          sentAt: _now().toUtc(),
+          state: typing ? TypingState.composing : TypingState.paused,
+        ),
+        E2eeDelivery.ephemeral,
+      );
+    }
     try {
       transport.sendChatState(
         to: chatId,
@@ -131,22 +263,45 @@ class XmppChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> acceptSafetyNumberChange(String chatId) async {
+    final devices = _changedIdentities.remove(chatId);
+    final messenger = e2ee;
+    if (devices != null && messenger != null) {
+      for (final device in devices) {
+        await messenger.service.trustNewIdentity(device);
+      }
+      _log('E2EE: accepted the new safety number of $chatId');
+    }
+    final chat = _chats[chatId];
+    if (chat != null && chat.safetyNumberChanged) {
+      _chats[chatId] = chat.copyWith(safetyNumberChanged: false);
+      _notify();
+    }
+  }
+
+  @override
   void dispose() {
     _disposed = true;
     _sub.cancel();
+    _secureSub?.cancel();
     for (final t in _typingTimers.values) {
       t.cancel();
     }
     _changes.close();
   }
 
-  // --- events ---------------------------------------------------------------
+  // --- XMPP events ----------------------------------------------------------
 
   void _onEvent(XmppEvent e) {
     final from = e.jid == null ? null : _bare(e.jid!);
     switch (e.kind) {
       case XmppEventKind.message:
         if (from == null || from == selfJid) return;
+        if (encrypted) {
+          // Never show unauthenticated plain text in an encrypted account.
+          _log('Ignored an unencrypted message from $from');
+          return;
+        }
         // A sender re-sends unacked messages after a fresh session, with the
         // same id, so the same message can arrive twice.
         final id = e.id;
@@ -167,16 +322,18 @@ class XmppChatRepository implements ChatRepository {
           ),
         );
       case XmppEventKind.acked:
-        _advance(e.id, MessageStatus.sent);
+        _advance(_messageId(e.id), MessageStatus.sent);
       case XmppEventKind.delivered:
         // Only the recipient's own client can confirm delivery.
-        _advance(e.id, MessageStatus.delivered, from: from);
+        if (!encrypted) _advance(e.id, MessageStatus.delivered, from: from);
       case XmppEventKind.sendFailed:
-        _fail(e.id);
+        _fail(_messageId(e.id));
       case XmppEventKind.displayed:
-        if (from != null && e.id != null) _markReadUpTo(from, e.id!);
+        if (!encrypted && from != null && e.id != null) {
+          _markReadUpTo(from, e.id!);
+        }
       case XmppEventKind.chatState:
-        if (from == null || !_chats.containsKey(from)) return;
+        if (encrypted || from == null || !_chats.containsKey(from)) return;
         _setTyping(from, e.text == 'composing');
       case XmppEventKind.presence:
         if (from == null || from == selfJid) return;
@@ -192,7 +349,7 @@ class XmppChatRepository implements ChatRepository {
         );
         _notify();
       case XmppEventKind.callSignal: // handled by the call layer
-      case XmppEventKind.payload: // handled by the feature that registered it
+      case XmppEventKind.payload: // envelopes arrive through [e2ee]
       case XmppEventKind.outboxChanged: // persisted by XmppController
       case XmppEventKind.authFailed:
       case XmppEventKind.unstable:
@@ -202,6 +359,122 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.connectFailed:
       case XmppEventKind.closed:
         break;
+    }
+  }
+
+  /// The message a stanza id belongs to (they differ in encrypted mode).
+  String? _messageId(String? stanzaId) =>
+      stanzaId == null ? null : _stanzaToMessage[stanzaId] ?? stanzaId;
+
+  // --- encrypted envelopes --------------------------------------------------
+
+  void _onSecure(E2eeIncoming incoming) {
+    switch (incoming) {
+      case E2eeReceived(:final message):
+        _onDecrypted(message);
+      case E2eeUndecryptable(:final failure, :final device):
+        final from = incoming.fromUser;
+        // Our own other device's copy: we can't tell which chat it was.
+        if (from == selfJid) return;
+        _ensureChat(from);
+        if (failure == E2eeFailure.safetyNumberChanged && device != null) {
+          _noteChangedIdentities(from, [device]);
+        }
+        final id = 'undecryptable-${incoming.stanzaId ?? _newId()}';
+        if (_messages[from]?.any((m) => m.id == id) ?? false) return;
+        _append(
+          Message(
+            id: id,
+            chatId: from,
+            senderJid: from,
+            text: undecryptableText,
+            sentAt: _now(),
+            outgoing: false,
+            undecryptable: true,
+          ),
+        );
+    }
+  }
+
+  void _onDecrypted(DecryptedMessage m) {
+    final chatId = m.chatJid;
+    final content = m.content;
+    switch (content) {
+      case TextContent(:final id, :final body, :final replyTo):
+        // Same envelope seen again (MAM overlap, a re-sent copy).
+        if (_messages[chatId]?.any((x) => x.id == id) ?? false) return;
+        _ensureChat(chatId);
+        if (!m.outgoing) _setTyping(chatId, false);
+        _append(
+          Message(
+            id: id,
+            chatId: chatId,
+            senderJid: m.sender.user,
+            text: body,
+            sentAt: content.sentAt.toLocal(),
+            outgoing: m.outgoing,
+            replyTo: replyTo,
+          ),
+        );
+        if (!m.outgoing) {
+          _sendControl(
+            chatId,
+            ReceiptContent(id: _newId(), sentAt: _now().toUtc(), of: [id]),
+            E2eeDelivery.control,
+          );
+        }
+      case ReceiptContent(:final of):
+        // Our other device confirming its own receipt says nothing here.
+        if (m.outgoing) return;
+        for (final id in of) {
+          _advance(id, MessageStatus.delivered, from: chatId);
+        }
+      case DisplayedContent(:final upTo):
+        if (m.outgoing) {
+          // Read on another of our devices.
+          final chat = _chats[chatId];
+          if (chat != null && chat.unreadCount > 0) {
+            _chats[chatId] = chat.copyWith(unreadCount: 0);
+            _notify();
+          }
+          return;
+        }
+        _markReadUpTo(chatId, upTo);
+      case TypingContent(:final state):
+        if (m.outgoing || !_chats.containsKey(chatId)) return;
+        _setTyping(chatId, state == TypingState.composing);
+      case CorrectionContent(:final replaces, :final body):
+        final list = _messages[chatId];
+        final i =
+            list?.indexWhere(
+              (x) =>
+                  x.id == replaces &&
+                  x.outgoing == m.outgoing &&
+                  x.senderJid == m.sender.user,
+            ) ??
+            -1;
+        if (i >= 0) {
+          _replace(chatId, i, list![i].copyWith(text: body, edited: true));
+        }
+      case ReactionContent():
+        // Not shown yet (3e).
+        _log('E2EE: reaction from ${m.sender.user} not shown yet');
+      case CallSignalContent():
+        break; // the call layer reads these
+      case UnknownContent(:final type):
+        _log('E2EE: ignored content of unknown type "$type"');
+    }
+  }
+
+  void _noteChangedIdentities(String chatId, Iterable<DeviceAddress> devices) {
+    final peers = devices.where((d) => d.user == chatId).toList();
+    if (peers.isEmpty) return;
+    (_changedIdentities[chatId] ??= {}).addAll(peers);
+    _ensureChat(chatId);
+    final chat = _chats[chatId]!;
+    if (!chat.safetyNumberChanged) {
+      _chats[chatId] = chat.copyWith(safetyNumberChanged: true);
+      _notify();
     }
   }
 
@@ -233,6 +506,17 @@ class XmppChatRepository implements ChatRepository {
       }
       return;
     }
+  }
+
+  void _failMessage(String chatId, String id, String reason) {
+    final list = _messages[chatId];
+    final i = list?.indexWhere((m) => m.id == id) ?? -1;
+    if (i < 0) return;
+    _replace(
+      chatId,
+      i,
+      list![i].copyWith(status: MessageStatus.failed, error: reason),
+    );
   }
 
   void _markReadUpTo(String chatId, String id) {
@@ -292,6 +576,7 @@ class XmppChatRepository implements ChatRepository {
         kind: ChatKind.direct,
         title: displayName(jid),
         peer: Contact(jid: jid, name: displayName(jid)),
+        encrypted: encrypted,
       ),
     );
   }

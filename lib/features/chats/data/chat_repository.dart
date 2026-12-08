@@ -22,5 +22,9 @@ abstract interface class ChatRepository {
   /// Our own typing state in [chatId], for the other side's indicator.
   void setTyping(String chatId, bool typing);
 
+  /// Accepts the peer's new safety number after a "safety number changed"
+  /// notice in [chatId]; sending resumes.
+  Future<void> acceptSafetyNumberChange(String chatId);
+
   void dispose();
 }

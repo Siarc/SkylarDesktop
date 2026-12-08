@@ -21,13 +21,20 @@ abstract interface class XmppClient {
   String sendMessage({required String to, required String body});
 
   /// Custom payload: [xml] is one element in the app's own namespace, sent
-  /// in a body-less message to a bare or full JID. Returns the message id.
-  /// Throws when the XML is invalid or uses a namespace the core manages.
+  /// in a message to a bare or full JID. Returns the message id. Throws
+  /// when the XML is invalid or uses a namespace the core manages.
+  ///
+  /// [fallbackBody] adds a fixed plain `<body>` for other clients (it must
+  /// say nothing about the content); [encryptionName] adds the XEP-0380
+  /// `<encryption>` element naming the payload's namespace. Without them
+  /// the message is body-less.
   String sendPayload({
     required String to,
     required String xml,
     rust.StoreHint storeHint = rust.StoreHint.none,
     bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
   });
 
   /// Delivers payloads in [ns] as `payload` events from now on.
@@ -80,10 +87,17 @@ class RustXmppClient implements XmppClient {
     required String xml,
     rust.StoreHint storeHint = rust.StoreHint.none,
     bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
   }) => _session.sendPayload(
     to: to,
     xml: xml,
-    options: rust.PayloadOptions(storeHint: storeHint, outbox: outbox),
+    options: rust.PayloadOptions(
+      storeHint: storeHint,
+      outbox: outbox,
+      fallbackBody: fallbackBody,
+      encryptionName: encryptionName,
+    ),
   );
 
   @override

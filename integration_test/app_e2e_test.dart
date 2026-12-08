@@ -135,6 +135,9 @@ void main() {
         () => find.text('Type a message').evaluate().isNotEmpty,
         what: 'conversation',
       );
+      // The developer sign-in is plain text, and the chat says so.
+      expect(find.text('Not encrypted (developer sign-in)'), findsOneWidget);
+      expect(find.text('Messages are end-to-end encrypted'), findsNothing);
 
       final text =
           'Hello Bob, from the desktop app ${DateTime.now().millisecond}';

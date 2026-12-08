@@ -31,6 +31,10 @@ class Message {
     required this.sentAt,
     required this.outgoing,
     this.status = MessageStatus.sent,
+    this.replyTo,
+    this.error,
+    this.undecryptable = false,
+    this.edited = false,
   });
 
   final String id;
@@ -41,14 +45,36 @@ class Message {
   final bool outgoing;
   final MessageStatus status;
 
-  Message copyWith({MessageStatus? status}) => Message(
+  /// Id of the message this one replies to.
+  final String? replyTo;
+
+  /// Why sending failed (shown under a [MessageStatus.failed] message).
+  final String? error;
+
+  /// An encrypted message that could not be opened; [text] is a
+  /// placeholder.
+  final bool undecryptable;
+
+  /// The sender corrected the text.
+  final bool edited;
+
+  Message copyWith({
+    MessageStatus? status,
+    String? text,
+    String? error,
+    bool? edited,
+  }) => Message(
     id: id,
     chatId: chatId,
     senderJid: senderJid,
-    text: text,
+    text: text ?? this.text,
     sentAt: sentAt,
     outgoing: outgoing,
     status: status ?? this.status,
+    replyTo: replyTo,
+    error: error ?? this.error,
+    undecryptable: undecryptable,
+    edited: edited ?? this.edited,
   );
 }
 
@@ -63,6 +89,8 @@ class Chat {
     this.unreadCount = 0,
     this.typing = false,
     this.muted = false,
+    this.encrypted,
+    this.safetyNumberChanged = false,
   });
 
   final String id;
@@ -77,6 +105,14 @@ class Chat {
   final bool typing;
   final bool muted;
 
+  /// True: end-to-end encrypted (phone sign-in). False: plain text (the
+  /// developer password sign-in), labelled as such. Null: sample data.
+  final bool? encrypted;
+
+  /// The peer's safety number changed: sending pauses until the user
+  /// accepts the new one.
+  final bool safetyNumberChanged;
+
   DateTime? get lastActivity => lastMessage?.sentAt;
 
   Chat withPeer(Contact peer) => Chat(
@@ -89,9 +125,16 @@ class Chat {
     unreadCount: unreadCount,
     typing: typing,
     muted: muted,
+    encrypted: encrypted,
+    safetyNumberChanged: safetyNumberChanged,
   );
 
-  Chat copyWith({Message? lastMessage, int? unreadCount, bool? typing}) => Chat(
+  Chat copyWith({
+    Message? lastMessage,
+    int? unreadCount,
+    bool? typing,
+    bool? safetyNumberChanged,
+  }) => Chat(
     id: id,
     kind: kind,
     title: title,
@@ -101,5 +144,7 @@ class Chat {
     unreadCount: unreadCount ?? this.unreadCount,
     typing: typing ?? this.typing,
     muted: muted,
+    encrypted: encrypted,
+    safetyNumberChanged: safetyNumberChanged ?? this.safetyNumberChanged,
   );
 }

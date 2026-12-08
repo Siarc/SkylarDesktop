@@ -94,6 +94,9 @@ class MockChatRepository implements ChatRepository {
   void setTyping(String chatId, bool typing) {}
 
   @override
+  Future<void> acceptSafetyNumberChange(String chatId) async {}
+
+  @override
   String openDirectChat(String jid) {
     for (final chat in _chats.values) {
       if (chat.peer?.jid == jid) return chat.id;

@@ -24,6 +24,19 @@
   "chatsEmpty": "No chats yet",
   "chatsSelectPrompt": "Select a chat to start messaging",
   "chatsEncryptedNote": "Messages are end-to-end encrypted",
+  "chatsNotEncryptedNote": "Not encrypted: developer sign-in. Messages travel in plain text.",
+  "chatsNotEncrypted": "Not encrypted (developer sign-in)",
+  "chatsSafetyNumberChanged": "{name}'s safety number changed, for example after reinstalling Skylar. Sending is paused until you accept it.",
+  "@chatsSafetyNumberChanged": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatsSafetyNumberAccept": "Accept",
+  "messageUndecryptable": "Couldn't decrypt this message",
+  "messageEdited": "edited",
   "chatsYou": "You",
   "chatsTyping": "typing…",
   "chatsOnline": "online",

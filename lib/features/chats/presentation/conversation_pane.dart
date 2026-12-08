@@ -63,6 +63,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               data: (list) => _MessageList(messages: list, chat: chat),
             ),
           ),
+          if (chat.safetyNumberChanged) _SafetyNumberBanner(chat: chat),
           _Composer(
             key: ValueKey(widget.chatId),
             onSend: (text) =>
@@ -143,6 +144,25 @@ class _Header extends ConsumerWidget {
                     ),
                     child: status,
                   ),
+                if (chat.encrypted == false)
+                  Row(
+                    key: const ValueKey('chat-not-encrypted'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_open_rounded,
+                        size: 12,
+                        color: theme.colorScheme.error,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        l10n.chatsNotEncrypted,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -187,10 +207,15 @@ class _MessageList extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.only(top: 16, bottom: 8),
         child: Center(
-          child: _Pill(
-            icon: Icons.lock_outline_rounded,
-            text: l10n.chatsEncryptedNote,
-          ),
+          child: chat.encrypted == false
+              ? _Pill(
+                  icon: Icons.lock_open_rounded,
+                  text: l10n.chatsNotEncryptedNote,
+                )
+              : _Pill(
+                  icon: Icons.lock_outline_rounded,
+                  text: l10n.chatsEncryptedNote,
+                ),
         ),
       ),
     ];
@@ -239,6 +264,52 @@ class _MessageList extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
         itemCount: reversed.length,
         itemBuilder: (context, i) => reversed[i],
+      ),
+    );
+  }
+}
+
+/// The peer's safety number changed: sending is paused until the user
+/// accepts the new one.
+class _SafetyNumberBanner extends ConsumerWidget {
+  const _SafetyNumberBanner({required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('safety-number-banner'),
+      margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(SkylarRadius.xl),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.gpp_maybe_outlined,
+            color: theme.colorScheme.onErrorContainer,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              l10n.chatsSafetyNumberChanged(chat.title),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => ref
+                .read(chatRepositoryProvider)
+                .acceptSafetyNumberChange(chat.id),
+            child: Text(l10n.chatsSafetyNumberAccept),
+          ),
+        ],
       ),
     );
   }
@@ -318,6 +389,7 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final surfaces = context.surfaces;
     final locale = Localizations.localeOf(context).toLanguageTag();
@@ -339,6 +411,16 @@ class MessageBubble extends StatelessWidget {
     final meta = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (message.edited) ...[
+          Text(
+            l10n.messageEdited,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: metaColor,
+              fontSize: 10.5,
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
         Text(
           formatMessageTime(message.sentAt, locale),
           style: theme.textTheme.labelSmall?.copyWith(
@@ -404,16 +486,33 @@ class MessageBubble extends StatelessWidget {
                     spacing: 10,
                     children: [
                       Text(
-                        message.text,
+                        message.undecryptable
+                            ? l10n.messageUndecryptable
+                            : message.text,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: fg,
                           fontSize: 14.5,
                           height: 1.35,
+                          fontStyle: message.undecryptable
+                              ? FontStyle.italic
+                              : null,
                         ),
                       ),
                       meta,
                     ],
                   ),
+                  if (message.status == MessageStatus.failed &&
+                      message.error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        message.error!,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: metaColor,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skylar_desktop/features/calls/application/call_controller.dart';
+import 'package:skylar_desktop/features/calls/data/call_signal_channel.dart';
 import 'package:skylar_desktop/features/calls/domain/call_record.dart';
 import 'package:skylar_desktop/features/calls/domain/call_signal.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
@@ -30,6 +31,19 @@ class FakeCallTransport implements XmppCallTransport {
       namespace: null,
     ),
   );
+}
+
+/// Stands in for the encrypted envelope (phone sign-in).
+class FakeSecureChannel implements CallSignalChannel {
+  final incoming = StreamController<IncomingCallSignal>.broadcast();
+  final sent = <(String to, CallSignal signal)>[];
+
+  @override
+  Stream<IncomingCallSignal> get signals => incoming.stream;
+
+  @override
+  Future<void> send({required String to, required String payload}) async =>
+      sent.add((to, CallSignal.tryParse(payload)!));
 }
 
 void main() {
@@ -191,5 +205,43 @@ void main() {
     final ended = state() as CallEnded;
     expect(ended.failed, isTrue);
     expect(transport.sent, isEmpty);
+  });
+
+  test('phone sign-in: signals only through the encrypted channel', () async {
+    final channel = FakeSecureChannel();
+    final secure = ProviderContainer(
+      overrides: [
+        callTransportProvider.overrideWithValue(transport),
+        callAccountProvider.overrideWithValue('alice@localhost'),
+        callSignalChannelProvider.overrideWithValue(channel),
+      ],
+    );
+    addTearDown(secure.dispose);
+    addTearDown(channel.incoming.close);
+    secure.listen(callControllerProvider, (_, _) {});
+
+    // A plain-text invite is ignored.
+    transport.receive('mallory@localhost', signal(CallSignalType.invite));
+    await settle();
+    expect(secure.read(callControllerProvider), isA<CallIdle>());
+
+    channel.incoming.add((
+      from: 'bob@localhost',
+      payload: CallSignal(
+        type: CallSignalType.invite,
+        callId: CallSignal.newCallId(),
+        video: false,
+        at: DateTime.now(),
+      ).encode(),
+    ));
+    await settle();
+    final ringing = secure.read(callControllerProvider) as CallIncoming;
+    expect(ringing.peerJid, 'bob@localhost');
+
+    secure.read(callControllerProvider.notifier).decline();
+    await settle();
+    expect(channel.sent.single.$1, 'bob@localhost');
+    expect(channel.sent.single.$2.type, CallSignalType.reject);
+    expect(transport.sent, isEmpty, reason: 'nothing in plain text');
   });
 }

@@ -196,4 +196,15 @@ void main() {
     );
     expect(bob.unreadCount, 1);
   });
+
+  test('the developer sign-in is plain text, and labelled so', () async {
+    expect(repo.encrypted, isFalse);
+    final chats = await repo.watchChats().first;
+    expect(chats.every((c) => c.encrypted == false), isTrue);
+    await repo.acceptSafetyNumberChange('bob@localhost'); // nothing to do
+    expect(
+      (await repo.watchChats().first).any((c) => c.safetyNumberChanged),
+      isFalse,
+    );
+  });
 }

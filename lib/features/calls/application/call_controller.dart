@@ -7,8 +7,9 @@ import 'package:livekit_client/livekit_client.dart';
 
 import '../../../core/config/dev_config.dart';
 import '../../account/application/account_controller.dart';
-import '../../xmpp/xmpp_client.dart';
 import '../../xmpp/xmpp_controller.dart';
+import '../../e2ee/application/e2ee_messenger.dart';
+import '../data/call_signal_channel.dart';
 import '../data/dev_call_seeds.dart';
 import '../data/dev_livekit_token.dart';
 import '../data/skylar_e2ee.dart';
@@ -147,6 +148,18 @@ final callTransportProvider = Provider<XmppCallTransport>(
   (ref) => ref.read(xmppControllerProvider.notifier),
 );
 
+/// How call signals travel: inside the encrypted envelope for the
+/// phone-signed-in account, in plain text only for the developer password
+/// sign-in (debug builds).
+final callSignalChannelProvider = Provider<CallSignalChannel>((ref) {
+  final account = ref.watch(callAccountProvider);
+  final messenger = ref.watch(e2eeMessengerProvider);
+  if (messenger != null && messenger.ownUser == account) {
+    return EncryptedCallSignalChannel(messenger);
+  }
+  return PlainCallSignalChannel(ref.watch(callTransportProvider));
+});
+
 /// The signed-in account (bare JID), or null. Stays set while reconnecting.
 final callAccountProvider = Provider<String?>(
   (ref) => ref.watch(
@@ -241,8 +254,8 @@ String _bare(String jid) => jid.split('/').first;
 ///
 /// LiveKit tokens come from [callJoinPassProvider] (the Skylar server, or
 /// dev-minted for the old password sign-in); seeds from
-/// [callSeedSourceProvider];
-/// signals are plain text until the encrypted envelope exists.
+/// [callSeedSourceProvider]; signals travel through
+/// [callSignalChannelProvider] (encrypted for phone sign-in).
 class CallController extends Notifier<CallState> {
   /// An invite older than this is not rung: it was stored while we were
   /// offline. It still shows as a missed call.
@@ -262,7 +275,8 @@ class CallController extends Notifier<CallState> {
   /// changed after an await belongs to an old call and must not touch state.
   int _generation = 0;
 
-  StreamSubscription<XmppEvent>? _signals;
+  StreamSubscription<IncomingCallSignal>? _signals;
+  CallSignalChannel? _channel;
   String? _account;
   Timer? _ringTimer;
   Timer? _endedTimer;
@@ -282,8 +296,12 @@ class CallController extends Notifier<CallState> {
     });
     ref.listen<String?>(
       callAccountProvider,
-      (_, account) => _listenForSignals(account),
+      (_, _) => _listenForSignals(),
       fireImmediately: true,
+    );
+    ref.listen<CallSignalChannel>(
+      callSignalChannelProvider,
+      (_, _) => _listenForSignals(),
     );
     return const CallIdle();
   }
@@ -322,7 +340,9 @@ class CallController extends Notifier<CallState> {
     // the other side answers.
     final joined = await _joinRoom(call, generation);
     if (!joined || generation != _generation) return;
-    if (!_send(peer, CallSignalType.invite, callId, video: video)) {
+    final rang = await _send(peer, CallSignalType.invite, callId, video: video);
+    if (generation != _generation) return;
+    if (!rang) {
       return _finish(
         CallOutcome.failed,
         notice: 'Could not reach ${_name(peer)}',
@@ -331,7 +351,7 @@ class CallController extends Notifier<CallState> {
     }
     _ringTimer = Timer(ref.read(callRingTimeoutProvider), () {
       if (_isCurrent(callId) && _active?.phase == CallPhase.calling) {
-        _send(peer, CallSignalType.cancel, callId);
+        unawaited(_send(peer, CallSignalType.cancel, callId));
         _finish(CallOutcome.noAnswer, notice: 'No answer');
       }
     });
@@ -353,7 +373,7 @@ class CallController extends Notifier<CallState> {
       startedAt: DateTime.now(),
     );
     state = call;
-    _send(incoming.peerJid, CallSignalType.accept, incoming.callId);
+    unawaited(_send(incoming.peerJid, CallSignalType.accept, incoming.callId));
     _startConnectTimer(call.callId);
     await _joinRoom(call, generation);
   }
@@ -361,7 +381,7 @@ class CallController extends Notifier<CallState> {
   void decline() {
     final incoming = state;
     if (incoming is! CallIncoming) return;
-    _send(incoming.peerJid, CallSignalType.reject, incoming.callId);
+    unawaited(_send(incoming.peerJid, CallSignalType.reject, incoming.callId));
     _record(
       callId: incoming.callId,
       peerJid: incoming.peerJid,
@@ -385,10 +405,12 @@ class CallController extends Notifier<CallState> {
     final unanswered =
         call.direction == CallDirection.outgoing &&
         call.phase == CallPhase.calling;
-    _send(
-      call.peerJid,
-      unanswered ? CallSignalType.cancel : CallSignalType.end,
-      call.callId,
+    unawaited(
+      _send(
+        call.peerJid,
+        unanswered ? CallSignalType.cancel : CallSignalType.end,
+        call.callId,
+      ),
     );
     await _finish(unanswered ? CallOutcome.cancelled : CallOutcome.answered);
   }
@@ -418,47 +440,51 @@ class CallController extends Notifier<CallState> {
 
   // --- signalling -----------------------------------------------------------
 
-  void _listenForSignals(String? account) {
-    if (account == _account) return;
+  void _listenForSignals() {
+    final account = ref.read(callAccountProvider);
+    final channel = account == null
+        ? null
+        : ref.read(callSignalChannelProvider);
+    if (account == _account && identical(channel, _channel)) return;
     _signals?.cancel();
     _signals = null;
     _account = account;
-    if (account == null) return;
-    _signals = ref
-        .read(callTransportProvider)
-        .events
-        .where((e) => e.kind == XmppEventKind.callSignal)
-        .listen(_onSignal);
+    _channel = channel;
+    if (channel == null) return;
+    _signals = channel.signals.listen((s) => _onSignal(s.from, s.payload));
   }
 
-  bool _send(
+  /// Sends a signal; false when it could not be sent (not connected, or it
+  /// could not be encrypted).
+  Future<bool> _send(
     String to,
     CallSignalType type,
     String callId, {
     bool video = false,
-  }) {
+  }) async {
+    final channel = _channel;
+    if (channel == null) return false;
     try {
-      ref
-          .read(callTransportProvider)
-          .sendCallSignal(
-            to: to,
-            payload: CallSignal(
-              type: type,
-              callId: callId,
-              video: video,
-              at: DateTime.now(),
-            ).encode(),
-          );
+      await channel.send(
+        to: to,
+        payload: CallSignal(
+          type: type,
+          callId: callId,
+          video: video,
+          at: DateTime.now(),
+        ).encode(),
+      );
       return true;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Call signal ${type.wire} to $to not sent: $e');
       return false;
     }
   }
 
-  void _onSignal(XmppEvent e) {
-    final from = e.jid == null ? null : _bare(e.jid!);
-    final signal = CallSignal.tryParse(e.text);
-    if (from == null || signal == null || from == _account) return;
+  void _onSignal(String fromJid, String payload) {
+    final from = _bare(fromJid);
+    final signal = CallSignal.tryParse(payload);
+    if (signal == null || from == _account) return;
     final callId = signal.callId;
 
     switch (signal.type) {
@@ -476,7 +502,7 @@ class CallController extends Notifier<CallState> {
           return missed();
         }
         if (state is CallActive || state is CallIncoming) {
-          _send(from, CallSignalType.busy, callId);
+          unawaited(_send(from, CallSignalType.busy, callId));
           return missed();
         }
         _clearEnded();
@@ -665,7 +691,7 @@ class CallController extends Notifier<CallState> {
     _ringTimer = Timer(ref.read(callConnectTimeoutProvider), () {
       final call = _active;
       if (call?.callId == callId && call?.phase == CallPhase.connecting) {
-        _send(call!.peerJid, CallSignalType.end, callId);
+        unawaited(_send(call!.peerJid, CallSignalType.end, callId));
         unawaited(
           _finish(
             CallOutcome.failed,
@@ -700,7 +726,7 @@ class CallController extends Notifier<CallState> {
     Future<bool> fail(String message) async {
       if (current()) {
         if (call.direction == CallDirection.incoming) {
-          _send(call.peerJid, CallSignalType.end, roomName);
+          unawaited(_send(call.peerJid, CallSignalType.end, roomName));
         }
         await _finish(CallOutcome.failed, notice: message, failed: true);
       }
@@ -774,7 +800,9 @@ class CallController extends Notifier<CallState> {
       ..on<RoomDisconnectedEvent>((e) {
         if (identical(_room, room)) {
           final unanswered = _active?.phase == CallPhase.calling;
-          if (unanswered) _send(call.peerJid, CallSignalType.cancel, roomName);
+          if (unanswered) {
+            unawaited(_send(call.peerJid, CallSignalType.cancel, roomName));
+          }
           unawaited(
             _finish(
               CallOutcome.failed,
