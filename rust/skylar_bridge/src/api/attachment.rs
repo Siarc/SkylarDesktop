@@ -139,6 +139,12 @@ pub fn decrypt_attachment_file(
         .try_into()
         .map_err(|_| AttachmentError::new(AttachmentErrorKind::InvalidInput, "digest is not 32 bytes"))?;
     let part = format!("{output}.part");
+    // The digest first: a file swapped or damaged on the server is reported
+    // as such, before any of it is decrypted.
+    let actual = attachment::digest_stream(&mut BufReader::new(File::open(&input).map_err(AttachmentError::io)?))?;
+    if !attachment::digests_equal(&actual, &digest) {
+        return Err(CoreError::DigestMismatch.into());
+    }
     let result = (|| {
         let mut reader = BufReader::new(File::open(&input).map_err(AttachmentError::io)?);
         let mut writer = BufWriter::new(File::create(&part).map_err(AttachmentError::io)?);
@@ -208,6 +214,10 @@ mod tests {
         let digest = skylar_core::primitives::sha256(&bad).to_vec();
         let e = decrypt_attachment_file(s(&d.join("bad")), s(&d.join("out")), enc.key.clone(), digest).unwrap_err();
         assert_eq!(e.kind, AttachmentErrorKind::Corrupt);
+        // The same damage against the original digest: reported as a mismatch.
+        let e = decrypt_attachment_file(s(&d.join("bad")), s(&d.join("out")), enc.key.clone(), enc.digest.clone())
+            .unwrap_err();
+        assert_eq!(e.kind, AttachmentErrorKind::DigestMismatch);
         assert!(gone(&d));
 
         let e = decrypt_attachment_file(s(&d.join("enc")), s(&d.join("out")), vec![0; 31], enc.digest.clone())
