@@ -136,5 +136,22 @@
   "devicesSignOut": "تسجيل الخروج",
   "devicesSignOutTitle": "تسجيل الخروج من هذا الكمبيوتر؟",
   "settingsSignedInAs": "مسجّل الدخول باسم {phone}",
-  "linkOtherWays": "أو اربط باستخدام هاتفك"
+  "linkOtherWays": "أو اربط باستخدام هاتفك",
+  "attachmentDownload": "تنزيل",
+  "attachmentOpen": "فتح",
+  "attachmentSaveAs": "حفظ باسم…",
+  "attachmentRetry": "إعادة المحاولة",
+  "attachmentCancel": "إلغاء",
+  "attachmentDropHere": "أفلت الملفات لإرسالها مشفّرة بين الطرفين",
+  "attachmentSaved": "تم الحفظ",
+  "attachmentOpenFailed": "تعذّر فتح الملف",
+  "attachmentFailedTooLarge": "الملف كبير جدًا: يقبل الخادم ملفات حتى {max}",
+  "attachmentFailedNoService": "هذا الخادم لا يقبل الملفات",
+  "attachmentFailedUpload": "فشل الرفع",
+  "attachmentFailedDownload": "فشل التنزيل",
+  "attachmentFailedDigest": "الملف المنزَّل لا يطابق ما أُرسل",
+  "attachmentFailedCorrupt": "تعذّر فك تشفير الملف",
+  "attachmentFailedFile": "تعذّرت قراءة الملف أو حفظه",
+  "attachmentFailedCancelled": "أُلغي",
+  "attachmentFailedNotSent": "لم يُرسل"
 }

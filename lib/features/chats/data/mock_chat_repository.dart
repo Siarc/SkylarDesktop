@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import '../../attachments/domain/attachment.dart';
 import '../domain/models.dart';
 import 'chat_repository.dart';
 
@@ -36,6 +38,46 @@ class MockChatRepository implements ChatRepository {
   @override
   Stream<List<Message>> watchMessages(String chatId) =>
       _watch(() => List.unmodifiable(_messages[chatId] ?? const <Message>[]));
+
+  /// Sample data: the file stays where it is and shows as sent.
+  @override
+  Future<void> sendFile(String chatId, String path) async {
+    if (!_chats.containsKey(chatId)) return;
+    final name = path.split(RegExp(r'[/\\]')).last;
+    var size = 0;
+    try {
+      size = await File(path).length();
+    } on FileSystemException {
+      return;
+    }
+    final message = Message(
+      id: 'm${_nextId++}',
+      chatId: chatId,
+      senderJid: selfJid,
+      text: name,
+      sentAt: _now(),
+      outgoing: true,
+      attachment: Attachment(
+        name: name,
+        size: size,
+        mime: mimeFromName(name),
+        localPath: path,
+        state: AttachmentState.ready,
+        progress: 1,
+      ),
+    );
+    _append(message);
+    _later(tickDelay, () => _setStatus(message, MessageStatus.delivered));
+  }
+
+  @override
+  Future<void> downloadAttachment(String chatId, String messageId) async {}
+
+  @override
+  Future<void> retryAttachment(String chatId, String messageId) async {}
+
+  @override
+  void cancelAttachment(String chatId, String messageId) {}
 
   @override
   Future<void> sendText(String chatId, String text) async {

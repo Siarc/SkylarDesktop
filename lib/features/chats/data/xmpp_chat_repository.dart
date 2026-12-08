@@ -1,5 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
+
+import '../../attachments/application/attachment_service.dart';
+import '../../attachments/data/image_preview.dart';
+import '../../attachments/domain/attachment.dart';
 
 import '../../e2ee/application/e2ee_messenger.dart';
 import '../../e2ee/application/e2ee_service.dart';
@@ -8,6 +13,8 @@ import '../../xmpp/xmpp_client.dart';
 import '../../xmpp/xmpp_controller.dart';
 import '../domain/models.dart';
 import 'chat_repository.dart';
+
+part 'xmpp_chat_attachments.dart';
 
 /// Direct chats over the live XMPP connection.
 ///
@@ -30,6 +37,8 @@ class XmppChatRepository implements ChatRepository {
     required this.transport,
     required this.selfJid,
     this.e2ee,
+    this.attachments,
+    this.imagePreview,
     Iterable<String> contacts = const [],
     DateTime Function()? clock,
     this.typingTimeout = const Duration(seconds: 30),
@@ -51,6 +60,12 @@ class XmppChatRepository implements ChatRepository {
 
   /// The encrypted envelope; null for the plain-text developer sign-in.
   final E2eeMessenger? e2ee;
+
+  /// Encrypted files (encrypted mode only).
+  final AttachmentService? attachments;
+
+  /// Size and preview of an image to send; null sends images without one.
+  final Future<ImagePreview?> Function(String path)? imagePreview;
   final Duration typingTimeout;
   final DateTime Function() _now;
   final void Function(String line) _log;
@@ -65,6 +80,9 @@ class XmppChatRepository implements ChatRepository {
   final Map<String, Timer> _typingTimers = {};
   final Map<String, String> _lastDisplayedSent = {};
   final Set<String> _typingSent = {};
+
+  /// Running uploads and downloads, by message id.
+  final Map<String, TransferAbort> _transfers = {};
 
   /// Encrypted mode: stanza id → message id (server acks and bounces
   /// refer to the stanza).
@@ -197,6 +215,21 @@ class XmppChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> sendFile(String chatId, String path) => _sendFile(chatId, path);
+
+  @override
+  Future<void> downloadAttachment(String chatId, String messageId) =>
+      _download(chatId, messageId);
+
+  @override
+  Future<void> retryAttachment(String chatId, String messageId) =>
+      _retryAttachment(chatId, messageId);
+
+  @override
+  void cancelAttachment(String chatId, String messageId) =>
+      _transfers[messageId]?.abort();
+
+  @override
   String openDirectChat(String jid) {
     final bare = _bare(jid.trim());
     if (!_chats.containsKey(bare)) {
@@ -282,6 +315,9 @@ class XmppChatRepository implements ChatRepository {
   @override
   void dispose() {
     _disposed = true;
+    for (final t in _transfers.values) {
+      t.abort();
+    }
     _sub.cancel();
     _secureSub?.cancel();
     for (final t in _typingTimers.values) {
@@ -472,6 +508,8 @@ class XmppChatRepository implements ChatRepository {
       case ReactionContent():
         // Not shown yet (3e).
         _log('E2EE: reaction from ${m.sender.user} not shown yet');
+      case FileContent():
+        _onFile(m, content);
       case CallSignalContent():
         break; // the call layer reads these
       case UnknownContent(:final type):

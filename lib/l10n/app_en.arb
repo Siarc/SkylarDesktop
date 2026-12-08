@@ -227,5 +227,29 @@
       }
     }
   },
-  "linkOtherWays": "Or link with your phone"
+  "linkOtherWays": "Or link with your phone",
+  "attachmentDownload": "Download",
+  "attachmentOpen": "Open",
+  "attachmentSaveAs": "Save as…",
+  "attachmentRetry": "Retry",
+  "attachmentCancel": "Cancel",
+  "attachmentDropHere": "Drop files to send them end-to-end encrypted",
+  "attachmentSaved": "Saved",
+  "attachmentOpenFailed": "Couldn't open the file",
+  "attachmentFailedTooLarge": "Too large: the server accepts files up to {max}",
+  "@attachmentFailedTooLarge": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentFailedNoService": "This server doesn't accept files",
+  "attachmentFailedUpload": "Upload failed",
+  "attachmentFailedDownload": "Download failed",
+  "attachmentFailedDigest": "The downloaded file doesn't match what was sent",
+  "attachmentFailedCorrupt": "The file couldn't be decrypted",
+  "attachmentFailedFile": "The file couldn't be read or saved",
+  "attachmentFailedCancelled": "Cancelled",
+  "attachmentFailedNotSent": "Not sent"
 }

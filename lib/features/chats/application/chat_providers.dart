@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/dev_config.dart';
+import '../../attachments/application/attachment_service.dart';
+import '../../attachments/application/xmpp_upload_slots.dart';
+import '../../attachments/data/image_preview.dart';
 import '../../e2ee/application/e2ee_messenger.dart';
 import '../../xmpp/xmpp_controller.dart';
 import '../data/chat_repository.dart';
@@ -37,12 +40,19 @@ final _e2eeForAccountProvider = Provider.family<E2eeMessenger?, String>((
 /// builds): plain text, labelled as such.
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final account = ref.watch(_xmppAccountProvider);
+  final e2ee = account == null
+      ? null
+      : ref.watch(_e2eeForAccountProvider(account));
   final ChatRepository repo = account == null
       ? MockChatRepository()
       : XmppChatRepository(
           transport: ref.read(xmppControllerProvider.notifier),
           selfJid: account,
-          e2ee: ref.watch(_e2eeForAccountProvider(account)),
+          e2ee: e2ee,
+          attachments: e2ee == null
+              ? null
+              : ref.watch(attachmentServiceProvider),
+          imagePreview: readImagePreview,
           contacts: DevConfig.devContacts,
           log: (line) {
             if (ref.mounted) ref.read(xmppLogProvider.notifier).add(line);
@@ -50,6 +60,15 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
         );
   ref.onDispose(repo.dispose);
   return repo;
+});
+
+/// Encrypted file transfers over the signed-in XMPP connection.
+final attachmentServiceProvider = Provider<AttachmentService>((ref) {
+  final service = AttachmentService(
+    slots: XmppUploadSlots(ref.read(xmppControllerProvider.notifier)),
+  );
+  ref.onDispose(service.http.close);
+  return service;
 });
 
 final chatsProvider = StreamProvider<List<Chat>>(
