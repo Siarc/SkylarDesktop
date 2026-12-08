@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -515374783;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1834663470;
 
 // Section: executor
 
@@ -2244,6 +2244,36 @@ fn wire__crate__api__xmpp__XmppSession_upload_service_impl(
         },
     )
 }
+fn wire__crate__api__attachment__attachment_encrypted_size_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "attachment_encrypted_size",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_size = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::attachment::AttachmentError>((move || {
+                let output_ok = crate::api::attachment::attachment_encrypted_size(api_size)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__core__core_info_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2307,6 +2337,45 @@ fn wire__crate__api__e2ee__create_device_impl(
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__attachment__decrypt_attachment_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "decrypt_attachment_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <String>::sse_decode(&mut deserializer);
+            let api_output = <String>::sse_decode(&mut deserializer);
+            let api_key = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_digest = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::attachment::AttachmentError>((move || {
+                    let output_ok = crate::api::attachment::decrypt_attachment_file(
+                        api_input, api_output, api_key, api_digest,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(
+                ))
             }
         },
     )
@@ -2425,6 +2494,42 @@ fn wire__crate__api__e2ee__device_bundle_impl(
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__attachment__encrypt_attachment_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "encrypt_attachment_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <String>::sse_decode(&mut deserializer);
+            let api_output = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::attachment::AttachmentError>((move || {
+                    let output_ok =
+                        crate::api::attachment::encrypt_attachment_file(api_input, api_output)?;
+                    std::result::Result::Ok(output_ok)
+                })(
+                ))
             }
         },
     )
@@ -2899,6 +3004,33 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::attachment::AttachmentError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::attachment::AttachmentErrorKind>::sse_decode(deserializer);
+        let mut var_reason = <String>::sse_decode(deserializer);
+        return crate::api::attachment::AttachmentError {
+            kind: var_kind,
+            reason: var_reason,
+        };
+    }
+}
+
+impl SseDecode for crate::api::attachment::AttachmentErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::attachment::AttachmentErrorKind::DigestMismatch,
+            1 => crate::api::attachment::AttachmentErrorKind::Corrupt,
+            2 => crate::api::attachment::AttachmentErrorKind::InvalidInput,
+            3 => crate::api::attachment::AttachmentErrorKind::Io,
+            4 => crate::api::attachment::AttachmentErrorKind::Internal,
+            _ => unreachable!("Invalid variant for AttachmentErrorKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3019,6 +3151,22 @@ impl SseDecode for crate::api::e2ee::E2eeErrorKind {
             11 => crate::api::e2ee::E2eeErrorKind::InvalidInput,
             12 => crate::api::e2ee::E2eeErrorKind::Internal,
             _ => unreachable!("Invalid variant for E2eeErrorKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::attachment::EncryptedAttachment {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_key = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_digest = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_encryptedSize = <u64>::sse_decode(deserializer);
+        return crate::api::attachment::EncryptedAttachment {
+            key: var_key,
+            digest: var_digest,
+            size: var_size,
+            encrypted_size: var_encryptedSize,
         };
     }
 }
@@ -3848,17 +3996,29 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        42 => wire__crate__api__e2ee__create_device_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__e2ee__decrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__e2ee__device_bundle_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__e2ee__encrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__e2ee__envelope_info_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__e2ee__maintain_device_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__e2ee__new_one_time_keys_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__e2ee__session_record_info_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__e2ee__start_session_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__e2ee__verify_peer_bundle_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__e2ee__create_device_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__attachment__decrypt_attachment_file_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        45 => wire__crate__api__e2ee__decrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__e2ee__device_bundle_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__attachment__encrypt_attachment_file_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        49 => wire__crate__api__e2ee__encrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__e2ee__envelope_info_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__e2ee__maintain_device_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__e2ee__new_one_time_keys_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__e2ee__session_record_info_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__e2ee__start_session_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__e2ee__verify_peer_bundle_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3912,11 +4072,16 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         39 => wire__crate__api__xmpp__XmppSession_unsubscribe_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
-        53 => {
+        41 => wire__crate__api__attachment__attachment_encrypted_size_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        42 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
+        56 => {
             wire__crate__api__call_crypto__next_rotation_delay_ms_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -3940,6 +4105,51 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<XmppSession>> for XmppSession 
     }
 }
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::attachment::AttachmentError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::attachment::AttachmentError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::attachment::AttachmentError>
+    for crate::api::attachment::AttachmentError
+{
+    fn into_into_dart(self) -> crate::api::attachment::AttachmentError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::attachment::AttachmentErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::DigestMismatch => 0.into_dart(),
+            Self::Corrupt => 1.into_dart(),
+            Self::InvalidInput => 2.into_dart(),
+            Self::Io => 3.into_dart(),
+            Self::Internal => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::attachment::AttachmentErrorKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::attachment::AttachmentErrorKind>
+    for crate::api::attachment::AttachmentErrorKind
+{
+    fn into_into_dart(self) -> crate::api::attachment::AttachmentErrorKind {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::CoreInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -4107,6 +4317,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::E2eeErrorKind>
     for crate::api::e2ee::E2eeErrorKind
 {
     fn into_into_dart(self) -> crate::api::e2ee::E2eeErrorKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::attachment::EncryptedAttachment {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.key.into_into_dart().into_dart(),
+            self.digest.into_into_dart().into_dart(),
+            self.size.into_into_dart().into_dart(),
+            self.encrypted_size.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::attachment::EncryptedAttachment
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::attachment::EncryptedAttachment>
+    for crate::api::attachment::EncryptedAttachment
+{
+    fn into_into_dart(self) -> crate::api::attachment::EncryptedAttachment {
         self
     }
 }
@@ -4832,6 +5065,33 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for crate::api::attachment::AttachmentError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::attachment::AttachmentErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.reason, serializer);
+    }
+}
+
+impl SseEncode for crate::api::attachment::AttachmentErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::attachment::AttachmentErrorKind::DigestMismatch => 0,
+                crate::api::attachment::AttachmentErrorKind::Corrupt => 1,
+                crate::api::attachment::AttachmentErrorKind::InvalidInput => 2,
+                crate::api::attachment::AttachmentErrorKind::Io => 3,
+                crate::api::attachment::AttachmentErrorKind::Internal => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4924,6 +5184,16 @@ impl SseEncode for crate::api::e2ee::E2eeErrorKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::attachment::EncryptedAttachment {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.key, serializer);
+        <Vec<u8>>::sse_encode(self.digest, serializer);
+        <u64>::sse_encode(self.size, serializer);
+        <u64>::sse_encode(self.encrypted_size, serializer);
     }
 }
 
