@@ -166,7 +166,9 @@ class _ChatTile extends StatelessWidget {
           ],
           Expanded(
             child: Text(
-              chat.kind == ChatKind.group && !last.outgoing
+              last.deleted
+                  ? l10n.messageDeleted
+                  : chat.kind == ChatKind.group && !last.outgoing
                   ? '${last.senderJid.split('@').first}: ${last.text}'
                   : last.text,
               maxLines: 1,
@@ -176,6 +178,7 @@ class _ChatTile extends StatelessWidget {
                     ? theme.textTheme.bodyMedium?.color
                     : surfaces.muted,
                 fontWeight: unread ? FontWeight.w500 : FontWeight.w400,
+                fontStyle: last.deleted ? FontStyle.italic : null,
               ),
             ),
           ),
