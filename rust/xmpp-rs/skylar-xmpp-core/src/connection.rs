@@ -517,6 +517,13 @@ pub(crate) enum LinkEvent {
         reason: String,
         slot: oneshot::Sender<Connection>,
     },
+    /// A reconnect round is about to start. The worker answers `true` to
+    /// go ahead, `false` to give up (the session is ending, e.g. the server
+    /// said another session replaced ours). The stanza stream queues the
+    /// reason for a disconnect (a stream error) before it asks to
+    /// reconnect, so the worker reads that first and never reconnects into
+    /// a takeover by mistake.
+    Round { go: oneshot::Sender<bool> },
 }
 
 /// Everything a connect task needs.
@@ -559,6 +566,13 @@ impl Dialer {
             let events = events.clone();
             tokio::spawn(async move {
                 let link = dialer.connector.link.clone();
+                let (go, allowed) = oneshot::channel();
+                if events.send(LinkEvent::Round { go }).is_err() || allowed.await != Ok(true) {
+                    // The session is ending: dropping the slot ends the
+                    // stanza stream.
+                    drop(slot);
+                    return;
+                }
                 let round = reconnect_round(
                     &link,
                     || dialer.attempt(),

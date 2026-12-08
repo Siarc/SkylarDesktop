@@ -1,0 +1,1 @@
+<iq xmlns='jabber:client' from='fault-a@localhost' id='skiq-f165f3a3-4' to='fault-a@localhost/phone' type='result' xml:lang='en'><fin xmlns='urn:xmpp:mam:2' complete='false'><set xmlns='http://jabber.org/protocol/rsm'><count>273</count><first>1796718952020650</first><last>1796718952716638</last></set></fin></iq>

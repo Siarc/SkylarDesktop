@@ -35,3 +35,9 @@ export SKYLAR_TEST_OAUTH_TOKEN=$(docker exec commsdk-xmpp-1 \
 cargo test -p skylar-xmpp-core -- --ignored
 docker exec commsdk-xmpp-1 ejabberdctl oauth_revoke_token "$SKYLAR_TEST_OAUTH_TOKEN"
 ```
+
+Network-fault tests (cut links, blackholes, a server restart, network
+changes, a takeover of our resource) run against a throwaway ejabberd with
+a fault proxy; see `tests/fault/README.md`. Real stanzas recorded from
+ejabberd are in `tests/fixtures/stanzas/` and checked offline by
+`src/fixture_tests.rs`.
