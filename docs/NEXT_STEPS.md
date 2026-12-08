@@ -66,7 +66,7 @@ Done so far: sign-in, automatic reconnect and XEP-0198 resumption with server ac
 5. ~~Re-send unacked messages, keep them across restarts~~ Done: stable ids, re-send after a fresh session, receivers drop duplicates by id. The core exposes the outbox and accepts a restored one. Debug builds keep it in a file in the app support directory; release builds keep it in memory only until the envelope and the encrypted database exist (phase 4).
 6. ~~Pinned server certificate, and direct TLS~~ Done: optional SPKI SHA-256 pins (`SKYLAR_XMPP_TLS_PINS`) and direct TLS on 5223 (`SKYLAR_XMPP_DIRECT_TLS`). Pins check the leaf certificate only.
 
-Left from 3a: handling the `<conflict/>` stream error (two sessions with the same fixed resource can keep replacing each other) and checking the native build on Windows and Linux. The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
+Left from 3a: checking the native build on Windows and Linux. (The `<conflict/>` stream error is handled since 3h: the replaced session reports `Replaced` and stops.) The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
 
 **3b. Encrypted envelope (done 2026-12-08)**
 
@@ -116,10 +116,15 @@ Left for 3e (app): edit, delete, reply and react actions in the conversation pan
 
 Left for 3g (app): attachments (encrypt, PUT with progress, send the link inside the envelope, download and decrypt).
 
-**3h. Testing**
+**3h. Testing (fault tests and fixtures done 2026-12-08)**
 
-23. Network-fault tests (drop the connection, switch networks, restart the server) with zero lost messages as the pass mark.
-24. Recorded stanza fixtures for unit tests, and the Android parity suite.
+23. ~~Network-fault tests~~ Done: a throwaway ejabberd 26.09 (docker compose, own network, port 15222, accounts with random passwords) and an in-process TCP fault proxy (cut, blackhole, silent drop, refuse, latency) in `rust/xmpp-rs/skylar-xmpp-core/tests/fault/`. Five scenarios (cut mid-stream, blackhole past the ack timeout, server restart, network change, both sides at once) send numbered messages A→B; all pass with every message delivered exactly once (deduplicated by origin id), every receipt back and nothing failed. They found and fixed: no reconnect after a server restart (xmpp-parsers rejected ejabberd's `<failed/>` without `h`), slow detection of a blackholed link (now a ping probe once acks lag, about 15 s), `reconnect_now` not restarting a pending attempt (80 s → 6 s). Plus the `<conflict/>` gap from 3a: `Replaced` event, carried through the bridge to `XmppReplaced` in the Dart controller (state and log). How to run and results: `tests/fault/README.md`.
+24. ~~Recorded stanza fixtures~~ Done: 12 real ejabberd stanzas (chat with stanza id, receipt, marker, typing, sent and received carbons, roster push, MAM result and fin, error bounce, IQ error, own-device presence) in `tests/fixtures/stanzas/`, checked offline by `src/fixture_tests.rs`; a capture test against the fault server refreshes them (README there).
+
+Left for 3h:
+- **Android parity suite** (needs the Android app, not built yet): the same scenarios and stanzas run against the Android app's XMPP layer, so both clients agree on the wire. It needs: (1) the Android app connecting to a test server we control (the fault ejabberd, or a copy) with a configurable host and port, plain TCP or a test CA; (2) a way to drive it from a test (an instrumented test or a debug-only command channel: sign in, send N numbered messages, report received ids, receipts and connection events); (3) the same fault proxy between the phone (emulator) and the server; (4) desktop↔Android pairs for every scenario, in both directions, checking ids, receipts, markers, carbons and MAM catch-up across the two implementations, and the envelope (`urn:skylar:e2ee:0`) once Android sends it; (5) fixtures captured from the Android client's own stanzas, parsed by the core's tests (and ours by Android's), to catch encoding differences.
+- The app side of reliability: persist the last stanza id and call `catch_up` after a fresh session (3d); the fault tests do this in the test harness today.
+- Fault runs over TLS and on Windows and Linux.
 
 **Later, outside the desktop app**
 

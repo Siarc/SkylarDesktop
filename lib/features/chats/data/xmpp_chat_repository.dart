@@ -352,6 +352,7 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.payload: // envelopes arrive through [e2ee]
       case XmppEventKind.outboxChanged: // persisted by XmppController
       case XmppEventKind.authFailed:
+      case XmppEventKind.replaced:
       case XmppEventKind.unstable:
       case XmppEventKind.stable:
       case XmppEventKind.connecting:
