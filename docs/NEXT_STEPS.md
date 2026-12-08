@@ -66,7 +66,7 @@ Done so far: sign-in, automatic reconnect and XEP-0198 resumption with server ac
 5. ~~Re-send unacked messages, keep them across restarts~~ Done: stable ids, re-send after a fresh session, receivers drop duplicates by id. The core exposes the outbox and accepts a restored one. Debug builds keep it in a file in the app support directory; release builds keep it in memory only until the envelope and the encrypted database exist (phase 4).
 6. ~~Pinned server certificate, and direct TLS~~ Done: optional SPKI SHA-256 pins (`SKYLAR_XMPP_TLS_PINS`) and direct TLS on 5223 (`SKYLAR_XMPP_DIRECT_TLS`). Pins check the leaf certificate only.
 
-Left from 3a: handling the `<conflict/>` stream error (two sessions with the same fixed resource can keep replacing each other), entity capabilities (XEP-0115), and checking the native build on Windows and Linux. The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
+Left from 3a: handling the `<conflict/>` stream error (two sessions with the same fixed resource can keep replacing each other) and checking the native build on Windows and Linux. The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
 
 **3b. Encrypted envelope (done 2026-12-08)**
 
@@ -79,22 +79,28 @@ Design in `docs/E2EE_ENVELOPE.md`: the envelope in the Rust core, the bridge cal
 
 Left from 3b: own other devices only see what they send through carbons (13); history from MAM (14); sending corrections, replies and reactions from the UI and showing reactions (3e); splitting envelopes larger than the 60 kB payload limit; safety-number display and verification; call seeds inside `call_inv` / `call_acc` (phase 2, now unblocked).
 
-**3c. Contacts and presence**
+**3c. Contacts and presence (protocol done 2026-12-08)**
 
-9. Roster: fetch, live updates, subscription requests and approvals (replaces the hard-coded dev contacts).
-10. Presence per device, status text, last seen (0012).
-11. Avatars and profiles (0084 / vCard).
-12. Blocking (0191).
+9. ~~Roster~~ Done in the core: fetched after every fresh sign-in (with roster versioning when offered; `RosterLoaded`), pushes from our own account only (`RosterItem`), add/update/remove, subscribe/unsubscribe, approve/deny, and `SubscriptionRequest`/`Subscribed`/`Unsubscribed`/`Unsubscribe` events.
+10. ~~Presence per device, status text, last seen~~ Done: `Presence` events per resource with `show`, status text (`text`) and priority; `set_presence`; XEP-0012 `last_activity`.
+11. ~~Avatars and profiles~~ Done with vCard-temp (0054) and XEP-0153 avatar hashes in presence (`AvatarChanged`); `get_vcard`/`set_vcard` keep the vCard fields we do not edit. Chosen over XEP-0084 because the server's vCard support puts the avatar hash into our presence, so contacts learn about a new avatar without PEP notifications (+notify caps, per-node access models), and one request gets or sets name and photo together. Moving to XEP-0084 later only changes the core's `vcard` module.
+12. ~~Blocking (0191)~~ Done: `blocklist`, `block`, `unblock`, and `Blocked`/`Unblocked` pushes from all our devices.
 
-**3d. Multi-device and history**
+Left for 3c (app): replace the hard-coded dev contacts with the roster, a contact list with add/remove and subscription prompts, per-device presence and last seen in the UI, avatar display and an edit-profile screen, a blocked-contacts list in Settings.
 
-13. Carbons (0280): own sent messages on other devices.
-14. Message history: MAM (0313) with paging (0059), catch-up after reconnect, duplicates removed by stanza id (0359).
-15. Client state indication (0352) when the app is in the background.
+**3d. Multi-device and history (protocol done 2026-12-08)**
 
-**3e. Message features**
+13. ~~Carbons (0280)~~ Done: enabled after every fresh sign-in; copies are accepted only from our own bare JID (forged ones dropped) and marked `carbon` and `outgoing` (with `to`), custom payloads included.
+14. ~~MAM with paging, catch-up, stanza ids~~ Done: `mam_query` (RSM `after`/`before`, newest page with `before: ""`) and `catch_up(after_id, limit)`; archive results come back in the page, not as live events. Every message event carries `stanza_id` (only when stamped by our own server), `origin_id` and the delay `timestamp_ms`.
+15. ~~Client state indication (0352)~~ Done: `set_client_active`, kept across reconnects and re-sent after resumption (small upstream change to send CSI nonzas, recorded in `SKYLAR_UPSTREAM.md`).
 
-16. Corrections (0308), retraction (0424), replies (0461), reactions (0444).
+Left for 3d (app): store the last `stanza_id` and call `catch_up` after a fresh session, deduplicate by stanza id, show sent carbons in the chat, page older history when scrolling up, call `set_client_active` from the window/app lifecycle. Envelope consumers must handle `carbon`/`outgoing` payloads (our own messages from other devices).
+
+**3e. Message features (protocol done 2026-12-08, plain XMPP)**
+
+16. ~~Corrections (0308), retraction (0424), replies (0461), reactions (0444)~~ Done as plain XMPP for the dev path: `send_correction`, `send_retraction`, `send_reply` (with a fallback quote that receivers strip), `send_reaction`, and `Correction`, `Retraction`, `Reaction` events (replies are `Message` events with `ref_id`/`ref_jid`). Encrypted chats will carry the same through the envelope's content types (3b-8).
+
+Left for 3e (app): edit, delete, reply and react actions in the conversation pane, and applying the events to stored messages.
 
 **3f. Group chats (XEP-0045)**
 
@@ -103,10 +109,12 @@ Left from 3b: own other devices only see what they send through carbons (13); hi
 19. Members and admins (`muc#admin`; xmpp-parsers has no types for it yet, so we add them).
 20. Room creation and settings, invites, bookmarks (0402).
 
-**3g. Files and discovery**
+**3g. Files and discovery (protocol done 2026-12-08)**
 
-21. HTTP upload (0363) slots; files encrypted first.
-22. Service discovery and caps (0030, 0115), as replies and queries.
+21. ~~HTTP upload (0363) slots~~ Done in the core: the upload service is found through disco (server, then its items) and cached; `request_upload_slot` checks the size limit and returns the PUT URL, headers and GET URL. The PUT itself is left to the app: the file is encrypted there first, Dart's HTTP stack streams large files with progress and cancellation, and the core stays free of an HTTP client.
+22. ~~Service discovery and caps~~ Done: `disco_info`/`disco_items` queries; XEP-0115 caps in our presence, with our disco#info (also on the caps node) listing exactly what the session supports.
+
+Left for 3g (app): attachments (encrypt, PUT with progress, send the link inside the envelope, download and decrypt).
 
 **3h. Testing**
 

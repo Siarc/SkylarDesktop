@@ -59,6 +59,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  MamQuery dco_decode_box_autoadd_mam_query(dynamic raw);
+
+  @protected
   OneTimeKeyRecord dco_decode_box_autoadd_one_time_key_record(dynamic raw);
 
   @protected
@@ -66,6 +69,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UploadService dco_decode_box_autoadd_upload_service(dynamic raw);
+
+  @protected
+  VCard dco_decode_box_autoadd_v_card(dynamic raw);
 
   @protected
   XmppConfig dco_decode_box_autoadd_xmpp_config(dynamic raw);
@@ -78,6 +90,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceBundle dco_decode_device_bundle(dynamic raw);
+
+  @protected
+  DiscoIdentity dco_decode_disco_identity(dynamic raw);
+
+  @protected
+  DiscoInfo dco_decode_disco_info(dynamic raw);
+
+  @protected
+  DiscoItem dco_decode_disco_item(dynamic raw);
 
   @protected
   E2eeError dco_decode_e_2_ee_error(dynamic raw);
@@ -95,7 +116,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IqKind dco_decode_iq_kind(dynamic raw);
 
   @protected
+  LastActivity dco_decode_last_activity(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<DiscoIdentity> dco_decode_list_disco_identity(dynamic raw);
+
+  @protected
+  List<DiscoItem> dco_decode_list_disco_item(dynamic raw);
 
   @protected
   List<OneTimeKeyUpload> dco_decode_list_one_time_key_upload(dynamic raw);
@@ -113,7 +143,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecipientSession> dco_decode_list_recipient_session(dynamic raw);
 
   @protected
+  List<RosterItem> dco_decode_list_roster_item(dynamic raw);
+
+  @protected
+  List<UploadHeader> dco_decode_list_upload_header(dynamic raw);
+
+  @protected
+  List<XmppEvent> dco_decode_list_xmpp_event(dynamic raw);
+
+  @protected
   MaintainedDevice dco_decode_maintained_device(dynamic raw);
+
+  @protected
+  MamPage dco_decode_mam_page(dynamic raw);
+
+  @protected
+  MamQuery dco_decode_mam_query(dynamic raw);
 
   @protected
   NewOneTimeKeys dco_decode_new_one_time_keys(dynamic raw);
@@ -143,6 +188,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UploadService? dco_decode_opt_box_autoadd_upload_service(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -152,7 +203,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PayloadOptions dco_decode_payload_options(dynamic raw);
 
   @protected
+  PresenceShow dco_decode_presence_show(dynamic raw);
+
+  @protected
   RecipientSession dco_decode_recipient_session(dynamic raw);
+
+  @protected
+  RosterItem dco_decode_roster_item(dynamic raw);
 
   @protected
   SealedEnvelope dco_decode_sealed_envelope(dynamic raw);
@@ -182,7 +239,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UploadHeader dco_decode_upload_header(dynamic raw);
+
+  @protected
+  UploadService dco_decode_upload_service(dynamic raw);
+
+  @protected
+  UploadSlot dco_decode_upload_slot(dynamic raw);
+
+  @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  VCard dco_decode_v_card(dynamic raw);
 
   @protected
   VerifiedPeer dco_decode_verified_peer(dynamic raw);
@@ -229,6 +298,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  MamQuery sse_decode_box_autoadd_mam_query(SseDeserializer deserializer);
+
+  @protected
   OneTimeKeyRecord sse_decode_box_autoadd_one_time_key_record(
     SseDeserializer deserializer,
   );
@@ -242,6 +314,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UploadService sse_decode_box_autoadd_upload_service(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VCard sse_decode_box_autoadd_v_card(SseDeserializer deserializer);
+
+  @protected
   XmppConfig sse_decode_box_autoadd_xmpp_config(SseDeserializer deserializer);
 
   @protected
@@ -252,6 +335,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceBundle sse_decode_device_bundle(SseDeserializer deserializer);
+
+  @protected
+  DiscoIdentity sse_decode_disco_identity(SseDeserializer deserializer);
+
+  @protected
+  DiscoInfo sse_decode_disco_info(SseDeserializer deserializer);
+
+  @protected
+  DiscoItem sse_decode_disco_item(SseDeserializer deserializer);
 
   @protected
   E2eeError sse_decode_e_2_ee_error(SseDeserializer deserializer);
@@ -269,7 +361,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IqKind sse_decode_iq_kind(SseDeserializer deserializer);
 
   @protected
+  LastActivity sse_decode_last_activity(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<DiscoIdentity> sse_decode_list_disco_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DiscoItem> sse_decode_list_disco_item(SseDeserializer deserializer);
 
   @protected
   List<OneTimeKeyUpload> sse_decode_list_one_time_key_upload(
@@ -291,7 +394,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RosterItem> sse_decode_list_roster_item(SseDeserializer deserializer);
+
+  @protected
+  List<UploadHeader> sse_decode_list_upload_header(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<XmppEvent> sse_decode_list_xmpp_event(SseDeserializer deserializer);
+
+  @protected
   MaintainedDevice sse_decode_maintained_device(SseDeserializer deserializer);
+
+  @protected
+  MamPage sse_decode_mam_page(SseDeserializer deserializer);
+
+  @protected
+  MamQuery sse_decode_mam_query(SseDeserializer deserializer);
 
   @protected
   NewOneTimeKeys sse_decode_new_one_time_keys(SseDeserializer deserializer);
@@ -323,6 +443,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UploadService? sse_decode_opt_box_autoadd_upload_service(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -332,7 +460,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PayloadOptions sse_decode_payload_options(SseDeserializer deserializer);
 
   @protected
+  PresenceShow sse_decode_presence_show(SseDeserializer deserializer);
+
+  @protected
   RecipientSession sse_decode_recipient_session(SseDeserializer deserializer);
+
+  @protected
+  RosterItem sse_decode_roster_item(SseDeserializer deserializer);
 
   @protected
   SealedEnvelope sse_decode_sealed_envelope(SseDeserializer deserializer);
@@ -364,7 +498,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UploadHeader sse_decode_upload_header(SseDeserializer deserializer);
+
+  @protected
+  UploadService sse_decode_upload_service(SseDeserializer deserializer);
+
+  @protected
+  UploadSlot sse_decode_upload_slot(SseDeserializer deserializer);
+
+  @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  VCard sse_decode_v_card(SseDeserializer deserializer);
 
   @protected
   VerifiedPeer sse_decode_verified_peer(SseDeserializer deserializer);
@@ -418,6 +564,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_mam_query(
+    MamQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_one_time_key_record(
     OneTimeKeyRecord self,
     SseSerializer serializer,
@@ -433,6 +585,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_upload_service(
+    UploadService self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_v_card(VCard self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_xmpp_config(
     XmppConfig self,
     SseSerializer serializer,
@@ -446,6 +610,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_device_bundle(DeviceBundle self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_disco_identity(DiscoIdentity self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_disco_info(DiscoInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_disco_item(DiscoItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_e_2_ee_error(E2eeError self, SseSerializer serializer);
@@ -466,7 +639,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_iq_kind(IqKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_last_activity(LastActivity self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_disco_identity(
+    List<DiscoIdentity> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_disco_item(
+    List<DiscoItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_one_time_key_upload(
@@ -496,10 +684,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_roster_item(
+    List<RosterItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_upload_header(
+    List<UploadHeader> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_xmpp_event(
+    List<XmppEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_maintained_device(
     MaintainedDevice self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_mam_page(MamPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_mam_query(MamQuery self, SseSerializer serializer);
 
   @protected
   void sse_encode_new_one_time_keys(
@@ -550,6 +762,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_upload_service(
+    UploadService? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -565,10 +786,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_presence_show(PresenceShow self, SseSerializer serializer);
+
+  @protected
   void sse_encode_recipient_session(
     RecipientSession self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_roster_item(RosterItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_sealed_envelope(
@@ -607,7 +834,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
+  void sse_encode_upload_header(UploadHeader self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_upload_service(UploadService self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_upload_slot(UploadSlot self, SseSerializer serializer);
+
+  @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_v_card(VCard self, SseSerializer serializer);
 
   @protected
   void sse_encode_verified_peer(VerifiedPeer self, SseSerializer serializer);

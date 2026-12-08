@@ -15,15 +15,23 @@
 //! messages after a fresh session or a restart, presence, plain chat
 //! messages with receipts (XEP-0184), read markers (XEP-0333) and typing
 //! (XEP-0085), generic custom payloads (the carrier for the Skylar
-//! encrypted envelope) and call signals. Message history, carbons and group
-//! chats come later. Encryption is not part of this crate: it lives in the
-//! Skylar encryption core, and XMPP only carries its payloads.
+//! encrypted envelope) and call signals; contacts (roster with versioning,
+//! subscriptions, presence per device, last activity, vCard-temp profiles
+//! and avatar hashes, blocking), multi-device and history (carbons, MAM
+//! with RSM paging, stanza and origin ids, client state indication),
+//! corrections, retractions, replies and reactions, HTTP upload slots,
+//! service discovery and entity capabilities. Group chats come later.
+//! Encryption is not part of this crate: it lives in the Skylar encryption
+//! core, and XMPP only carries its payloads.
 //!
 //! Structure: `session.rs` is the public handle; `worker.rs` the connection
 //! task; `connection.rs` transports, TLS and the reconnect policy;
 //! `router.rs` incoming IQs and the feature modules (new protocol features
 //! plug in there); `iq.rs` outgoing IQs; `outbox.rs`, `health.rs`,
-//! `payload.rs` and `message.rs` the rest.
+//! `payload.rs` and `message.rs` the rest. One module per protocol area:
+//! `roster.rs`, `presence.rs`, `vcard.rs`, `blocking.rs`, `carbons.rs`,
+//! `mam.rs`, `edits.rs` (corrections, retractions, replies, reactions),
+//! `disco.rs` and `upload.rs`.
 //!
 //! ```no_run
 //! # async fn demo() -> anyhow::Result<()> {
@@ -49,21 +57,38 @@
 //! ```
 
 mod backoff;
+mod blocking;
+mod carbons;
 mod connection;
+mod disco;
+mod edits;
 mod health;
 mod iq;
+#[cfg(test)]
+mod live_tests;
+mod mam;
 mod message;
 mod outbox;
 mod payload;
+mod presence;
+mod roster;
 mod router;
 mod session;
 mod tls;
+mod upload;
+mod vcard;
 mod worker;
 
+pub use disco::{DiscoIdentity, DiscoInfo, DiscoItem};
 pub use iq::{IqError, IqKind, DEFAULT_IQ_TIMEOUT};
+pub use mam::{MamPage, MamQuery};
 pub use outbox::OutboxEntry;
 pub use payload::{PayloadOptions, StoreHint, MAX_PAYLOAD_BYTES};
+pub use presence::{LastActivity, PresenceShow};
+pub use roster::RosterItem;
 pub use session::XmppSession;
+pub use upload::{UploadHeader, UploadService, UploadSlot};
+pub use vcard::VCard;
 
 /// How to reach and sign in to the server.
 ///
@@ -130,6 +155,16 @@ impl std::fmt::Debug for XmppConfig {
     }
 }
 
+
+/// What happened. Each kind documents which [`XmppEvent`] fields it sets;
+/// the rest keep their defaults.
+///
+/// Every message-derived event (`Message`, `Payload`, `CallSignal`,
+/// `Correction`, `Retraction`, `Reaction`, `Delivered`, `Displayed`,
+/// `ChatState`) also carries, when known: `origin_id` and `stanza_id`
+/// (XEP-0359; the stanza id only when our own server assigned it), `to`,
+/// `timestamp_ms` (XEP-0203 delay: offline storage, archive, carbons),
+/// `carbon` and `outgoing` (XEP-0280 copies from our other devices).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XmppEventKind {
     /// Connecting, or reconnecting after the link dropped. `text`, when set,
@@ -138,12 +173,16 @@ pub enum XmppEventKind {
     /// Signed in. `jid` is the full bound JID (its resource is
     /// `XmppConfig::resource` when that was set), `resumed` tells whether a
     /// dropped stream was resumed (XEP-0198) rather than started fresh.
+    /// After a fresh session, catch up with `XmppSession::catch_up` from the
+    /// last stanza id seen.
     Online,
     /// The first sign-in did not complete within `connect_timeout_secs`, or
     /// the config is invalid; `text` says why. The session has stopped.
     ConnectFailed,
     /// A chat message with a body arrived. `jid` is the sender, `id` the
-    /// message id, `text` the body.
+    /// message id, `text` the body. A reply (XEP-0461) sets `ref_id` (the
+    /// message replied to) and `ref_jid` (its author, when given); its
+    /// fallback quote is removed from `text`.
     Message,
     /// The server confirmed it stored our message `id` (XEP-0198 ack).
     Acked,
@@ -151,7 +190,8 @@ pub enum XmppEventKind {
     /// (XEP-0184).
     Delivered,
     /// The recipient displayed our message `id` and everything before it
-    /// (XEP-0333).
+    /// (XEP-0333). With `outgoing`, one of our other devices displayed the
+    /// contact's (`to`) messages up to `id`.
     Displayed,
     /// The contact `jid` changed typing state; `text` is `composing`,
     /// `paused`, `active`, `inactive` or `gone` (XEP-0085).
@@ -159,7 +199,10 @@ pub enum XmppEventKind {
     /// Our message `id` could not be delivered: sending failed locally, the
     /// server bounced it (`type="error"`), or the outbox gave up on it.
     SendFailed,
-    /// A contact's presence changed. `jid` is the contact.
+    /// A contact's (or one of our own other devices') presence changed.
+    /// `jid` is the full JID of the device, `available` whether it is
+    /// online, `show` `chat`/`away`/`dnd`/`xa` (`None` for plain available),
+    /// `text` the status message, `priority` its priority.
     Presence,
     /// The session ended (after `close()`, `ConnectFailed` or `AuthFailed`).
     /// Always the last event.
@@ -186,10 +229,50 @@ pub enum XmppEventKind {
     /// The outbox (unacked outgoing messages) changed; read it with
     /// `XmppSession::outbox()` to persist it.
     OutboxChanged,
+    /// The roster was fetched after a fresh sign-in; read it with
+    /// `XmppSession::roster()`. `text` is the roster version, if the server
+    /// versions rosters.
+    RosterLoaded,
+    /// One roster item was added, changed or removed (a roster push from
+    /// the server, RFC 6121 §2.1.6). `jid` is the contact, `text` its name,
+    /// `subscription` `none`/`to`/`from`/`both`, or `remove` when it was
+    /// removed, `pending` our subscription request is unanswered, `items`
+    /// its groups.
+    RosterItem,
+    /// `jid` asks to see our presence (`subscribe`); answer with
+    /// `approve_subscription` or `deny_subscription`. `text` is the
+    /// request's status message, if any.
+    SubscriptionRequest,
+    /// `jid` approved our subscription request (`subscribed`).
+    Subscribed,
+    /// `jid` denied our subscription request or cancelled our subscription
+    /// (`unsubscribed`).
+    Unsubscribed,
+    /// `jid` stopped seeing our presence (`unsubscribe`).
+    Unsubscribe,
+    /// The avatar of `jid` (bare) changed (XEP-0153): `text` is the new
+    /// SHA-1 of the photo in hex, or empty when the avatar was removed.
+    /// Fetch it with `XmppSession::get_vcard`.
+    AvatarChanged,
+    /// Our blocklist gained `items` (XEP-0191 push, also from our own other
+    /// devices).
+    Blocked,
+    /// `items` left our blocklist; empty `items` means everything was
+    /// unblocked.
+    Unblocked,
+    /// A message was corrected (XEP-0308): `ref_id` is the id of the
+    /// message replaced, `text` the new body, `id` this message's id.
+    Correction,
+    /// A message was retracted (XEP-0424): `ref_id` is its id.
+    Retraction,
+    /// The sender's reactions to message `ref_id` (XEP-0444): `items` holds
+    /// all of them (an empty list removes their reactions).
+    Reaction,
 }
 
 /// Flat event struct (rather than an enum with data) so every binding layer
-/// can map it without generated enum code.
+/// can map it without generated enum code. Which fields are set depends on
+/// the kind (see [`XmppEventKind`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XmppEvent {
     pub kind: XmppEventKind,
@@ -200,6 +283,37 @@ pub struct XmppEvent {
     pub available: bool,
     /// The payload namespace (`Payload` events only).
     pub namespace: Option<String>,
+    /// The message's recipient: for our own messages (`outgoing`), the
+    /// contact it went to.
+    pub to: Option<String>,
+    /// XEP-0359 stanza id assigned by our own server (the archive id); use
+    /// it to deduplicate and as the catch-up point for MAM.
+    pub stanza_id: Option<String>,
+    /// XEP-0359 origin id: the sender's own id for the message.
+    pub origin_id: Option<String>,
+    /// A copy from another of our devices (XEP-0280 carbon).
+    pub carbon: bool,
+    /// Sent by our own account (a sent carbon, or our message in the
+    /// archive) rather than received.
+    pub outgoing: bool,
+    /// When the message was originally sent, in Unix milliseconds
+    /// (XEP-0203), for delayed messages: offline storage, archive, carbons.
+    pub timestamp_ms: Option<u64>,
+    /// The message this one refers to: corrected, retracted, reacted to or
+    /// replied to.
+    pub ref_id: Option<String>,
+    /// The author of the message replied to (XEP-0461), when given.
+    pub ref_jid: Option<String>,
+    /// Reaction emojis, roster groups or blocked JIDs, by kind.
+    pub items: Vec<String>,
+    /// Presence `show`: `chat`, `away`, `dnd` or `xa`.
+    pub show: Option<String>,
+    /// Presence priority.
+    pub priority: i32,
+    /// Roster subscription: `none`, `to`, `from`, `both` or `remove`.
+    pub subscription: Option<String>,
+    /// Roster: our subscription request to this contact is pending.
+    pub pending: bool,
 }
 
 impl XmppEvent {
@@ -212,6 +326,19 @@ impl XmppEvent {
             resumed: false,
             available: false,
             namespace: None,
+            to: None,
+            stanza_id: None,
+            origin_id: None,
+            carbon: false,
+            outgoing: false,
+            timestamp_ms: None,
+            ref_id: None,
+            ref_jid: None,
+            items: Vec::new(),
+            show: None,
+            priority: 0,
+            subscription: None,
+            pending: false,
         }
     }
 
@@ -224,6 +351,12 @@ impl XmppEvent {
     pub(crate) fn with_id(kind: XmppEventKind, id: impl Into<String>) -> Self {
         let mut e = Self::new(kind);
         e.id = Some(id.into());
+        e
+    }
+
+    pub(crate) fn with_jid(kind: XmppEventKind, jid: impl Into<String>) -> Self {
+        let mut e = Self::new(kind);
+        e.jid = Some(jid.into());
         e
     }
 }

@@ -71,9 +71,13 @@ Limits and gaps:
 - What we would write: send the IQ `set` with a `queryid` and data form filters (`with`, `start`, `end`, `before-id`/`after-id`), collect the `<result queryid=…>` messages until the IQ result with `<fin>` arrives, page with RSM `<before/>`/`<after/>`, and dedupe by `stanza-id`. `send_iq` covers the IQ part.
 - Known RSM interop issue: **#125 "RSM implementation not interoperable with tigase.im"** (https://gitlab.com/xmpp-rs/xmpp-rs/-/work_items/125). That one is Tigase, not ejabberd. 0.23.0 also made parsing lenient by default: "unknown child elements and attributes will not be rejected" unless the `pedantic` feature is on (parsers ChangeLog), which lowers this risk.
 
+**Implemented (2026-12-08).** `mam_query` (filters `with`, `start`, `end`; RSM `after`/`before`/`max`, newest page with an empty `before`) and `catch_up(after_id, limit)` in `skylar-xmpp-core`, on the parsers' `mam`/`rsm` types. Results are collected by `queryid` and only accepted from our own archive, and come back in the page rather than as live events. Every message event now carries `stanza_id` (only when `by` is our own bare JID), `origin_id` and the XEP-0203 delay as `timestamp_ms`. Checked live: paging five messages two at a time, the newest page, and catch-up after a stored stanza id. Archived messages in namespaces nobody registered produce no event, so a page can hold fewer messages than `max`.
+
 ## 3. XEP-0280 Message Carbons
 
 **Status: parsers only.** `carbons::Enable`, `Disable`, `Private`, `Received`, `Sent` ([parsers/src/carbons.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/parsers/src/carbons.rs), [docs.rs](https://docs.rs/xmpp-parsers/0.23.0/xmpp_parsers/carbons/index.html)). No enabling or unwrapping logic exists in `xmpp`. We would write about 150-250 lines: enable after every fresh (`resumed: false`) session, and unwrap `<sent>`/`<received>` **only when `from` is our own bare JID** (a security requirement in XEP-0280 §11).
+
+**Implemented (2026-12-08).** Carbons are enabled after every fresh session (not after resumption). `<sent>`/`<received>` copies are unwrapped only when the wrapper comes from our own bare JID; anything else is dropped as forged. Events from copies carry `carbon: true`, and sent copies `outgoing: true` with `to` set, including custom payloads. Checked live with two resources of one account.
 
 ## 4. XEP-0184 receipts and XEP-0333 chat markers
 
@@ -107,6 +111,8 @@ Limits and gaps:
 ## 7. XEP-0357 Push
 
 Not needed on desktop, because the connection stays open. `xmpp-parsers` has `push.rs` (parsers only) if mobile ever shares this core ([parsers/src/push.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/parsers/src/push.rs)). Related: `csi.rs` (XEP-0352 Client State Indication, parsers only) could be useful when the window is minimised.
+
+**Implemented (2026-12-08): CSI.** `set_client_active(bool)` sends `<active/>`/`<inactive/>` when the server offers `urn:xmpp:csi:0`, keeps the state for later sessions and re-sends `inactive` after a fresh session (and the current state after resumption). tokio-xmpp could not send nonzas through the stanza stream, so a small upstream change adds `StanzaStream::send_client_state`: CSI nonzas go through the send queue but are not counted for XEP-0198 (`SKYLAR_UPSTREAM.md`).
 
 ## 8. TLS backends and cross-platform builds
 
@@ -150,6 +156,21 @@ Adding jitter, without forking:
 - **Activity**: 72 commits on `main` since 2025-12-01. Top authors: Link Mauve (33), Jonas Schäfer (16), famfo (10), pep (8). **Only 3 commits since the June 2026 release, all in `jid`.** That is a small volunteer team and a quiet half year.
 - **Open items**: 68 open issues and 44 open MRs (GitLab API `X-Total`). The ones that affect us: #163/#164 auth failure (above), #102 "Sending a message hangs" (high-level `xmpp`, https://gitlab.com/xmpp-rs/xmpp-rs/-/work_items/102), #125 RSM interop, #62 IPv6 connections fail (2024, possibly fixed by the happy-eyeballs change in 4.0.0; not confirmed), and unmerged MRs !702 (MAM), !698 (muc#admin), !670 (auth error), !186 (MUC history).
 - `xmpp` 0.7.0 calls `.unwrap()` on the send result in `send_raw_message` ([xmpp/src/message/send.rs L70](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/xmpp/src/message/send.rs#L70)), so a send failure there panics. That is one more reason not to build on `Agent`.
+
+## 12. Contacts, profiles, message features, discovery (implemented 2026-12-08)
+
+All in `skylar-xmpp-core` as router features, on `send_iq`-style requests with timeouts:
+
+- **Roster (RFC 6121)**: fetched after every fresh session, with `ver` when the server offers roster versioning; pushes are accepted only from our own account (bare JID or none) and must hold one item. Add, update, remove, subscribe, unsubscribe, approve and deny. Parsers' `roster` types.
+- **Presence**: events per resource with `show`, status and priority; our own presence carries XEP-0115 caps (SHA-1 over the same features our disco#info lists, node `urn:skylar:client`) and the XEP-0153 photo hash.
+- **Last activity (XEP-0012)**: built by hand; xmpp-parsers has no type for it.
+- **Profiles**: vCard-temp (XEP-0054) with XEP-0153 hashes rather than XEP-0084 PEP avatars. ejabberd's vCard support puts the hash into our presence, so contacts see avatar changes without PEP notifications or node access models, and one request reads or writes name and photo. The vCard is read, modified and written back so fields we do not edit survive. Photos are limited to 48 KiB.
+- **Blocking (XEP-0191)**: parsers' `blocking` types; pushes from our account become `Blocked`/`Unblocked`.
+- **Corrections (0308), retractions (0424), replies (0461), reactions (0444)**: corrections and reactions use the parsers' types; retraction, reply and fallback (0428) have none in xmpp-parsers 0.23 and are built as raw elements. Received reply fallbacks are stripped from the body. These are plain XMPP for the dev path; encrypted chats carry the same content inside the envelope.
+- **Disco (0030)**: `disco_info`/`disco_items` queries on parsers' `disco` types, with XEP-0128 extension fields flattened to `FORM_TYPE#var=value`.
+- **HTTP upload (0363)**: the service is found through disco and cached per session; `request_upload_slot` checks the advertised size limit and parses the slot (parsers' `http_upload`). The PUT is done by the app, not the core: the file is encrypted in the app first, Dart's HTTP stack streams large files with progress and cancellation, and the core stays free of an HTTP client. On the dev ejabberd the service is `upload.localhost` with a 100 MiB limit.
+
+All of the above are covered by unit tests with stanza fixtures and by ignored live tests against the dev ejabberd (`cargo test -p skylar-xmpp-core -- --ignored`).
 
 ---
 

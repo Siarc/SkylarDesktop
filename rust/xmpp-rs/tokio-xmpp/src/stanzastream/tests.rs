@@ -307,3 +307,34 @@ async fn aborted_reconnect_ends_the_stream() {
         .expect("stream ends instead of hanging");
     assert!(next.is_none());
 }
+
+// Skylar addition (see SKYLAR_UPSTREAM.md): XEP-0352 client state nonzas go
+// out in order with stanzas, and stream management does not count them.
+#[tokio::test]
+async fn client_state_nonzas_are_sent_but_not_counted() {
+    let (client, mut server) = fresh_sm_pair().await.expect("stream setup failed");
+    client.send_client_state(false).await;
+    let mut token = client.send(Box::new(Message::new(None).into())).await;
+    client.send_client_state(true).await;
+    match map_io(map_err(server.next().await)) {
+        Ok(XmppStreamElement::CsiInactive(_)) => (),
+        other => panic!("expected <inactive/>: {other:?}"),
+    }
+    match map_io(map_err(server.next().await)) {
+        Ok(XmppStreamElement::Stanza(Stanza::Message(_))) => (),
+        other => panic!("expected the message: {other:?}"),
+    }
+    match map_io(map_err(server.next().await)) {
+        Ok(XmppStreamElement::CsiActive(_)) => (),
+        other => panic!("expected <active/>: {other:?}"),
+    }
+    // One stanza was sent: h=1 acks the message, not a nonza.
+    server
+        .send(&sm::A { h: 1 })
+        .await
+        .expect("unexpected send result on server side");
+    let state = tokio::time::timeout(Duration::from_secs(5), token.wait_for(StanzaStage::Acked))
+        .await
+        .expect("acked in time");
+    assert!(matches!(state, Some(StanzaState::Acked { .. })), "{state:?}");
+}

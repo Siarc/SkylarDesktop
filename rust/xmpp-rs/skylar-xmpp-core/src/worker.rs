@@ -2,6 +2,7 @@
 //! session handle, routes server traffic to the feature modules and turns it
 //! into events.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,20 +13,28 @@ use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::chatstates::ChatState;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::Message;
+use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
+use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::sasl::common::Secret as SaslSecret;
 use tokio_xmpp::stanzastream::{Event, StanzaStage, StanzaState, StanzaStream, StreamEvent};
 use tokio_xmpp::xmlstream::Timeouts;
 use tokio_xmpp::Stanza;
 
 use crate::backoff::Jitter;
+use crate::carbons::{self, Carbon};
 use crate::connection::{Connector, Dialer, Link, LinkEvent, Security};
 use crate::health::{Health, HealthChange};
 use crate::iq::{IqError, IqKind, IqResult, IqTracker, Own, DEFAULT_IQ_TIMEOUT};
-use crate::message::{call_signal, chat_message, displayed_marker, handle_message, outgoing_chat, Dedup};
+use crate::mam::{self, MamPage};
+use crate::message::{
+    call_signal, chat_message, displayed_marker, handle_message, outgoing_chat, Context, Dedup, Source,
+};
 use crate::outbox::{Outbox, OutboxEntry};
 use crate::payload::{payload_message, PayloadOptions, PayloadRegistry};
-use crate::router::{default_router, Router};
+use crate::presence::{handle_presence, own_presence, OwnPresence, PresenceShow};
+use crate::roster::RosterState;
+use crate::router::{default_router, is_from_account, Effects, OnlineInfo, Router};
 use crate::{tls, XmppConfig, XmppEvent, XmppEventKind};
 
 /// Outgoing and incoming stanza queue depth of the stanza stream.
@@ -48,6 +57,24 @@ pub(crate) enum Command {
         timeout: Option<Duration>,
         reply: oneshot::Sender<IqResult>,
     },
+    /// A prebuilt chat message (corrections, retractions, replies,
+    /// reactions), kept in the outbox when `outbox`.
+    Outgoing { id: String, message: Message, outbox: bool },
+    /// Our presence: show, status message, priority.
+    SetPresence { show: PresenceShow, status: Option<String>, priority: i8 },
+    /// A subscription stanza to a contact.
+    Subscription { to: BareJid, kind: PresenceType },
+    /// XEP-0352: the app is in the foreground (`true`) or background.
+    ClientState(bool),
+    /// We set our avatar: its XEP-0153 hash goes into our presence.
+    AvatarHash(String),
+    /// An archive query; the reply is the page with its messages.
+    Mam {
+        archive: Option<Jid>,
+        query_id: String,
+        query: Element,
+        reply: oneshot::Sender<Result<MamPage, IqError>>,
+    },
     RegisterPayload(String),
     UnregisterPayload(String),
     RestoreOutbox(Vec<OutboxEntry>),
@@ -64,6 +91,8 @@ pub(crate) enum Command {
 #[derive(Default)]
 pub(crate) struct Shared {
     pub outbox: Mutex<Vec<OutboxEntry>>,
+    /// The roster, kept by `roster::RosterFeature`.
+    pub roster: Mutex<RosterState>,
 }
 
 /// The secret a session signs in with.
@@ -124,6 +153,35 @@ enum Tracked {
     Acked { id: String, outboxed: bool },
     Failed { id: String, outboxed: bool },
     ProbeFailed,
+    /// The reply to a feature's own IQ request.
+    FeatureReply { feature: usize, tag: u32, result: IqResult },
+    /// An archive query finished.
+    MamDone { query_id: String, result: IqResult },
+}
+
+/// An archive query waiting for its `<fin/>`.
+struct MamCollector {
+    /// Results must come from this archive (`None`: our own account).
+    archive: Option<Jid>,
+    messages: Vec<XmppEvent>,
+    reply: oneshot::Sender<Result<MamPage, IqError>>,
+}
+
+/// What the server offered in its stream features (kept across resumes).
+#[derive(Debug, Clone, Copy, Default)]
+struct ServerFeatures {
+    roster_versioning: bool,
+    csi: bool,
+}
+
+impl ServerFeatures {
+    fn from(features: &StreamFeatures) -> Self {
+        let has = |name: &str, ns: &str| features.others.iter().any(|e| e.is(name, ns));
+        ServerFeatures {
+            roster_versioning: has("ver", "urn:xmpp:features:rosterver"),
+            csi: has("csi", ns::CSI),
+        }
+    }
 }
 
 /// Why the loop ended.
@@ -155,6 +213,13 @@ struct Worker {
     online: bool,
     ever_online: bool,
     last_error: Option<String>,
+    presence: OwnPresence,
+    /// XEP-0352 state the app asked for.
+    client_active: bool,
+    server: ServerFeatures,
+    /// Last avatar hash seen per bare JID (XEP-0153).
+    avatars: HashMap<String, String>,
+    mam: HashMap<String, MamCollector>,
 }
 
 impl Worker {
@@ -223,6 +288,103 @@ impl Worker {
         self.outbox_changed();
     }
 
+    /// Sends, requests and emits what a feature asked for.
+    async fn apply(&mut self, fx: Effects) {
+        for stanza in fx.stanzas {
+            self.send_untracked(stanza).await;
+        }
+        for request in fx.requests {
+            let (iq, rx) = self.start_iq(request.to, request.kind, request.payload, None);
+            self.send_untracked(iq.into()).await;
+            let tx = self.tracked_tx.clone();
+            let (feature, tag) = (request.feature, request.tag);
+            tokio::spawn(async move {
+                let result = rx.await.unwrap_or(Err(IqError::Closed));
+                let _ = tx.send(Tracked::FeatureReply { feature, tag, result });
+            });
+        }
+        for event in fx.events {
+            self.emit(event);
+        }
+    }
+
+    /// Our presence as it stands, with caps for the current features.
+    fn own_presence(&self) -> Stanza {
+        own_presence(&self.presence, self.router.caps(self.payloads.namespaces())).into()
+    }
+
+    /// Re-sends our presence after a change (only while online; a fresh
+    /// session sends it anyway).
+    async fn presence_changed(&mut self) {
+        if self.online {
+            let p = self.own_presence();
+            self.send_untracked(p).await;
+        }
+    }
+
+    async fn send_client_state(&mut self) {
+        if !self.server.csi {
+            log::info!("the server does not offer client state indication");
+            return;
+        }
+        if let Some(stream) = &self.stream {
+            stream.send_client_state(self.client_active).await;
+        }
+    }
+
+    /// Incoming message: an archive result, a carbon copy, or a live one.
+    async fn message(&mut self, m: Message) {
+        if let Some(archived) = mam::unwrap_result(&m) {
+            self.archived(&m, archived);
+            return;
+        }
+        let own = self.own.bare.clone();
+        let (inner, ctx) = match carbons::unwrap(&m, &own) {
+            Carbon::Forged => return,
+            Carbon::Copy(direction, inner, stamp_ms) => (
+                *inner,
+                Context {
+                    own: &own,
+                    source: Source::Carbon(direction),
+                    stamp_ms,
+                },
+            ),
+            Carbon::None => (m, Context::live(&own)),
+        };
+        for (reply, event) in handle_message(inner, &ctx, &self.payloads, Some(&mut self.dedup)) {
+            if let Some(reply) = reply {
+                self.send_untracked(reply.into()).await;
+            }
+            if let Some(event) = event {
+                self.emit(event);
+            }
+        }
+    }
+
+    /// An archive result: kept for its query if it comes from the archive
+    /// that query asked; anything else is dropped.
+    fn archived(&mut self, wrapper: &Message, archived: mam::Archived) {
+        let Some(collector) = archived.query_id.as_ref().and_then(|q| self.mam.get_mut(q)) else {
+            log::warn!("dropping an archive result for no query of ours");
+            return;
+        };
+        let from_archive = match &collector.archive {
+            None => is_from_account(wrapper.from.as_ref(), &self.own.bare),
+            Some(archive) => wrapper.from.as_ref().is_some_and(|f| f.to_bare() == archive.to_bare()),
+        };
+        if !from_archive {
+            log::warn!("dropping an archive result from {:?}", wrapper.from);
+            return;
+        }
+        let ctx = Context {
+            own: &self.own.bare,
+            source: Source::Archive { id: archived.id },
+            stamp_ms: archived.stamp_ms,
+        };
+        let events = handle_message(archived.message, &ctx, &self.payloads, None);
+        collector.messages.extend(events.into_iter().filter_map(|(_, e)| e));
+    }
+
     fn start_iq(
         &mut self,
         to: Option<Jid>,
@@ -262,12 +424,60 @@ impl Worker {
                     let _ = reply.send(result);
                 });
             }
+            Command::Outgoing { id, message, outbox } => {
+                if outbox {
+                    self.send_outboxed(id, message).await;
+                } else {
+                    self.send_tracked(id, message, false).await;
+                }
+            }
+            Command::SetPresence { show, status, priority } => {
+                self.presence.show = show;
+                self.presence.status = status;
+                self.presence.priority = priority;
+                self.presence_changed().await;
+            }
+            Command::Subscription { to, kind } => {
+                self.send_untracked(crate::presence::subscription(to, kind).into()).await
+            }
+            Command::ClientState(active) => {
+                self.client_active = active;
+                if self.online {
+                    self.send_client_state().await;
+                }
+            }
+            Command::AvatarHash(hash) => {
+                self.presence.avatar_hash = Some(hash);
+                self.presence_changed().await;
+            }
+            Command::Mam { archive, query_id, query, reply } => {
+                let (iq, rx) = self.start_iq(archive.clone(), IqKind::Set, query, None);
+                self.mam.insert(
+                    query_id.clone(),
+                    MamCollector {
+                        archive,
+                        messages: Vec::new(),
+                        reply,
+                    },
+                );
+                self.send_untracked(iq.into()).await;
+                let tx = self.tracked_tx.clone();
+                tokio::spawn(async move {
+                    let result = rx.await.unwrap_or(Err(IqError::Closed));
+                    let _ = tx.send(Tracked::MamDone { query_id, result });
+                });
+            }
             Command::RegisterPayload(ns) => {
                 if let Err(e) = self.payloads.register(&ns) {
                     log::warn!("{e}");
                 }
+                // Our caps changed.
+                self.presence_changed().await;
             }
-            Command::UnregisterPayload(ns) => self.payloads.unregister(&ns),
+            Command::UnregisterPayload(ns) => {
+                self.payloads.unregister(&ns);
+                self.presence_changed().await;
+            }
             Command::RestoreOutbox(entries) => {
                 if self.outbox.restore(entries) > 0 {
                     self.outbox_changed();
@@ -323,20 +533,25 @@ impl Worker {
         self.iq.restart_clocks(now);
         if !resumed {
             // Initial presence: without it the server delivers no messages
-            // or contact presence to this resource.
-            self.send_untracked(Presence::available().into()).await;
+            // or contact presence to this resource. With our caps (XEP-0115)
+            // and the show/status the app set.
+            let p = self.own_presence();
+            self.send_untracked(p).await;
         }
-        let fx = self.router.on_online(resumed);
-        for stanza in fx.stanzas {
-            self.send_untracked(stanza).await;
+        // The server forgets the client state on a fresh session; after a
+        // resume, the state may have changed while we were away.
+        if resumed || !self.client_active {
+            self.send_client_state().await;
         }
+        let fx = self.router.on_online(OnlineInfo {
+            resumed,
+            roster_versioning: self.server.roster_versioning,
+        });
         let mut e = XmppEvent::new(XmppEventKind::Online);
         e.jid = self.own.full.as_ref().map(ToString::to_string);
         e.resumed = resumed;
         self.emit(e);
-        for event in fx.events {
-            self.emit(event);
-        }
+        self.apply(fx).await;
         if !resumed {
             self.resend(false).await;
         }
@@ -344,7 +559,10 @@ impl Worker {
 
     async fn stream_event(&mut self, event: Event) {
         match event {
-            Event::Stream(StreamEvent::Reset { bound_jid, .. }) => self.online(Some(bound_jid), false).await,
+            Event::Stream(StreamEvent::Reset { bound_jid, features }) => {
+                self.server = ServerFeatures::from(&features);
+                self.online(Some(bound_jid), false).await
+            }
             Event::Stream(StreamEvent::Resumed) => self.online(None, true).await,
             Event::Stream(StreamEvent::Suspended) => {
                 log::info!("xmpp link lost");
@@ -353,33 +571,41 @@ impl Worker {
                 self.emit(XmppEvent::new(XmppEventKind::Connecting));
             }
             Event::Stanza(Stanza::Iq(iq)) => {
-                if let Some(reply) = self.router.handle(&iq, self.payloads.namespaces()) {
+                if let Some((reply, fx)) = self.router.handle(&iq, &self.own.bare, self.payloads.namespaces()) {
                     self.send_untracked(reply.into()).await;
+                    self.apply(fx).await;
                 } else {
                     self.iq.handle_reply(iq, &self.own);
                 }
             }
-            Event::Stanza(Stanza::Message(m)) => {
-                for (reply, event) in handle_message(m, &self.payloads, &mut self.dedup) {
-                    if let Some(reply) = reply {
-                        self.send_untracked(reply.into()).await;
-                    }
-                    if let Some(event) = event {
-                        self.emit(event);
-                    }
-                }
-            }
+            Event::Stanza(Stanza::Message(m)) => self.message(m).await,
             Event::Stanza(Stanza::Presence(p)) => {
-                let mut e = XmppEvent::new(XmppEventKind::Presence);
-                e.jid = p.from.map(|j| j.to_string());
-                e.available = p.type_ == PresenceType::None;
-                self.emit(e);
+                for event in handle_presence(&p, &mut self.avatars) {
+                    self.emit(event);
+                }
             }
         }
     }
 
-    fn tracked(&mut self, report: Tracked) {
+    async fn tracked(&mut self, report: Tracked) {
         match report {
+            Tracked::FeatureReply { feature, tag, result } => {
+                let fx = self.router.on_reply(feature, tag, result);
+                self.apply(fx).await;
+            }
+            Tracked::MamDone { query_id, result } => {
+                let Some(collector) = self.mam.remove(&query_id) else { return };
+                let page = result.and_then(|fin| {
+                    let mut page = MamPage {
+                        query_id,
+                        messages: collector.messages,
+                        ..MamPage::default()
+                    };
+                    mam::apply_fin(&mut page, fin).map_err(IqError::BadReply)?;
+                    Ok(page)
+                });
+                let _ = collector.reply.send(page);
+            }
             Tracked::Acked { id, outboxed } => {
                 if !outboxed || self.outbox.acked(&id) {
                     self.emit(XmppEvent::with_id(XmppEventKind::Acked, id));
@@ -483,11 +709,11 @@ pub(crate) async fn run(
 
     let mut w = Worker {
         emit: emit.clone(),
+        router: default_router(shared.clone()),
         shared,
         stream: None,
         link: link.clone(),
         secret,
-        router: default_router(),
         iq: IqTracker::new(),
         iq_timeout: match config.iq_timeout_secs {
             0 => DEFAULT_IQ_TIMEOUT,
@@ -505,6 +731,11 @@ pub(crate) async fn run(
         online: false,
         ever_online: false,
         last_error: None,
+        presence: OwnPresence::default(),
+        client_active: true,
+        server: ServerFeatures::default(),
+        avatars: HashMap::new(),
+        mam: HashMap::new(),
     };
 
     // Commands queued before start (a restored outbox, early sends) are
@@ -573,7 +804,7 @@ pub(crate) async fn run(
                     exit = Some(Exit::Failed);
                 }
             },
-            Some(report) = tracked_rx.recv() => w.tracked(report),
+            Some(report) = tracked_rx.recv() => w.tracked(report).await,
             command = rx.recv() => match command {
                 None => exit = Some(Exit::Closed),
                 Some(command) => exit = w.command(command).await,

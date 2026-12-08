@@ -6,7 +6,9 @@ import 'package:skylar_desktop/features/xmpp/outbox_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
-class FakeXmppClient implements XmppClient {
+import 'support/xmpp_feature_stubs.dart';
+
+class FakeXmppClient with XmppFeatureStubs implements XmppClient {
   FakeXmppClient(this.config);
 
   final XmppConfig config;
@@ -347,5 +349,82 @@ void main() {
       'This message is end-to-end encrypted.',
       'Skylar',
     ));
+  });
+
+  test('contact, profile and archive calls go to the session', () async {
+    expect(controller().roster(), isEmpty, reason: 'no session yet');
+    expect(() => controller().subscribe('bob@localhost'), throwsStateError);
+
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+
+    await controller().setRosterItem('bob@localhost', name: 'Bob');
+    expect(controller().roster().single.name, 'Bob');
+    controller().subscribe('bob@localhost');
+    controller().approveSubscription('bob@localhost');
+    controller().setPresence(PresenceShow.away, status: 'lunch');
+    await controller().block(['spam@localhost']);
+    expect(await controller().blocklist(), ['spam@localhost']);
+    await controller().unblock(const []);
+    expect(await controller().blocklist(), isEmpty);
+    await controller().setVcard(const VCard(fullName: 'Alice'));
+    expect((await controller().getVcard()).fullName, 'Alice');
+    expect((await controller().catchUp(afterId: 'sid-1')).complete, isTrue);
+    expect(
+      controller().sendReaction(
+        to: 'bob@localhost',
+        target: 'm1',
+        emojis: const ['👍'],
+      ),
+      startsWith('reaction'),
+    );
+    expect(client.featureCalls, [
+      'setRosterItem bob@localhost',
+      'subscribe bob@localhost',
+      'approve bob@localhost',
+      'presence away lunch 0',
+      'reaction',
+    ]);
+  });
+
+  test('the client state carries over to later sessions', () async {
+    controller().setClientActive(false);
+    var result = controller().signIn(username: 'alice', password: 'pw');
+    await Future<void>.delayed(Duration.zero);
+    expect(client.clientActive, isFalse);
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+
+    controller().setClientActive(true);
+    expect(client.clientActive, isTrue);
+    result = controller().signIn(username: 'alice', password: 'pw');
+    await Future<void>.delayed(Duration.zero);
+    expect(client.clientActive, isNull, reason: 'active is the default');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+  });
+
+  test('blocklist and roster events are logged', () async {
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');
+    await result;
+    client.events$.add(
+      const XmppEvent(
+        kind: XmppEventKind.blocked,
+        resumed: false,
+        available: false,
+        items: ['spam@localhost'],
+      ),
+    );
+    client.emit(XmppEventKind.subscriptionRequest, jid: 'bob@localhost');
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      container.read(xmppLogProvider).map((e) => e.text),
+      containsAll([
+        'Blocked spam@localhost',
+        'bob@localhost asks to see our presence',
+      ]),
+    );
   });
 }

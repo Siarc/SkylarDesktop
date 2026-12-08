@@ -11,7 +11,7 @@ use rxml::NcNameStr;
 
 use xso::{error::Error, fromxml::FallibleBuilder, AsXml, FromEventsBuilder, FromXml};
 
-use xmpp_parsers::{component, sasl, sm, starttls, stream_error::ReceivedStreamError};
+use xmpp_parsers::{component, csi, sasl, sm, starttls, stream_error::ReceivedStreamError};
 
 use crate::Stanza;
 
@@ -44,6 +44,14 @@ pub enum XmppStreamElement {
     /// XEP-0198 nonzas
     #[xml(transparent)]
     SM(sm::Nonza),
+
+    /// XEP-0352 `<active/>` (Skylar addition, see SKYLAR_UPSTREAM.md)
+    #[xml(transparent)]
+    CsiActive(csi::Active),
+
+    /// XEP-0352 `<inactive/>` (Skylar addition, see SKYLAR_UPSTREAM.md)
+    #[xml(transparent)]
+    CsiInactive(csi::Inactive),
 }
 
 #[derive(Debug)]

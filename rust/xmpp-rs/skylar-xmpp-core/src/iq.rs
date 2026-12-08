@@ -42,6 +42,8 @@ pub enum IqError {
     Closed,
     /// The request could not be built (bad JID or payload).
     Invalid(String),
+    /// The reply arrived but is not what the request asked for.
+    BadReply(String),
 }
 
 impl fmt::Display for IqError {
@@ -61,6 +63,7 @@ impl fmt::Display for IqError {
             }
             IqError::Closed => f.write_str("session is closed"),
             IqError::Invalid(why) => write!(f, "invalid request: {why}"),
+            IqError::BadReply(why) => write!(f, "unexpected reply: {why}"),
         }
     }
 }

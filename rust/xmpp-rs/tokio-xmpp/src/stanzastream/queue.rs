@@ -14,6 +14,7 @@ use futures::ready;
 
 use tokio::sync::{mpsc, watch};
 
+use crate::xmlstream::XmppStreamElement;
 use crate::Stanza;
 
 #[derive(Debug, Clone)]
@@ -194,8 +195,16 @@ impl StanzaToken {
     }
 }
 
+/// What a queue entry sends. Skylar change (see SKYLAR_UPSTREAM.md): besides
+/// stanzas, the queue carries XEP-0352 client state nonzas, which are sent in
+/// order with the stanzas but are not counted by stream management.
+pub(super) enum Outgoing {
+    Stanza(Box<Stanza>),
+    Nonza(XmppStreamElement),
+}
+
 pub(super) struct QueueEntry {
-    pub stanza: Box<Stanza>,
+    pub stanza: Outgoing,
     pub token: watch::Sender<StanzaState>,
 }
 
@@ -205,11 +214,20 @@ impl QueueEntry {
     }
 
     pub fn tracked(st: Box<Stanza>) -> (Self, StanzaToken) {
+        Self::new(Outgoing::Stanza(st))
+    }
+
+    /// A nonza (not counted by stream management, never retransmitted).
+    pub fn nonza(el: XmppStreamElement) -> (Self, StanzaToken) {
+        Self::new(Outgoing::Nonza(el))
+    }
+
+    fn new(item: Outgoing) -> (Self, StanzaToken) {
         let (tx, rx) = watch::channel(StanzaState::Queued);
         let token = StanzaToken { inner: rx };
         (
             QueueEntry {
-                stanza: st,
+                stanza: item,
                 token: tx,
             },
             token,

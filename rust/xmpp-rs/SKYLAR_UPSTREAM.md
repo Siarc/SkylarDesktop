@@ -35,6 +35,11 @@ Every change Skylar makes to upstream files is listed here, so it can be checked
 | `tokio-xmpp/tests/x_oauth2.rs` | New file: offline mechanism-selection tests and ignored live tests against the dev server | Proves token-only X-OAUTH2, unchanged password order, no panics, and a real login |
 | `tokio-xmpp/src/stanzastream/worker.rs` | `WorkerEvent::ReconnectAborted` (the connector dropped its slot) ends the stream (`break`) instead of `panic!` | `skylar-xmpp-core` drives `StanzaStream::new` with its own connector, which gives up when the password or token is rejected (upstream issue #163) or when the session closes during a reconnect wait. Upstream panicked there, which kills the app under `panic = "abort"` |
 | `tokio-xmpp/src/stanzastream/tests.rs` | Added `aborted_reconnect_ends_the_stream` | Regression test for the change above |
+| `tokio-xmpp/src/xmlstream/xmpp.rs` | `XmppStreamElement` gained `CsiActive(csi::Active)` and `CsiInactive(csi::Inactive)` | XEP-0352 client state indication is a nonza, which the stanza stream could not send |
+| `tokio-xmpp/src/stanzastream/queue.rs` | `QueueEntry::stanza` is now an `Outgoing` enum (`Stanza` or `Nonza`); added `QueueEntry::nonza` | Lets the transmit queue carry the CSI nonzas in order with stanzas |
+| `tokio-xmpp/src/stanzastream/connected.rs` | `poll_writes_inner` sends either kind; nonzas are marked sent but never enter the stream-management queue | Nonzas are not counted by XEP-0198, so counting them would ack the wrong stanzas |
+| `tokio-xmpp/src/stanzastream/mod.rs` | Added `StanzaStream::send_client_state(active)` | Public way to send `<active/>` / `<inactive/>` (used by `skylar-xmpp-core`'s `set_client_active`) |
+| `tokio-xmpp/src/stanzastream/tests.rs` | Added `client_state_nonzas_are_sent_but_not_counted` | Regression test: nonzas go out in order and `<a h='1'/>` acks the message, not a nonza |
 
 Upstream files are otherwise unchanged. Keep edits to existing crates small and self-contained, so later upstream merges stay easy and fixes can be offered back to xmpp-rs.
 
