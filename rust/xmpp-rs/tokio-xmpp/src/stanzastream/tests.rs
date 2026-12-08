@@ -338,3 +338,33 @@ async fn client_state_nonzas_are_sent_but_not_counted() {
         .expect("acked in time");
     assert!(matches!(state, Some(StanzaState::Acked { .. })), "{state:?}");
 }
+
+// Skylar addition (see SKYLAR_UPSTREAM.md): a stream error from the server
+// (here `<conflict/>`, another session took our resource) reaches the
+// frontend as `StreamEvent::Error`, followed by `Suspended`, instead of
+// being answered with an "unsupported stream element" error of our own.
+#[cfg(not(feature = "component"))]
+#[tokio::test]
+async fn received_stream_error_is_reported_before_the_disconnect() {
+    use xmpp_parsers::stream_error::{DefinedCondition, StreamError};
+    let (mut client, mut server) = fresh_sm_pair().await.expect("stream setup failed");
+    let error = StreamError::new(
+        DefinedCondition::Conflict,
+        "en",
+        "Replaced by new connection".to_owned(),
+    );
+    server
+        .send(&error)
+        .await
+        .expect("unexpected send result on server side");
+    match tokio::time::timeout(Duration::from_secs(5), client.next()).await {
+        Ok(Some(Event::Stream(StreamEvent::Error(e)))) => {
+            assert_eq!(e.condition, DefinedCondition::Conflict);
+        }
+        other => panic!("expected the stream error: {other:?}"),
+    }
+    match tokio::time::timeout(Duration::from_secs(5), client.next()).await {
+        Ok(Some(Event::Stream(StreamEvent::Suspended))) => (),
+        other => panic!("expected Suspended: {other:?}"),
+    }
+}

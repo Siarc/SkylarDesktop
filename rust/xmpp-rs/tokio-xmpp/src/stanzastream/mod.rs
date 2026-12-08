@@ -76,6 +76,15 @@ pub enum StreamEvent {
     ///
     /// This is merely informative. Potentially useful to prolong timeouts.
     Resumed,
+
+    /// The peer ended the stream with this stream error (RFC 6120 §4.9),
+    /// e.g. `<conflict/>` when another session bound our resource. Sent
+    /// just before [`StreamEvent::Suspended`]; the stream then reconnects
+    /// as after any other disconnect, unless the caller closes it (some
+    /// errors, like `<conflict/>`, mean it should).
+    ///
+    /// Skylar addition (see SKYLAR_UPSTREAM.md).
+    Error(xmpp_parsers::stream_error::StreamError),
 }
 
 /// Event emitted by the [`StanzaStream`].

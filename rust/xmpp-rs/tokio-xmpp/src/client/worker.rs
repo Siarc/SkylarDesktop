@@ -99,6 +99,8 @@ impl ClientWorker {
                 resumed: true,
             },
             StanzaStreamEvent::Stream(StreamEvent::Suspended) => return,
+            // Skylar addition (see SKYLAR_UPSTREAM.md); followed by Suspended.
+            StanzaStreamEvent::Stream(StreamEvent::Error(_)) => return,
         };
 
         let Ok(()) = self.stanza_w2f_tx.send(send_event).await else {

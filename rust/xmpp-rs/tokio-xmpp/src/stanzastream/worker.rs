@@ -21,7 +21,7 @@ use xmpp_parsers::{
     iq,
     jid::Jid,
     ping,
-    stream_error::{DefinedCondition, StreamError},
+    stream_error::{DefinedCondition, ReceivedStreamError, StreamError},
     stream_features::StreamFeatures,
 };
 
@@ -499,6 +499,19 @@ impl StanzaStreamWorker {
                             self.transmit_queue => self.stream,
                         ),
                         WorkerEvent::Disconnected { slot, error } => {
+                            // Skylar change (see SKYLAR_UPSTREAM.md): tell
+                            // the frontend about a stream error from the
+                            // peer before it hears about the disconnect.
+                            if let Some(stream_error) = error
+                                .as_ref()
+                                .and_then(|e| e.get_ref())
+                                .and_then(|e| e.downcast_ref::<ReceivedStreamError>())
+                            {
+                                send_or_break!(
+                                    Event::Stream(StreamEvent::Error(stream_error.0.clone())) => permit in self.frontend_tx,
+                                    self.transmit_queue => self.stream,
+                                );
+                            }
                             send_or_break!(
                                 Event::Stream(StreamEvent::Suspended) => permit in self.frontend_tx,
                                 self.transmit_queue => self.stream,
