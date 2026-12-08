@@ -596,6 +596,22 @@ impl ConnectedState {
                         Poll::Ready(None)
                     }
 
+                    // Skylar change (see SKYLAR_UPSTREAM.md): the peer ended
+                    // the stream with a stream error (e.g. `<conflict/>`
+                    // when another session took over our resource). Upstream
+                    // answered it with a stream error of its own; drop the
+                    // stream instead and pass the error on, so the frontend
+                    // can see why. The stream management state is
+                    // kept: whether the session can be resumed is the
+                    // server's call on the next connect.
+                    Ok(FallibleStreamElement::Ok(XmppStreamElement::StreamError(error))) => {
+                        log::debug!("Received stream:error: {error}. Disconnecting.");
+                        Poll::Ready(Some(ConnectedEvent::Disconnect {
+                            sm_state: sm_state.take(),
+                            error: Some(io::Error::other(error)),
+                        }))
+                    }
+
                     Ok(FallibleStreamElement::Ok(other)) => {
                         log::warn!(
                             "Received unsupported stream element: {other:?}. Emitting stream error.",

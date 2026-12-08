@@ -262,6 +262,35 @@ void main() {
     expect(client.closed, isTrue);
   });
 
+  test('being replaced by another session stops and is logged', () async {
+    final result = controller().signIn(
+      username: 'alice',
+      token: 't',
+      resource: 'dev-1',
+    );
+    client.emit(XmppEventKind.online, jid: 'alice@localhost/dev-1');
+    await result;
+    client.emit(XmppEventKind.replaced, text: 'Replaced by new connection');
+    await Future<void>.delayed(Duration.zero);
+    final state = container.read(xmppControllerProvider);
+    expect(state, isA<XmppReplaced>());
+    expect((state as XmppReplaced).account, 'alice@localhost');
+    expect(state.message, 'Replaced by new connection');
+    expect(client.closed, isTrue);
+    expect(
+      container.read(xmppLogProvider).map((e) => e.text),
+      contains('Replaced by another session: Replaced by new connection'),
+    );
+  });
+
+  test('being replaced during sign-in fails the sign-in', () async {
+    final result = controller().signIn(username: 'alice', password: 'pw');
+    await Future<void>.delayed(Duration.zero);
+    client.emit(XmppEventKind.replaced);
+    await expectLater(result, throwsA(isA<StateError>()));
+    expect(container.read(xmppControllerProvider), isA<XmppReplaced>());
+  });
+
   test('unstable and stable update the online state', () async {
     final result = controller().signIn(username: 'alice', password: 'pw');
     client.emit(XmppEventKind.online, jid: 'alice@localhost/abc');

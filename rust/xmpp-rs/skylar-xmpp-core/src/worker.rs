@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::minidom::Element;
@@ -15,6 +15,7 @@ use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::Message;
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
+use tokio_xmpp::parsers::stream_error::{DefinedCondition, StreamError};
 use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::sasl::common::Secret as SaslSecret;
 use tokio_xmpp::stanzastream::{Event, StanzaStage, StanzaState, StanzaStream, StreamEvent};
@@ -24,7 +25,7 @@ use tokio_xmpp::Stanza;
 use crate::backoff::Jitter;
 use crate::carbons::{self, Carbon};
 use crate::connection::{Connector, Dialer, Link, LinkEvent, Security};
-use crate::health::{Health, HealthChange};
+use crate::health::{Health, HealthChange, ACK_LAG};
 use crate::iq::{IqError, IqKind, IqResult, IqTracker, Own, DEFAULT_IQ_TIMEOUT};
 use crate::mam::{self, MamPage};
 use crate::message::{
@@ -225,6 +226,8 @@ struct Worker {
     /// Last avatar hash seen per bare JID (XEP-0153).
     avatars: HashMap<String, String>,
     mam: HashMap<String, MamCollector>,
+    /// When the link was last probed because acks or replies lagged.
+    lag_probe_at: Option<Instant>,
 }
 
 impl Worker {
@@ -511,8 +514,11 @@ impl Worker {
 
     async fn reconnect_now(&mut self, force: bool) {
         if !self.online {
-            log::info!("reconnect now: skipping the wait");
-            self.link.wake_now();
+            // Skip the wait, and cut an attempt or a stream still being
+            // negotiated: it may be on the route that just went away, and
+            // would otherwise hang until the read timeout (over a minute).
+            log::info!("reconnect now: skipping the wait and restarting the attempt");
+            self.link.kill();
         } else if force {
             log::info!("reconnect now: cutting the link");
             self.link.kill();
@@ -520,25 +526,33 @@ impl Worker {
             // Online as far as we know: check the link quickly, and only cut
             // it if it does not answer (the OS often reports changes that
             // leave the current route working).
-            let domain = Jid::from(self.own.bare.domain().to_owned());
-            let (iq, rx) = self.start_iq(
-                Some(domain),
-                IqKind::Get,
-                crate::router::ping_payload(),
-                Some(PROBE_TIMEOUT),
-            );
-            self.send_untracked(iq.into()).await;
-            let tx = self.tracked_tx.clone();
-            tokio::spawn(async move {
-                if let Ok(Err(IqError::Timeout)) = rx.await {
-                    let _ = tx.send(Tracked::ProbeFailed);
-                }
-            });
+            self.probe_link().await;
         }
+    }
+
+    /// Pings the server; a ping without an answer within [`PROBE_TIMEOUT`]
+    /// cuts the link, so the session reconnects (and resumes) at once
+    /// instead of waiting for the stream's read timeout (over a minute).
+    async fn probe_link(&mut self) {
+        let domain = Jid::from(self.own.bare.domain().to_owned());
+        let (iq, rx) = self.start_iq(
+            Some(domain),
+            IqKind::Get,
+            crate::router::ping_payload(),
+            Some(PROBE_TIMEOUT),
+        );
+        self.send_untracked(iq.into()).await;
+        let tx = self.tracked_tx.clone();
+        tokio::spawn(async move {
+            if let Ok(Err(IqError::Timeout)) = rx.await {
+                let _ = tx.send(Tracked::ProbeFailed);
+            }
+        });
     }
 
     async fn online(&mut self, bound: Option<Jid>, resumed: bool) {
         self.online = true;
+        self.lag_probe_at = None;
         self.ever_online = true;
         self.last_error = None;
         if let Some(bound) = bound {
@@ -573,8 +587,9 @@ impl Worker {
         }
     }
 
-    async fn stream_event(&mut self, event: Event) {
+    async fn stream_event(&mut self, event: Event) -> Option<Exit> {
         match event {
+            Event::Stream(StreamEvent::Error(error)) => return self.stream_error(error),
             Event::Stream(StreamEvent::Reset { bound_jid, features }) => {
                 self.server = ServerFeatures::from(&features);
                 self.online(Some(bound_jid), false).await
@@ -601,6 +616,27 @@ impl Worker {
                 }
             }
         }
+        None
+    }
+
+    /// The server ended the stream with a stream error. `<conflict/>`:
+    /// another session took our resource; stop rather than take it back
+    /// (two copies with one device id would replace each other forever).
+    /// Anything else (e.g. `system-shutdown`): reconnect as usual.
+    fn stream_error(&mut self, error: StreamError) -> Option<Exit> {
+        let text = error.get_best_text(vec!["en"]).map(|(_, t)| t.clone()).filter(|t| !t.is_empty());
+        if error.condition == DefinedCondition::Conflict {
+            log::warn!("xmpp session replaced by another one with the same resource: {text:?}");
+            self.link.stop();
+            self.emit(XmppEvent::with_text(
+                XmppEventKind::Replaced,
+                text.unwrap_or_else(|| "Another session signed in with the same device".into()),
+            ));
+            return Some(Exit::Failed);
+        }
+        log::info!("xmpp server ended the stream: {error}");
+        self.last_error = Some(format!("the server ended the stream: {error}"));
+        None
     }
 
     async fn tracked(&mut self, report: Tracked) {
@@ -638,14 +674,14 @@ impl Worker {
             }
             Tracked::ProbeFailed => {
                 if self.online {
-                    log::info!("reconnect now: the link did not answer; reconnecting");
+                    log::info!("the link did not answer a ping; reconnecting");
                     self.link.kill();
                 }
             }
         }
     }
 
-    fn tick(&mut self) {
+    async fn tick(&mut self) {
         let now = Instant::now();
         self.iq.expire(now);
         let oldest = match (self.outbox.oldest_unacked(), self.iq.oldest()) {
@@ -656,6 +692,17 @@ impl Worker {
             Some(HealthChange::Unstable(reason)) => self.emit(XmppEvent::with_text(XmppEventKind::Unstable, reason)),
             Some(HealthChange::Stable) => self.emit(XmppEvent::new(XmppEventKind::Stable)),
             None => {}
+        }
+        // Acks or replies lag: probe the link once per lag period, and cut
+        // it if even a ping gets no answer (a blackholed route).
+        let lagging = oldest.is_some_and(|t| now.saturating_duration_since(t) >= ACK_LAG);
+        let due = self
+            .lag_probe_at
+            .is_none_or(|at| now.saturating_duration_since(at) >= ACK_LAG + PROBE_TIMEOUT);
+        if self.online && lagging && due {
+            log::info!("acks lag for {} s: probing the link", ACK_LAG.as_secs());
+            self.lag_probe_at = Some(now);
+            self.probe_link().await;
         }
     }
 
@@ -752,6 +799,7 @@ pub(crate) async fn run(
         server: ServerFeatures::default(),
         avatars: HashMap::new(),
         mam: HashMap::new(),
+        lag_probe_at: None,
     };
 
     // Commands queued before start (a restored outbox, early sends) are
@@ -792,7 +840,7 @@ pub(crate) async fn run(
                 exit = Some(Exit::Failed);
             }
             event = stream.next() => match event {
-                Some(event) => w.stream_event(event).await,
+                Some(event) => exit = w.stream_event(event).await,
                 None => {
                     // The stanza stream ended on its own (its connector gave up).
                     w.stream = None;
@@ -819,13 +867,26 @@ pub(crate) async fn run(
                     drop(slot);
                     exit = Some(Exit::Failed);
                 }
+                LinkEvent::Round { go } => {
+                    // Whatever the stream queued before asking to reconnect
+                    // (a stream error saying why it ended) decides whether
+                    // to reconnect at all.
+                    while exit.is_none() {
+                        let Some(stream) = w.stream.as_mut() else { break };
+                        match stream.next().now_or_never() {
+                            Some(Some(event)) => exit = w.stream_event(event).await,
+                            _ => break,
+                        }
+                    }
+                    let _ = go.send(exit.is_none() && !w.link.is_stopped());
+                }
             },
             Some(report) = tracked_rx.recv() => w.tracked(report).await,
             command = rx.recv() => match command {
                 None => exit = Some(Exit::Closed),
                 Some(command) => exit = w.command(command).await,
             },
-            _ = tick.tick() => w.tick(),
+            _ = tick.tick() => w.tick().await,
         }
     }
 

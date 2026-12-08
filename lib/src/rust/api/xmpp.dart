@@ -899,7 +899,8 @@ enum XmppEventKind {
   /// A contact's presence changed. `jid` is the contact.
   presence,
 
-  /// The session ended. Always the last event.
+  /// The session ended (after `close()`, `ConnectFailed`, `AuthFailed` or
+  /// `Replaced`). Always the last event.
   closed,
 
   /// A call signal arrived from `jid`; `text` is its payload, exactly as
@@ -969,4 +970,10 @@ enum XmppEventKind {
   /// The sender's reactions to message `ref_id` (XEP-0444): `items` holds
   /// all of them (an empty list removes their reactions).
   reaction,
+
+  /// Another session signed in with the same account and resource (the
+  /// same device id running twice) and the server closed ours. `text` is
+  /// the server's reason, if any. The session stops instead of taking the
+  /// resource back; `Closed` follows.
+  replaced,
 }

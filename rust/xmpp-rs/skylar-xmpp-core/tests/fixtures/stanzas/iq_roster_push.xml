@@ -1,0 +1,1 @@
+<iq xmlns='jabber:client' from='fault-a@localhost' id='push12865800350026783940' to='fault-a@localhost/phone' type='set'><query xmlns='jabber:iq:roster' ver='f08942c0ada1f3254f1963012ee4f4b798d7b04e'><item jid='fault-b@localhost' name='Fixture B' subscription='none'><group>Fixtures</group></item></query></iq>

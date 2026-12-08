@@ -107,7 +107,8 @@ pub enum XmppEventKind {
     SendFailed,
     /// A contact's presence changed. `jid` is the contact.
     Presence,
-    /// The session ended. Always the last event.
+    /// The session ended (after `close()`, `ConnectFailed`, `AuthFailed` or
+    /// `Replaced`). Always the last event.
     Closed,
     /// A call signal arrived from `jid`; `text` is its payload, exactly as
     /// sent with `send_call_signal`.
@@ -159,6 +160,11 @@ pub enum XmppEventKind {
     /// The sender's reactions to message `ref_id` (XEP-0444): `items` holds
     /// all of them (an empty list removes their reactions).
     Reaction,
+    /// Another session signed in with the same account and resource (the
+    /// same device id running twice) and the server closed ours. `text` is
+    /// the server's reason, if any. The session stops instead of taking the
+    /// resource back; `Closed` follows.
+    Replaced,
 }
 
 impl From<core::XmppEventKind> for XmppEventKind {
@@ -194,6 +200,7 @@ impl From<core::XmppEventKind> for XmppEventKind {
             K::Correction => Self::Correction,
             K::Retraction => Self::Retraction,
             K::Reaction => Self::Reaction,
+            K::Replaced => Self::Replaced,
         }
     }
 }
@@ -1006,6 +1013,7 @@ mod tests {
         assert_eq!(d.namespace.as_deref(), Some("urn:skylar:e2ee"));
         for (core_kind, kind) in [
             (core::XmppEventKind::AuthFailed, XmppEventKind::AuthFailed),
+            (core::XmppEventKind::Replaced, XmppEventKind::Replaced),
             (core::XmppEventKind::Unstable, XmppEventKind::Unstable),
             (core::XmppEventKind::Stable, XmppEventKind::Stable),
             (core::XmppEventKind::OutboxChanged, XmppEventKind::OutboxChanged),

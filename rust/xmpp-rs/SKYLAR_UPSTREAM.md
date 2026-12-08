@@ -40,6 +40,12 @@ Every change Skylar makes to upstream files is listed here, so it can be checked
 | `tokio-xmpp/src/stanzastream/connected.rs` | `poll_writes_inner` sends either kind; nonzas are marked sent but never enter the stream-management queue | Nonzas are not counted by XEP-0198, so counting them would ack the wrong stanzas |
 | `tokio-xmpp/src/stanzastream/mod.rs` | Added `StanzaStream::send_client_state(active)` | Public way to send `<active/>` / `<inactive/>` (used by `skylar-xmpp-core`'s `set_client_active`) |
 | `tokio-xmpp/src/stanzastream/tests.rs` | Added `client_state_nonzas_are_sent_but_not_counted` | Regression test: nonzas go out in order and `<a h='1'/>` acks the message, not a nonza |
+| `parsers/src/sm.rs` | `Failed::h` is an optional attribute (`attribute(default)`) instead of a required one; added the `failed_without_h` test | XEP-0198 makes `h` optional on `<failed/>`, and ejabberd leaves it out when the session to resume is gone (after a server restart). Upstream rejected that `<failed/>` as an invalid nonza and dropped the connection, so the client retried the same resumption forever and never came back online (found by the fault tests, scenario c) |
+| `tokio-xmpp/src/stanzastream/connected.rs` | A `<stream:error/>` received on an established stream disconnects (keeping the stream management state) with the error attached, instead of being answered with an `unsupported-stanza-type` stream error of our own | Upstream treated a received stream error as an unknown element, so the reason (e.g. `<conflict/>`) was lost |
+| `tokio-xmpp/src/stanzastream/mod.rs` | Added `StreamEvent::Error(StreamError)` | Tells the frontend why the server ended the stream, before `Suspended`; `skylar-xmpp-core` stops on `<conflict/>` (another session took our resource) instead of taking it back forever |
+| `tokio-xmpp/src/stanzastream/worker.rs` | On a disconnect caused by a received stream error (established stream or negotiation), sends `StreamEvent::Error` before `Suspended` and the reconnect | As above |
+| `tokio-xmpp/src/client/worker.rs` | Ignores `StreamEvent::Error` (the `Client` API is unchanged) | The new variant must be matched |
+| `tokio-xmpp/src/stanzastream/tests.rs` | Added `received_stream_error_is_reported_before_the_disconnect` | Regression test for the three changes above |
 
 Upstream files are otherwise unchanged. Keep edits to existing crates small and self-contained, so later upstream merges stay easy and fixes can be offered back to xmpp-rs.
 

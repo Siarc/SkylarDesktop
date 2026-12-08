@@ -56,6 +56,16 @@ class XmppAuthFailed extends XmppFailed {
   final String account;
 }
 
+/// Another copy of the app (or another session with the same device id)
+/// signed in with this account and took over our resource; the server closed
+/// this session (`<conflict/>`). The session has stopped instead of taking
+/// the resource back, so the two copies do not keep replacing each other.
+/// Connect again only when the user asks.
+class XmppReplaced extends XmppFailed {
+  const XmppReplaced(super.message, {required this.account});
+  final String account;
+}
+
 /// One line in the connection log shown in Settings.
 class XmppLogEntry {
   const XmppLogEntry(this.time, this.text);
@@ -548,6 +558,13 @@ class XmppController extends Notifier<XmppState>
         _log.add('Sign-in rejected: $message');
         if (!first.isCompleted) first.completeError(StateError(message));
         state = XmppAuthFailed(message, account: account);
+        _teardown();
+      case XmppEventKind.replaced:
+        final message =
+            e.text ?? 'Another session signed in with the same device';
+        _log.add('Replaced by another session: $message');
+        if (!first.isCompleted) first.completeError(StateError(message));
+        state = XmppReplaced(message, account: account);
         _teardown();
       case XmppEventKind.unstable:
         final current = state;

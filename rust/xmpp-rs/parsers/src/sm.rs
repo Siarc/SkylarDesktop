@@ -90,8 +90,10 @@ pub struct Enabled {
 #[derive(FromXml, AsXml, Debug, PartialEq, Clone)]
 #[xml(namespace = ns::SM, name = "failed")]
 pub struct Failed {
-    /// The last handled stanza.
-    #[xml(attribute)]
+    /// The last handled stanza. Optional (XEP-0198 §5): ejabberd leaves
+    /// it out when the session to resume is gone, e.g. after a restart.
+    /// Skylar change (see SKYLAR_UPSTREAM.md): was a required attribute.
+    #[xml(attribute(default))]
     pub h: Option<u32>,
 
     /// The error returned.
@@ -295,6 +297,19 @@ mod tests {
         let resumed = Resumed::try_from(elem).unwrap();
         assert_eq!(resumed.h, 5);
         assert_eq!(resumed.previd, previd);
+    }
+
+    // Skylar addition (see SKYLAR_UPSTREAM.md): `h` is optional, as
+    // ejabberd sends it after a restart.
+    #[test]
+    fn failed_without_h() {
+        let elem: Element = "<failed xmlns='urn:xmpp:sm:3'><item-not-found xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></failed>"
+            .parse()
+            .unwrap();
+        let failed = Failed::try_from(elem).unwrap();
+        assert_eq!(failed.h, None);
+        let elem: Element = "<failed xmlns='urn:xmpp:sm:3' h='7'/>".parse().unwrap();
+        assert_eq!(Failed::try_from(elem).unwrap().h, Some(7));
     }
 
     #[test]

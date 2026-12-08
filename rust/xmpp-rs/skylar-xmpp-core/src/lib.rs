@@ -62,6 +62,8 @@ mod carbons;
 mod connection;
 mod disco;
 mod edits;
+#[cfg(test)]
+mod fixture_tests;
 mod health;
 mod iq;
 #[cfg(test)]
@@ -204,7 +206,8 @@ pub enum XmppEventKind {
     /// online, `show` `chat`/`away`/`dnd`/`xa` (`None` for plain available),
     /// `text` the status message, `priority` its priority.
     Presence,
-    /// The session ended (after `close()`, `ConnectFailed` or `AuthFailed`).
+    /// The session ended (after `close()`, `ConnectFailed`, `AuthFailed` or
+    /// `Replaced`).
     /// Always the last event.
     Closed,
     /// A call signal (ring, accept, decline, cancel, hang-up) arrived from
@@ -268,6 +271,13 @@ pub enum XmppEventKind {
     /// The sender's reactions to message `ref_id` (XEP-0444): `items` holds
     /// all of them (an empty list removes their reactions).
     Reaction,
+    /// Another session signed in with the same account and resource and
+    /// the server closed ours (`<conflict/>` stream error, RFC 6120
+    /// §4.9.3.3): usually the same device id running twice. `text` is the
+    /// server's reason, if any. The session stops instead of reconnecting,
+    /// so the two copies do not keep replacing each other; `Closed`
+    /// follows. Start a new session only when the user asks.
+    Replaced,
 }
 
 /// Flat event struct (rather than an enum with data) so every binding layer
