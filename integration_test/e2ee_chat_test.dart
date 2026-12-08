@@ -238,21 +238,79 @@ void main() {
 
       // --- B replies --------------------------------------------------------
       final reply = 'hello A ${Random.secure().nextInt(1 << 30)}';
-      await b.chats.sendText(aJid, reply);
+      final original = (await b.last(aJid))!.id;
+      await b.chats.sendText(aJid, reply, replyTo: original);
       await _until(
         () async => (await a.last(bJid))?.text == reply,
         'A to get the reply',
       );
       expect((await a.last(bJid))!.outgoing, isFalse);
+      expect((await a.last(bJid))!.replyTo, sent.id, reason: 'a reply (3e)');
       for (final e in a.events.where((e) => e.kind == XmppEventKind.payload)) {
         expect(e.text, isNot(contains(reply)));
       }
       expect(a.events.where((e) => e.kind == XmppEventKind.message), isEmpty);
 
+      // --- 3e: edit, react, delete for everyone, delete for me -----------
+      Future<Message?> byId(_Account account, String chat, String id) async {
+        final list = await account.chats.watchMessages(chat).first;
+        for (final m in list) {
+          if (m.id == id) return m;
+        }
+        return null;
+      }
+
+      final edited = 'edited ${Random.secure().nextInt(1 << 30)}';
+      await a.chats.editMessage(bJid, sent.id, edited);
+      await _until(
+        () async => (await byId(b, aJid, sent.id))?.text == edited,
+        'B to get the edit',
+      );
+      expect((await byId(b, aJid, sent.id))!.edited, isTrue);
+
+      final replyId = (await a.last(bJid))!.id;
+      await a.chats.toggleReaction(bJid, replyId, '👍');
+      await _until(
+        () async =>
+            (await byId(b, aJid, replyId))?.reactions[aJid]?.contains('👍') ??
+            false,
+        'B to get the reaction',
+      );
+      await a.chats.toggleReaction(bJid, replyId, '👍');
+      await _until(
+        () async => (await byId(b, aJid, replyId))?.reactions.isEmpty ?? false,
+        'B to see the reaction removed',
+      );
+
+      await a.chats.deleteForEveryone(bJid, sent.id);
+      await _until(
+        () async => (await byId(b, aJid, sent.id))?.deleted ?? false,
+        'B to see the message deleted',
+      );
+      expect((await byId(b, aJid, sent.id))!.text, isEmpty);
+
+      b.chats.deleteForMe(aJid, replyId);
+      expect(await byId(b, aJid, replyId), isNull);
+      expect(await byId(a, bJid, replyId), isNotNull, reason: 'local only');
+
+      // None of it went out as plain XEP-0308/0424/0444.
+      for (final account in [a, b]) {
+        expect(
+          account.events.where(
+            (e) =>
+                e.kind == XmppEventKind.correction ||
+                e.kind == XmppEventKind.retraction ||
+                e.kind == XmppEventKind.reaction,
+          ),
+          isEmpty,
+        );
+      }
+
       // The connection logs never show the content.
       for (final line in [...a.log, ...b.log]) {
         expect(line, isNot(contains(secret)));
         expect(line, isNot(contains(reply)));
+        expect(line, isNot(contains(edited)));
       }
 
       // --- sign both out --------------------------------------------------

@@ -77,7 +77,7 @@ Design in `docs/E2EE_ENVELOPE.md`: the envelope in the Rust core, the bridge cal
    - ~~The keydir client as `PeerKeySource`; `E2eeService` the only owner of the DeviceKeys blob~~ Done (2026-12-08): `KeyDirectoryPeerKeySource`, `DeviceKeyMaintainer` (publish, rotate, refill one-time keys below 20 with batches of 100), `e2eeServiceProvider` (one service per signed-in account; sign-out clears its store).
    - Tests: `test/xmpp_chat_e2ee_test.dart` (the repository and call channel through the real Rust core and an in-memory server), `integration_test/e2ee_keydir_test.dart` (the real key directory) and `integration_test/e2ee_chat_test.dart` (two fresh phone accounts chatting over ejabberd: text, receipt, read marker and reply, with no plaintext on the wire).
 
-Left from 3b: own other devices only see what they send through carbons (13); history from MAM (14); sending corrections, replies and reactions from the UI and showing reactions (3e); splitting envelopes larger than the 60 kB payload limit; safety-number display and verification; call seeds inside `call_inv` / `call_acc` (phase 2, now unblocked).
+Left from 3b: own other devices only see what they send through carbons (13); history from MAM (14); splitting envelopes larger than the 60 kB payload limit; safety-number display and verification; call seeds inside `call_inv` / `call_acc` (phase 2, now unblocked).
 
 **3c. Contacts and presence (protocol done 2026-12-08)**
 
@@ -109,7 +109,15 @@ Left for 3d (app): store the last `stanza_id` and call `catch_up` after a fresh 
 
 16. ~~Corrections (0308), retraction (0424), replies (0461), reactions (0444)~~ Done as plain XMPP for the dev path: `send_correction`, `send_retraction`, `send_reply` (with a fallback quote that receivers strip), `send_reaction`, and `Correction`, `Retraction`, `Reaction` events (replies are `Message` events with `ref_id`/`ref_jid`). Encrypted chats will carry the same through the envelope's content types (3b-8).
 
-Left for 3e (app): edit, delete, reply and react actions in the conversation pane, and applying the events to stored messages.
+**3e app (done 2026-12-08, both sign-ins)**: `lib/features/chats/presentation/message_actions.dart`, `lib/features/chats/data/xmpp_chat_message_actions.dart`.
+- Context menu (right-click, long-press) with quick reactions and Reply, React, Copy, Edit (own text), Delete; a hover bar beside each bubble (react, reply, more).
+- Edit: the composer holds the text, Enter saves, Escape cancels; both sides show "edited". Delete for everyone ("This message was deleted" on both sides, also in the chat list) or for me (local; stays hidden when the same message arrives again).
+- Reply: quote above the composer and in the bubble; tapping it scrolls to the original when it is loaded and tints it.
+- Reactions: chips with counts under the bubble, ours highlighted, tap toggles; picker with quick reactions and a fixed set (no emoji package). One set per sender per message; a newer set replaces the older.
+- Phone sign-in: `correction`, the new `retraction` content type and `reaction` inside the envelope, `replyTo` in `text` (docs/E2EE_ENVELOPE.md, section 5). Developer sign-in: XEP-0308/0424/0461/0444 through `XmppChatTransport`. Only the sender may edit or delete; edits and deletions of unknown or other people's messages are ignored.
+- English and Arabic strings. Tests: `test/xmpp_chat_message_actions_test.dart` (plain), `test/xmpp_chat_e2ee_actions_test.dart` (encrypted, real core), `test/message_actions_widget_test.dart` (UI, including Arabic RTL); `integration_test/e2ee_chat_test.dart` extended with reply, edit, react and delete steps (not yet run against the dev server).
+
+Left for 3e: persist edits, deletions and reactions with the local database (phase 4; today they live in memory like the messages); an edit, deletion or reaction that fails to encrypt or send is only logged (no retry or failed marker); a correction or retraction that arrives before its message (out-of-order archive pages) is dropped; per-reaction "who reacted" list; Up arrow to edit the last message; plain-text copies of our own actions from other devices need carbons (3d).
 
 **3f. Group chats (XEP-0045)**
 
