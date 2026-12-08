@@ -1,0 +1,1 @@
+<iq xmlns='jabber:client' from='nobody@localhost/none' id='skiq-f165f3a3-5' to='fault-a@localhost/phone' type='error' xml:lang='en'><query xmlns='jabber:iq:last'/><error type='cancel'><text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas' xml:lang='en'>User session not found</text><service-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error></iq>

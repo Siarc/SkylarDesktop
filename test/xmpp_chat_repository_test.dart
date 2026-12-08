@@ -21,6 +21,7 @@ class FakeTransport implements XmppChatTransport {
           text: text,
           resumed: false,
           available: kind == XmppEventKind.presence,
+          namespace: null,
         ),
       );
 
@@ -170,5 +171,61 @@ void main() {
     await tick();
     msgs = await repo.watchMessages('bob@localhost').first;
     expect(msgs.single.status, MessageStatus.delivered);
+  });
+
+  test('a re-sent message with the same id is shown once', () async {
+    for (var i = 0; i < 2; i++) {
+      transport.emit(
+        XmppEventKind.message,
+        jid: 'bob@localhost/x',
+        id: 'b1',
+        text: 'once',
+      );
+    }
+    transport.emit(
+      XmppEventKind.message,
+      jid: 'tonmoy@localhost/x',
+      id: 'b1',
+      text: 'same id, other chat',
+    );
+    await tick();
+    expect(await repo.watchMessages('bob@localhost').first, hasLength(1));
+    expect(await repo.watchMessages('tonmoy@localhost').first, hasLength(1));
+    final bob = (await repo.watchChats().first).firstWhere(
+      (c) => c.id == 'bob@localhost',
+    );
+    expect(bob.unreadCount, 1);
+  });
+
+  test('the developer sign-in is plain text, and labelled so', () async {
+    expect(repo.encrypted, isFalse);
+    final chats = await repo.watchChats().first;
+    expect(chats.every((c) => c.encrypted == false), isTrue);
+    await repo.acceptSafetyNumberChange('bob@localhost'); // nothing to do
+    expect(
+      (await repo.watchChats().first).any((c) => c.safetyNumberChanged),
+      isFalse,
+    );
+  });
+
+  test('messages from a blocked contact are dropped', () async {
+    final blocked = <String>{'bob@localhost'};
+    final t = FakeTransport();
+    final r = XmppChatRepository(
+      transport: t,
+      selfJid: 'alice@localhost',
+      isBlocked: blocked.contains,
+    );
+    addTearDown(r.dispose);
+    t.emit(XmppEventKind.message, jid: 'bob@localhost/x', id: 'b1', text: 'x');
+    t.emit(
+      XmppEventKind.message,
+      jid: 'tonmoy@localhost/x',
+      id: 't1',
+      text: 'hi',
+    );
+    await tick();
+    expect(await r.watchMessages('bob@localhost').first, isEmpty);
+    expect(await r.watchMessages('tonmoy@localhost').first, hasLength(1));
   });
 }

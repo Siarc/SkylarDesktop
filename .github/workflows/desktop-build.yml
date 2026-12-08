@@ -73,6 +73,12 @@ jobs:
         working-directory: rust/skylar_core
         run: cargo test --locked
 
+      # Upstream xmpp-rs does not commit a Cargo.lock, so no --locked here.
+      # The app build itself is pinned by rust/skylar_bridge/Cargo.lock.
+      - name: Test Rust XMPP core
+        working-directory: rust/xmpp-rs
+        run: cargo test -p skylar-xmpp-core
+
       - name: Test Rust bridge
         working-directory: rust/skylar_bridge
         run: cargo test --locked

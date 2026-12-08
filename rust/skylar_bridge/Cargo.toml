@@ -9,12 +9,8 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
 anyhow = "1"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
-log = "0.4"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
-# XMPP client. ring keeps the native (C/asm) footprint small for cross-OS builds;
-# insecure-tcp is for the local dev server only (see api/xmpp.rs).
-tokio-xmpp = { version = "=6.0.0", default-features = false, features = ["starttls", "insecure-tcp", "ring", "rustls-native-certs"] }
+# All XMPP logic; it brings tokio-xmpp from the same vendored workspace.
+skylar-xmpp-core = { path = "../xmpp-rs/skylar-xmpp-core" }
 skylar_core = { version = "0.1.0", path = "../skylar_core" }
 zeroize = "1.9.2"
 

@@ -1,0 +1,23 @@
+# Throwaway ejabberd for skylar-xmpp-core's fault tests. Never the shared dev
+# server: the tests restart this container on purpose.
+#
+# Own project name, network and host port (15222), so it never clashes with
+# the dev stacks (commsdk_default; ports 5222/5223/5280/5443/7880/8000).
+# Start and stop it with start.sh / stop.sh in this folder.
+name: skylar-xmpp-fault
+
+services:
+  ejabberd:
+    image: ghcr.io/processone/ejabberd:26.09
+    container_name: skylar-xmpp-fault-ejabberd
+    volumes:
+      - ./ejabberd.yml:/opt/ejabberd/conf/ejabberd.yml:ro
+    ports:
+      # Loopback only: the fault proxy (inside the test process) connects here.
+      - "127.0.0.1:15222:5222"
+    networks:
+      - fault
+
+networks:
+  fault:
+    name: skylar-xmpp-fault

@@ -2,14 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/account/application/account_controller.dart';
+import '../../features/calls/presentation/call_overlay.dart';
 import '../../features/chats/application/chat_providers.dart';
 import '../../features/chats/presentation/widgets.dart';
+import '../../features/contacts/application/contacts_controller.dart';
+import '../../features/contacts/presentation/presence_lifecycle.dart';
 import '../../features/linking/application/linking_controller.dart';
 import '../../features/xmpp/xmpp_controller.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 
-/// App frame: a slim sidebar with the main sections, and the page.
+/// App frame: a slim sidebar with the main sections, and the page. Calls
+/// (ringing, in a call) show over all of it.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.location, required this.child});
 
@@ -19,12 +24,16 @@ class HomeShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Row(
-        children: [
-          _Sidebar(location: location),
-          VerticalDivider(width: 1, color: context.surfaces.border),
-          Expanded(child: child),
-        ],
+      body: PresenceLifecycle(
+        child: CallOverlay(
+          child: Row(
+            children: [
+              _Sidebar(location: location),
+              VerticalDivider(width: 1, color: context.surfaces.border),
+              Expanded(child: child),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -44,6 +53,9 @@ class _Sidebar extends ConsumerWidget {
             .value
             ?.fold<int>(0, (sum, c) => sum + c.unreadCount) ??
         0;
+    final requests = ref.watch(
+      contactsControllerProvider.select((s) => s.requests.length),
+    );
 
     return Container(
       width: 76,
@@ -60,6 +72,14 @@ class _Sidebar extends ConsumerWidget {
             selected: location.startsWith('/chats'),
             badge: unread,
             onTap: () => context.go('/chats'),
+          ),
+          _NavButton(
+            icon: Icons.people_outline_rounded,
+            selectedIcon: Icons.people_rounded,
+            label: l10n.navContacts,
+            selected: location.startsWith('/contacts'),
+            badge: requests,
+            onTap: () => context.go('/contacts'),
           ),
           _NavButton(
             icon: Icons.call_outlined,
@@ -156,14 +176,28 @@ class _SelfAvatar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final link = ref.watch(linkingControllerProvider);
     final xmpp = ref.watch(xmppControllerProvider);
+    final account = ref.watch(accountControllerProvider);
+    final own = ref.watch(
+      contactsControllerProvider.select((s) => s.ownProfile),
+    );
     final name = switch (xmpp) {
+      _ when account is AccountSignedIn => account.phone,
       XmppOnline(:final account) ||
       XmppConnecting(:final account) => account.split('@').first,
       _ => link is Linked ? link.device.deviceName : '?',
     };
     final (Color dot, String status) = switch (xmpp) {
+      XmppOnline(:final unstable?) => (
+        Colors.orange,
+        'Connection unstable: $unstable',
+      ),
       XmppOnline(:final boundJid) => (SkylarColors.online, boundJid),
+      XmppConnecting(:final lastError?) => (
+        Colors.orange,
+        'Reconnecting… ($lastError)',
+      ),
       XmppConnecting() => (Colors.orange, 'Connecting…'),
+      XmppAuthFailed() => (SkylarColors.danger, 'Signed out: sign in again'),
       XmppFailed(:final message) => (SkylarColors.danger, message),
       XmppOffline() => (context.surfaces.muted, name),
     };
@@ -172,7 +206,7 @@ class _SelfAvatar extends ConsumerWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          ChatAvatar(title: name, radius: 18),
+          ChatAvatar(title: own?.name ?? name, image: own?.avatar, radius: 18),
           PositionedDirectional(
             end: -2,
             bottom: -2,

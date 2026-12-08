@@ -1,11 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:go_router/go_router.dart';
+
 import '../../../core/config/dev_config.dart';
 import '../../../core/native/native_core.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../account/application/account_controller.dart';
+import '../../account/presentation/devices_page.dart';
 import '../../chats/presentation/widgets.dart';
 import '../../linking/application/linking_controller.dart';
 import 'dev_server_panel.dart';
@@ -27,6 +31,7 @@ class SettingsPage extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
     final link = ref.watch(linkingControllerProvider);
+    final account = ref.watch(accountControllerProvider);
     final info = ref.watch(nativeCoreInfoProvider);
 
     return ColoredBox(
@@ -43,7 +48,69 @@ class SettingsPage extends ConsumerWidget {
               _Section(
                 title: l10n.settingsAccount,
                 children: [
-                  if (link case Linked(:final device))
+                  if (account case AccountSignedIn(
+                    :final phone,
+                    :final jid,
+                  )) ...[
+                    Row(
+                      children: [
+                        ChatAvatar(title: phone, radius: 24),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.settingsSignedInAs(phone),
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                jid,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: surfaces.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.logout_rounded, size: 18),
+                          label: Text(l10n.devicesSignOut),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: SkylarColors.danger,
+                          ),
+                          onPressed: () => confirmSignOut(context, ref),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 28),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.devices_rounded),
+                      title: Text(l10n.devicesTitle),
+                      subtitle: Text(l10n.devicesSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.go('/settings/devices'),
+                    ),
+                    ListTile(
+                      key: const ValueKey('settings-profile'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.account_circle_outlined),
+                      title: Text(l10n.settingsProfile),
+                      subtitle: Text(l10n.settingsProfileSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.go('/settings/profile'),
+                    ),
+                    ListTile(
+                      key: const ValueKey('settings-blocked'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.block_rounded),
+                      title: Text(l10n.settingsBlocked),
+                      subtitle: Text(l10n.settingsBlockedSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.go('/settings/blocked'),
+                    ),
+                  ] else if (link case Linked(:final device))
                     Row(
                       children: [
                         ChatAvatar(title: device.deviceName, radius: 24),

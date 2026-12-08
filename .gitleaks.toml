@@ -1,10 +1,21 @@
-# gitleaks configuration: all default rules, plus one narrow allowlist.
-# Approved by the project owner on 2026-12-07.
+# gitleaks configuration: all default rules, plus narrow allowlists.
+# Each entry was approved by the project owner on 2026-12-07.
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Public cryptographic test vectors (keys and nonces there are test data, not secrets)"
+[[allowlists]]
+description = "Public test data, not secrets: our crypto test vectors, and the SCRAM test credentials in vendored upstream xmpp-rs"
 paths = [
   '''^rust/skylar_core/tests/vectors/''',
+  # The same file in both places it appears: our copy, and the squashed
+  # upstream snapshot commits that `git subtree --squash` stores at the root.
+  '''^(rust/xmpp-rs/)?sasl/src/client/mechanisms/scram\.rs$''',
 ]
+
+[[allowlists]]
+description = "The crate name libcrux-secrets (a dependency of libcrux ML-KEM/ML-DSA) in Cargo.lock dependency lists"
+condition = "AND"
+paths = ['''(^|/)Cargo\.lock$''']
+# The rule matches the name plus the next crate name in the list.
+regexTarget = "match"
+regexes = ['''^libcrux-secrets",\s+"libcrux-[a-z0-9-]+"$''']

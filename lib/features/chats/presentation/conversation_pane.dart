@@ -1,15 +1,19 @@
 import 'dart:async';
 
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../attachments/presentation/attachment_view.dart';
 import '../../calls/application/call_controller.dart';
-import '../../xmpp/xmpp_controller.dart';
+import '../../contacts/application/contacts_controller.dart';
+import '../../contacts/presentation/contact_actions.dart';
 import '../application/chat_providers.dart';
+import '../../attachments/domain/attachment.dart';
 import '../domain/models.dart';
 import 'widgets.dart';
 
@@ -35,9 +39,27 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     if (old.chatId != widget.chatId) _markRead();
   }
 
-  void _markRead() => Future.microtask(
-    () => ref.read(chatRepositoryProvider).markRead(widget.chatId),
-  );
+  void _markRead() => Future.microtask(() {
+    ref.read(chatRepositoryProvider).markRead(widget.chatId);
+    // The peer's profile and "last seen", when not known yet.
+    final contacts = ref.read(contactsControllerProvider.notifier);
+    contacts.requestProfile(widget.chatId);
+    contacts.requestLastSeen(widget.chatId);
+  });
+
+  bool _dragging = false;
+
+  void _sendFiles(Iterable<String> paths) {
+    final repo = ref.read(chatRepositoryProvider);
+    for (final path in paths) {
+      unawaited(repo.sendFile(widget.chatId, path));
+    }
+  }
+
+  Future<void> _pickFiles() async {
+    final files = await openFiles();
+    _sendFiles(files.map((f) => f.path));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +75,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    return ColoredBox(
+    final pane = ColoredBox(
       color: context.surfaces.canvas,
       child: Column(
         children: [
@@ -65,8 +87,10 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               data: (list) => _MessageList(messages: list, chat: chat),
             ),
           ),
+          if (chat.safetyNumberChanged) _SafetyNumberBanner(chat: chat),
           _Composer(
             key: ValueKey(widget.chatId),
+            onAttach: _pickFiles,
             onSend: (text) =>
                 ref.read(chatRepositoryProvider).sendText(widget.chatId, text),
             onTyping: (typing) => ref
@@ -74,6 +98,64 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 .setTyping(widget.chatId, typing),
           ),
         ],
+      ),
+    );
+
+    // Files dropped anywhere on the conversation are sent.
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dragging = true),
+      onDragExited: (_) => setState(() => _dragging = false),
+      onDragDone: (details) {
+        setState(() => _dragging = false);
+        _sendFiles([
+          for (final f in details.files)
+            if (f is! DropItemDirectory && f.path.isNotEmpty) f.path,
+        ]);
+      },
+      child: Stack(
+        children: [
+          pane,
+          if (_dragging) const Positioned.fill(child: _DropOverlay()),
+        ],
+      ),
+    );
+  }
+}
+
+class _DropOverlay extends StatelessWidget {
+  const _DropOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IgnorePointer(
+      child: Container(
+        key: const ValueKey('drop-overlay'),
+        margin: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(SkylarRadius.xl),
+          border: Border.all(color: theme.colorScheme.primary, width: 2),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.upload_file_rounded,
+                size: 48,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                AppLocalizations.of(context).attachmentDropHere,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -84,14 +166,9 @@ class _Header extends ConsumerWidget {
 
   final Chat chat;
 
-  void _call(BuildContext context, WidgetRef ref) {
-    final self = switch (ref.read(xmppControllerProvider)) {
-      XmppOnline(:final account) => account,
-      _ => 'me',
-    };
-    final room = directCallRoom(self, chat.peer?.jid ?? chat.id);
-    context.go(Uri(path: '/calls', queryParameters: {'room': room}).toString());
-  }
+  void _call(WidgetRef ref, {required bool video}) => ref
+      .read(callControllerProvider.notifier)
+      .startCall(chat.peer?.jid ?? chat.id, video: video);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,6 +189,10 @@ class _Header extends ConsumerWidget {
         ],
       ),
       Chat(kind: ChatKind.group) => Text(l10n.chatsMembers(chat.memberCount)),
+      _ when peer?.blocked ?? false => Text(
+        l10n.chatsBlockedNote,
+        key: const ValueKey('chat-blocked'),
+      ),
       _ when peer?.online ?? false => Text(
         l10n.chatsOnline,
         style: const TextStyle(color: SkylarColors.online),
@@ -134,6 +215,7 @@ class _Header extends ConsumerWidget {
             title: chat.title,
             group: chat.kind == ChatKind.group,
             online: peer?.online ?? false,
+            image: peer?.avatar,
             radius: 20,
           ),
           const SizedBox(width: 12),
@@ -150,19 +232,43 @@ class _Header extends ConsumerWidget {
                     ),
                     child: status,
                   ),
+                if (chat.encrypted == false)
+                  Row(
+                    key: const ValueKey('chat-not-encrypted'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_open_rounded,
+                        size: 12,
+                        color: theme.colorScheme.error,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        l10n.chatsNotEncrypted,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
-          IconButton(
-            tooltip: l10n.callVideo,
-            icon: const Icon(Icons.videocam_outlined),
-            onPressed: () => _call(context, ref),
-          ),
-          IconButton(
-            tooltip: l10n.callVoice,
-            icon: const Icon(Icons.call_outlined),
-            onPressed: () => _call(context, ref),
-          ),
+          if (chat.kind == ChatKind.direct) ...[
+            IconButton(
+              tooltip: l10n.callVideo,
+              icon: const Icon(Icons.videocam_outlined),
+              onPressed: () => _call(ref, video: true),
+            ),
+            IconButton(
+              tooltip: l10n.callVoice,
+              icon: const Icon(Icons.call_outlined),
+              onPressed: () => _call(ref, video: false),
+            ),
+            if (peer != null &&
+                ref.watch(contactsControllerProvider.select((s) => s.enabled)))
+              ContactMenuButton(jid: peer.jid, name: chat.title),
+          ],
         ],
       ),
     );
@@ -192,10 +298,15 @@ class _MessageList extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.only(top: 16, bottom: 8),
         child: Center(
-          child: _Pill(
-            icon: Icons.lock_outline_rounded,
-            text: l10n.chatsEncryptedNote,
-          ),
+          child: chat.encrypted == false
+              ? _Pill(
+                  icon: Icons.lock_open_rounded,
+                  text: l10n.chatsNotEncryptedNote,
+                )
+              : _Pill(
+                  icon: Icons.lock_outline_rounded,
+                  text: l10n.chatsEncryptedNote,
+                ),
         ),
       ),
     ];
@@ -244,6 +355,52 @@ class _MessageList extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
         itemCount: reversed.length,
         itemBuilder: (context, i) => reversed[i],
+      ),
+    );
+  }
+}
+
+/// The peer's safety number changed: sending is paused until the user
+/// accepts the new one.
+class _SafetyNumberBanner extends ConsumerWidget {
+  const _SafetyNumberBanner({required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('safety-number-banner'),
+      margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(SkylarRadius.xl),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.gpp_maybe_outlined,
+            color: theme.colorScheme.onErrorContainer,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              l10n.chatsSafetyNumberChanged(chat.title),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => ref
+                .read(chatRepositoryProvider)
+                .acceptSafetyNumberChange(chat.id),
+            child: Text(l10n.chatsSafetyNumberAccept),
+          ),
+        ],
       ),
     );
   }
@@ -323,6 +480,7 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final surfaces = context.surfaces;
     final locale = Localizations.localeOf(context).toLanguageTag();
@@ -344,6 +502,16 @@ class MessageBubble extends StatelessWidget {
     final meta = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (message.edited) ...[
+          Text(
+            l10n.messageEdited,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: metaColor,
+              fontSize: 10.5,
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
         Text(
           formatMessageTime(message.sentAt, locale),
           style: theme.textTheme.labelSmall?.copyWith(
@@ -401,24 +569,56 @@ class MessageBubble extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // Time sits on the last line when it fits, like most
-                  // messengers: reserve its width with an invisible copy.
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    spacing: 10,
-                    children: [
-                      Text(
-                        message.text,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: fg,
-                          fontSize: 14.5,
-                          height: 1.35,
+                  if (message.attachment != null) ...[
+                    AttachmentView(
+                      message: message,
+                      foreground: fg,
+                      muted: metaColor,
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: meta,
+                    ),
+                  ] else
+                    // Time sits on the last line when it fits, like most
+                    // messengers: reserve its width with an invisible copy.
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 10,
+                      children: [
+                        Text(
+                          message.undecryptable
+                              ? l10n.messageUndecryptable
+                              : message.text,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: fg,
+                            fontSize: 14.5,
+                            height: 1.35,
+                            fontStyle: message.undecryptable
+                                ? FontStyle.italic
+                                : null,
+                          ),
+                        ),
+                        meta,
+                      ],
+                    ),
+                  // A failed upload or download says why on the file row.
+                  if (message.status == MessageStatus.failed &&
+                      message.error != null &&
+                      (message.attachment == null ||
+                          message.attachment!.failure ==
+                              AttachmentFailure.notSent))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        message.error!,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: metaColor,
+                          fontStyle: FontStyle.italic,
                         ),
                       ),
-                      meta,
-                    ],
-                  ),
+                    ),
                 ],
               ),
             ),
@@ -432,9 +632,15 @@ class MessageBubble extends StatelessWidget {
 /// Enter sends, Shift+Enter inserts a new line (desktop convention). Sends
 /// typing notifications while the user types.
 class _Composer extends StatefulWidget {
-  const _Composer({super.key, required this.onSend, required this.onTyping});
+  const _Composer({
+    super.key,
+    required this.onSend,
+    required this.onTyping,
+    this.onAttach,
+  });
 
   final ValueChanged<String> onSend;
+  final VoidCallback? onAttach;
   final ValueChanged<bool> onTyping;
 
   @override
@@ -530,8 +736,9 @@ class _ComposerState extends State<_Composer> {
           children: [
             IconButton(
               tooltip: l10n.composerAttach,
+              key: const ValueKey('composer-attach'),
               icon: const Icon(Icons.add_circle_outline_rounded),
-              onPressed: null,
+              onPressed: widget.onAttach,
             ),
             Expanded(
               child: TextField(

@@ -2,6 +2,8 @@
 
 Date: 2026-12-03. Target: Flutter desktop (Windows, macOS, Linux) calling Rust via flutter_rust_bridge; server is ejabberd.
 
+> **Update 2026-12-07:** xmpp-rs is no longer pulled from crates.io. The whole repository is copied into `rust/xmpp-rs` at upstream commit `1710a6f` (the release of the versions below), and Skylar's XMPP logic moved into `rust/xmpp-rs/skylar-xmpp-core`, shared by the desktop, Android and iOS apps. Behaviour is unchanged. See `rust/xmpp-rs/SKYLAR_UPSTREAM.md`.
+
 ## Versions examined
 
 | Crate | Latest release | Released | License | Links |
@@ -69,9 +71,13 @@ Limits and gaps:
 - What we would write: send the IQ `set` with a `queryid` and data form filters (`with`, `start`, `end`, `before-id`/`after-id`), collect the `<result queryid=…>` messages until the IQ result with `<fin>` arrives, page with RSM `<before/>`/`<after/>`, and dedupe by `stanza-id`. `send_iq` covers the IQ part.
 - Known RSM interop issue: **#125 "RSM implementation not interoperable with tigase.im"** (https://gitlab.com/xmpp-rs/xmpp-rs/-/work_items/125). That one is Tigase, not ejabberd. 0.23.0 also made parsing lenient by default: "unknown child elements and attributes will not be rejected" unless the `pedantic` feature is on (parsers ChangeLog), which lowers this risk.
 
+**Implemented (2026-12-08).** `mam_query` (filters `with`, `start`, `end`; RSM `after`/`before`/`max`, newest page with an empty `before`) and `catch_up(after_id, limit)` in `skylar-xmpp-core`, on the parsers' `mam`/`rsm` types. Results are collected by `queryid` and only accepted from our own archive, and come back in the page rather than as live events. Every message event now carries `stanza_id` (only when `by` is our own bare JID), `origin_id` and the XEP-0203 delay as `timestamp_ms`. Checked live: paging five messages two at a time, the newest page, and catch-up after a stored stanza id. Archived messages in namespaces nobody registered produce no event, so a page can hold fewer messages than `max`.
+
 ## 3. XEP-0280 Message Carbons
 
 **Status: parsers only.** `carbons::Enable`, `Disable`, `Private`, `Received`, `Sent` ([parsers/src/carbons.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/parsers/src/carbons.rs), [docs.rs](https://docs.rs/xmpp-parsers/0.23.0/xmpp_parsers/carbons/index.html)). No enabling or unwrapping logic exists in `xmpp`. We would write about 150-250 lines: enable after every fresh (`resumed: false`) session, and unwrap `<sent>`/`<received>` **only when `from` is our own bare JID** (a security requirement in XEP-0280 §11).
+
+**Implemented (2026-12-08).** Carbons are enabled after every fresh session (not after resumption). `<sent>`/`<received>` copies are unwrapped only when the wrapper comes from our own bare JID; anything else is dropped as forged. Events from copies carry `carbon: true`, and sent copies `outgoing: true` with `to` set, including custom payloads. Checked live with two resources of one account.
 
 ## 4. XEP-0184 receipts and XEP-0333 chat markers
 
@@ -98,9 +104,15 @@ Limits and gaps:
 - Custom message payloads: `xmpp_parsers::message::Message` has `payloads: Vec<Element>`, plus `add_payload` and `extract_payload::<T>()` ([parsers/src/message.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/parsers/src/message.rs)). `<skylar-enc xmlns="urn:skylar:e2ee">` is just an `Element`, or we can define it as a typed struct with `#[derive(FromXml, AsXml)]` from the `xso` crate. 0.23.0 no longer rejects unknown children by default (`pedantic` is opt-in), so foreign payloads will not break parsing.
 - **In the high-level `xmpp` crate this is weaker.** `Agent` has no `send_iq`, and its `client` field is `pub(crate)`. The `escape-hatch` feature adds `Agent::send_stanza` and raw `Event::Iq/Message/Presence` ([xmpp/src/agent.rs L66](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/xmpp/src/agent.rs#L66)), but we would have to match IQ ids ourselves.
 
+**Implemented (2026-12-07): call signals.** `skylar-xmpp-core` sends and receives `<call xmlns="urn:skylar:call:0">{json}</call>` in a body-less `type="chat"` message (`send_call_signal`, event `CallSignal`). Other XMPP clients show nothing. ejabberd stores it for offline users like any message, so the app treats invites older than 60 s as missed calls instead of ringing. The JSON (`call_inv`, `call_acc`, `call_rej`, `call_busy`, `call_cancel`, `call_end`) follows Android's call signals, but goes in plain text for now and carries no seeds; it moves inside `<skylar-enc>` with the encryption envelope.
+
+**Implemented (2026-12-08): IQ handling and generic payloads.** `skylar-xmpp-core` runs on `StanzaStream::new` (option B in section 9) with its own IQ tracker: every request has a timeout (15 s by default, `iq_timeout_secs`), replies are matched on id and sender, and pending requests fail with `Closed` when the session ends. Incoming requests go through a router: ping and disco#info are answered, anything else gets `service-unavailable`. `send_payload` sends any one element in a non-core namespace inside a body-less message, with an XEP-0359 origin-id and optional XEP-0334 hints; `register_payload_namespace` turns matching incoming payloads into `Payload` events. Receivers drop duplicate messages by origin-id or stanza id.
+
 ## 7. XEP-0357 Push
 
 Not needed on desktop, because the connection stays open. `xmpp-parsers` has `push.rs` (parsers only) if mobile ever shares this core ([parsers/src/push.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/parsers/src/push.rs)). Related: `csi.rs` (XEP-0352 Client State Indication, parsers only) could be useful when the window is minimised.
+
+**Implemented (2026-12-08): CSI.** `set_client_active(bool)` sends `<active/>`/`<inactive/>` when the server offers `urn:xmpp:csi:0`, keeps the state for later sessions and re-sends `inactive` after a fresh session (and the current state after resumption). tokio-xmpp could not send nonzas through the stanza stream, so a small upstream change adds `StanzaStream::send_client_state`: CSI nonzas go through the send queue but are not counted for XEP-0198 (`SKYLAR_UPSTREAM.md`).
 
 ## 8. TLS backends and cross-platform builds
 
@@ -117,6 +129,8 @@ C dependencies:
 - My test: both `ring` and `aws_lc_rs` built on macOS arm64, and `ring` also built for x86_64-apple-darwin. This machine has CMake installed, so the macOS build does not prove that CMake is not needed. **Windows and Linux builds were not tested** and should be added to the CI matrix in `.github/workflows/desktop-build.yml` on native runners. Native runners avoid cross-compiling C entirely.
 - Recommendation: `tokio-xmpp = { version = "6", default-features = false, features = ["starttls", "direct-tls", "ring", "rustls-native-certs"] }`. ring has the smallest C footprint. Building natively on each GitHub runner (windows-latest, windows-11-arm, ubuntu x64 and arm64, macos) avoids cross toolchains.
 
+**Implemented (2026-12-08): own connector, pins and direct TLS.** `skylar-xmpp-core` connects through its own connector (plaintext, STARTTLS or direct TLS with ALPN `xmpp-client`) with the `ring` provider and the OS trust store. With `tls_pins` set, a custom rustls verifier accepts the server only when the leaf certificate's SPKI SHA-256 matches a pin (trust store, name and dates are skipped then; handshake signatures are still checked). Checked live: direct TLS on 5223 with the right pin works, a wrong pin fails. The dev ejabberd offers no STARTTLS on 5222.
+
 ## 9. Reconnect handling
 
 **Status: tokio-xmpp, automatic.** `Client::new*` always goes through `StanzaStream::new_c2s` ([client/mod.rs L268](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/tokio-xmpp/src/client/mod.rs#L268)), and its reconnector loops forever:
@@ -126,6 +140,19 @@ C dependencies:
 Adding jitter, without forking:
 - **Option A (simplest)**: implement our own `ServerConnector`, a public trait ([connect/mod.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/tokio-xmpp/src/connect/mod.rs), [docs.rs](https://docs.rs/tokio-xmpp/6.0.0/tokio_xmpp/connect/trait.ServerConnector.html)). It wraps `StartTlsServerConnector` and sleeps a random 0-N s in `connect()` before delegating. The reconnector calls `connect()` on every attempt, so we get jitter on top of the built-in backoff. The connector can also count attempts and expose "too many failures" to the UI, a partial workaround for #163.
 - **Option B**: use `StanzaStream::new(connector_closure, queue_depth)`, which is public ([stanzastream/mod.rs L216](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/tokio-xmpp/src/stanzastream/mod.rs#L216)), with our own retry loop (full control: jitter, stop on auth error). The cost is that `IqResponseTracker` sits in the private `client::iq` module and is not re-exported ([lib.rs](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/tokio-xmpp/src/lib.rs)), so we would re-implement IQ tracking (about 150 lines) and the `client_auth` sequence (about 30 lines using the public `client_login`).
+
+**Implemented (2026-12-07): per-device token login.** Users will sign in with phone number and a one-time code at Skylar's server, which returns for each device an ejabberd OAuth token ("device pass") and the XMPP resource to bind (the device id). The vendored tokio-xmpp gained SASL X-OAUTH2 (`Client::new_starttls_with_token`, `new_plaintext_with_token`; see `rust/xmpp-rs/SKYLAR_UPSTREAM.md`). `skylar-xmpp-core`'s `XmppConfig` has two new optional fields: `token` (when set, X-OAUTH2 is the only mechanism tried and `password` is ignored) and `resource` (when set, the session signs in as the full JID `jid/resource`, so that exact resource is bound; checked live against the dev ejabberd). Password login without a resource is unchanged. Reconnects reuse the same token. A wrong, expired or revoked token behaves like a wrong password: tokio-xmpp retries it forever, so the first sign-in ends with `ConnectFailed` at the deadline ("…account and token"), but a token revoked while online shows up only as endless reconnecting until auth failures are reported (#163, MR !670).
+
+**Implemented (2026-12-08): own reconnect loop.** The core now runs its own reconnect loop instead of tokio-xmpp's: equal-jitter exponential backoff from 1 s to 60 s, reset after 30 s online. An authentication failure (wrong password, expired or revoked token) is fatal at any time: the session emits `AuthFailed` with the reason and stops, instead of retrying forever (#163). One small upstream change goes with it: the stanza stream ends instead of panicking when the connector gives up (`SKYLAR_UPSTREAM.md`). `reconnect_now()` skips the backoff wait, or cuts a link that may be dead and reconnects (the stream is resumed when the server still holds it). `Unstable`/`Stable` events report late acks or replies (10 s) or 3 drops within 2 minutes. After a fresh, not resumed, session the outbox re-sends unacked messages with their original ids; the outbox can be read and restored across restarts. A message written just before a reset can be sent twice, which receivers absorb by id.
+
+**Implemented (2026-12-08): fault tests and what they changed.** A throwaway ejabberd and a TCP fault proxy (`rust/xmpp-rs/skylar-xmpp-core/tests/fault/`) check that no message is lost when the link is cut, blackholed, the server restarts, the network changes or both sides reconnect at once. They exposed four problems, now fixed:
+
+- **Resumption after a server restart looped forever.** ejabberd answers `<resume/>` for a session it no longer has with `<failed/>` without `h`, which XEP-0198 allows. xmpp-parsers required `h`, so tokio-xmpp treated the answer as an invalid nonza, dropped the connection and tried the same resumption again on every reconnect. Fixed upstream-style in `parsers/src/sm.rs`; a restart now gives a fresh session within seconds, the outbox re-sends, and the app catches up from MAM.
+- **Dead links are noticed sooner.** While acks or IQ replies lag (the `Unstable` condition, 10 s), the core pings the server once per lag period and cuts the link if the ping gets no answer within 5 s. A blackholed route now starts reconnecting after about 15 s instead of the stream's read timeout (60 s plus 15 s).
+- **`reconnect_now()` while reconnecting now restarts the attempt.** Before, it only skipped the backoff wait, so an attempt or a stream still being negotiated on the route that just vanished hung until its timeouts (80 s in the test, now 6 s).
+- **`<conflict/>` stops the session.** tokio-xmpp answered a received stream error as an unknown element and reconnected, so two sessions with the same fixed resource (one device id running twice) replaced each other forever. The stanza stream now passes the error on (`StreamEvent::Error`, recorded in `SKYLAR_UPSTREAM.md`); on `<conflict/>` the core emits `Replaced` and stops, like `AuthFailed`. Other stream errors (e.g. `system-shutdown`) reconnect as before. Before each reconnect round the core first reads what the stream queued, so it never reconnects into a takeover by mistake.
+
+Results and how to run them: `tests/fault/README.md`.
 
 ## 10. WebSocket transport (RFC 7395)
 
@@ -138,6 +165,21 @@ Adding jitter, without forking:
 - **Activity**: 72 commits on `main` since 2025-12-01. Top authors: Link Mauve (33), Jonas Schäfer (16), famfo (10), pep (8). **Only 3 commits since the June 2026 release, all in `jid`.** That is a small volunteer team and a quiet half year.
 - **Open items**: 68 open issues and 44 open MRs (GitLab API `X-Total`). The ones that affect us: #163/#164 auth failure (above), #102 "Sending a message hangs" (high-level `xmpp`, https://gitlab.com/xmpp-rs/xmpp-rs/-/work_items/102), #125 RSM interop, #62 IPv6 connections fail (2024, possibly fixed by the happy-eyeballs change in 4.0.0; not confirmed), and unmerged MRs !702 (MAM), !698 (muc#admin), !670 (auth error), !186 (MUC history).
 - `xmpp` 0.7.0 calls `.unwrap()` on the send result in `send_raw_message` ([xmpp/src/message/send.rs L70](https://gitlab.com/xmpp-rs/xmpp-rs/-/blob/main/xmpp/src/message/send.rs#L70)), so a send failure there panics. That is one more reason not to build on `Agent`.
+
+## 12. Contacts, profiles, message features, discovery (implemented 2026-12-08)
+
+All in `skylar-xmpp-core` as router features, on `send_iq`-style requests with timeouts:
+
+- **Roster (RFC 6121)**: fetched after every fresh session, with `ver` when the server offers roster versioning; pushes are accepted only from our own account (bare JID or none) and must hold one item. Add, update, remove, subscribe, unsubscribe, approve and deny. Parsers' `roster` types.
+- **Presence**: events per resource with `show`, status and priority; our own presence carries XEP-0115 caps (SHA-1 over the same features our disco#info lists, node `urn:skylar:client`) and the XEP-0153 photo hash.
+- **Last activity (XEP-0012)**: built by hand; xmpp-parsers has no type for it.
+- **Profiles**: vCard-temp (XEP-0054) with XEP-0153 hashes rather than XEP-0084 PEP avatars. ejabberd's vCard support puts the hash into our presence, so contacts see avatar changes without PEP notifications or node access models, and one request reads or writes name and photo. The vCard is read, modified and written back so fields we do not edit survive. Photos are limited to 48 KiB.
+- **Blocking (XEP-0191)**: parsers' `blocking` types; pushes from our account become `Blocked`/`Unblocked`.
+- **Corrections (0308), retractions (0424), replies (0461), reactions (0444)**: corrections and reactions use the parsers' types; retraction, reply and fallback (0428) have none in xmpp-parsers 0.23 and are built as raw elements. Received reply fallbacks are stripped from the body. These are plain XMPP for the dev path; encrypted chats carry the same content inside the envelope.
+- **Disco (0030)**: `disco_info`/`disco_items` queries on parsers' `disco` types, with XEP-0128 extension fields flattened to `FORM_TYPE#var=value`.
+- **HTTP upload (0363)**: the service is found through disco and cached per session; `request_upload_slot` checks the advertised size limit and parses the slot (parsers' `http_upload`). The PUT is done by the app, not the core: the file is encrypted in the app first, Dart's HTTP stack streams large files with progress and cancellation, and the core stays free of an HTTP client. On the dev ejabberd the service is `upload.localhost` with a 100 MiB limit.
+
+All of the above are covered by unit tests with stanza fixtures and by ignored live tests against the dev ejabberd (`cargo test -p skylar-xmpp-core -- --ignored`).
 
 ---
 

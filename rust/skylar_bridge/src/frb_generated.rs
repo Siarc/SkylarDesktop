@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -442295285;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1834663470;
 
 // Section: executor
 
@@ -48,6 +48,234 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__xmpp__XmppSession_approve_subscription_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_approve_subscription",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::approve_subscription(
+                        &*api_that_guard,
+                        api_jid,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_block_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_block",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jids = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::block(&*api_that_guard, api_jids)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_blocklist_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_blocklist",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::blocklist(&*api_that_guard).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_catch_up_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_catch_up",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_after_id = <Option<String>>::sse_decode(&mut deserializer);
+            let api_limit = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::catch_up(
+                            &*api_that_guard,
+                            api_after_id,
+                            api_limit,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__xmpp__XmppSession_close_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -93,6 +321,182 @@ fn wire__crate__api__xmpp__XmppSession_close_impl(
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_deny_subscription_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_deny_subscription",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::deny_subscription(
+                        &*api_that_guard,
+                        api_jid,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_disco_info_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_disco_info",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <Option<String>>::sse_decode(&mut deserializer);
+            let api_node = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::disco_info(
+                            &*api_that_guard,
+                            api_jid,
+                            api_node,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_disco_items_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_disco_items",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <Option<String>>::sse_decode(&mut deserializer);
+            let api_node = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::disco_items(
+                            &*api_that_guard,
+                            api_jid,
+                            api_node,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -152,6 +556,180 @@ fn wire__crate__api__xmpp__XmppSession_events_impl(
         },
     )
 }
+fn wire__crate__api__xmpp__XmppSession_get_vcard_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_get_vcard",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::get_vcard(&*api_that_guard, api_jid)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_last_activity_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_last_activity",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::last_activity(&*api_that_guard, api_jid)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_mam_query_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_mam_query",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_query = <crate::api::xmpp::MamQuery>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::mam_query(&*api_that_guard, api_query)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__xmpp__XmppSession_new_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -177,6 +755,53 @@ fn wire__crate__api__xmpp__XmppSession_new_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::xmpp::XmppSession::new(api_config))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_outbox_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_outbox",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::xmpp::XmppSession::outbox(&*api_that_guard))?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -238,6 +863,383 @@ fn wire__crate__api__xmpp__XmppSession_ping_impl(
         },
     )
 }
+fn wire__crate__api__xmpp__XmppSession_reconnect_now_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_reconnect_now",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::reconnect_now(&*api_that_guard)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_register_payload_namespace_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_register_payload_namespace",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_ns = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::register_payload_namespace(
+                        &*api_that_guard,
+                        api_ns,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_remove_roster_item_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_remove_roster_item",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::remove_roster_item(
+                            &*api_that_guard,
+                            api_jid,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_request_upload_slot_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_request_upload_slot",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_filename = <String>::sse_decode(&mut deserializer);
+            let api_size = <u64>::sse_decode(&mut deserializer);
+            let api_content_type = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::request_upload_slot(
+                            &*api_that_guard,
+                            api_filename,
+                            api_size,
+                            api_content_type,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_restore_outbox_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_restore_outbox",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_entries = <Vec<crate::api::xmpp::OutboxEntry>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::restore_outbox(
+                        &*api_that_guard,
+                        api_entries,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_roster_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_roster",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::xmpp::XmppSession::roster(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_send_call_signal_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_call_signal",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_payload = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::send_call_signal(
+                        &*api_that_guard,
+                        api_to,
+                        api_payload,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__xmpp__XmppSession_send_chat_state_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -285,6 +1287,62 @@ fn wire__crate__api__xmpp__XmppSession_send_chat_state_impl(
                         &*api_that_guard,
                         api_to,
                         api_state,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_send_correction_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_correction",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_replaces = <String>::sse_decode(&mut deserializer);
+            let api_body = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::send_correction(
+                        &*api_that_guard,
+                        api_to,
+                        api_replaces,
+                        api_body,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })(),
@@ -346,6 +1404,72 @@ fn wire__crate__api__xmpp__XmppSession_send_displayed_impl(
         },
     )
 }
+fn wire__crate__api__xmpp__XmppSession_send_iq_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_iq",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <Option<String>>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::xmpp::IqKind>::sse_decode(&mut deserializer);
+            let api_payload_xml = <String>::sse_decode(&mut deserializer);
+            let api_timeout_ms = <Option<u32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::send_iq(
+                            &*api_that_guard,
+                            api_to,
+                            api_kind,
+                            api_payload_xml,
+                            api_timeout_ms,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__xmpp__XmppSession_send_message_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -400,6 +1524,756 @@ fn wire__crate__api__xmpp__XmppSession_send_message_impl(
         },
     )
 }
+fn wire__crate__api__xmpp__XmppSession_send_payload_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_payload",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_xml = <String>::sse_decode(&mut deserializer);
+            let api_options = <crate::api::xmpp::PayloadOptions>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::send_payload(
+                        &*api_that_guard,
+                        api_to,
+                        api_xml,
+                        api_options,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_send_reaction_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_reaction",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            let api_emojis = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::send_reaction(
+                        &*api_that_guard,
+                        api_to,
+                        api_target,
+                        api_emojis,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_send_reply_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_reply",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_body = <String>::sse_decode(&mut deserializer);
+            let api_reply_to = <String>::sse_decode(&mut deserializer);
+            let api_reply_to_jid = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::send_reply(
+                        &*api_that_guard,
+                        api_to,
+                        api_body,
+                        api_reply_to,
+                        api_reply_to_jid,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_send_retraction_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_send_retraction",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::send_retraction(
+                        &*api_that_guard,
+                        api_to,
+                        api_target,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_set_client_active_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_set_client_active",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_active = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::set_client_active(
+                        &*api_that_guard,
+                        api_active,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_set_presence_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_set_presence",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_show = <crate::api::xmpp::PresenceShow>::sse_decode(&mut deserializer);
+            let api_status = <Option<String>>::sse_decode(&mut deserializer);
+            let api_priority = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::set_presence(
+                        &*api_that_guard,
+                        api_show,
+                        api_status,
+                        api_priority,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_set_roster_item_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_set_roster_item",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            let api_name = <Option<String>>::sse_decode(&mut deserializer);
+            let api_groups = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::xmpp::XmppSession::set_roster_item(
+                            &*api_that_guard,
+                            api_jid,
+                            api_name,
+                            api_groups,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_set_vcard_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_set_vcard",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_card = <crate::api::xmpp::VCard>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::set_vcard(&*api_that_guard, api_card)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_subscribe_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_subscribe",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::xmpp::XmppSession::subscribe(&*api_that_guard, api_jid)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_unblock_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_unblock",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jids = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::unblock(&*api_that_guard, api_jids)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_unregister_payload_namespace_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_unregister_payload_namespace",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_ns = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::xmpp::XmppSession::unregister_payload_namespace(
+                        &*api_that_guard,
+                        api_ns,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_unsubscribe_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_unsubscribe",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            let api_jid = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::xmpp::XmppSession::unsubscribe(&*api_that_guard, api_jid)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__xmpp__XmppSession_upload_service_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "XmppSession_upload_service",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::xmpp::XmppSession::upload_service(&*api_that_guard).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__attachment__attachment_encrypted_size_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "attachment_encrypted_size",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_size = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::attachment::AttachmentError>((move || {
+                let output_ok = crate::api::attachment::attachment_encrypted_size(api_size)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__core__core_info_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -426,6 +2300,128 @@ fn wire__crate__api__core__core_info_impl(
                 let output_ok = Ok::<_, ()>(crate::api::core::core_info())?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__e2ee__create_device_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "create_device",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_user = <String>::sse_decode(&mut deserializer);
+            let api_device_id = <String>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::e2ee::create_device(api_user, api_device_id, api_now)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__attachment__decrypt_attachment_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "decrypt_attachment_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <String>::sse_decode(&mut deserializer);
+            let api_output = <String>::sse_decode(&mut deserializer);
+            let api_key = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_digest = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::attachment::AttachmentError>((move || {
+                    let output_ok = crate::api::attachment::decrypt_attachment_file(
+                        api_input, api_output, api_key, api_digest,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(
+                ))
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__decrypt_envelope_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "decrypt_envelope",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_envelope = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_session_record = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_sender_bundle = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_pinned_signing_key = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::decrypt_envelope(
+                        api_device_keys,
+                        api_envelope,
+                        api_session_record,
+                        api_sender_bundle,
+                        api_pinned_signing_key,
+                        api_now,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -464,6 +2460,160 @@ fn wire__crate__api__call_crypto__derive_livekit_key_impl(
                     std::result::Result::Ok(output_ok)
                 })(),
             )
+        },
+    )
+}
+fn wire__crate__api__e2ee__device_bundle_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "device_bundle",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::e2ee::device_bundle(api_device_keys)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__attachment__encrypt_attachment_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "encrypt_attachment_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <String>::sse_decode(&mut deserializer);
+            let api_output = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::attachment::AttachmentError>((move || {
+                    let output_ok =
+                        crate::api::attachment::encrypt_attachment_file(api_input, api_output)?;
+                    std::result::Result::Ok(output_ok)
+                })(
+                ))
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__encrypt_envelope_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "encrypt_envelope",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_sender_user = <String>::sse_decode(&mut deserializer);
+            let api_sender_device = <String>::sse_decode(&mut deserializer);
+            let api_conversation = <String>::sse_decode(&mut deserializer);
+            let api_content = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_recipients =
+                <Vec<crate::api::e2ee::RecipientSession>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::encrypt_envelope(
+                        api_sender_user,
+                        api_sender_device,
+                        api_conversation,
+                        api_content,
+                        api_recipients,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__envelope_info_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "envelope_info",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_envelope = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_own_user = <String>::sse_decode(&mut deserializer);
+            let api_own_device = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::envelope_info(
+                        api_envelope,
+                        api_own_user,
+                        api_own_device,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -561,6 +2711,84 @@ fn wire__crate__api__call_crypto__livekit_ratchet_salt_impl(
         },
     )
 }
+fn wire__crate__api__e2ee__maintain_device_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "maintain_device",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::e2ee::maintain_device(api_device_keys, api_now)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__new_one_time_keys_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "new_one_time_keys",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::e2ee::OneTimeKeyKind>::sse_decode(&mut deserializer);
+            let api_count = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::e2ee::new_one_time_keys(
+                            api_device_keys,
+                            api_kind,
+                            api_count,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__call_crypto__next_rotation_delay_ms_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -589,6 +2817,135 @@ fn wire__crate__api__call_crypto__next_rotation_delay_ms_impl(
                     std::result::Result::Ok(output_ok)
                 })(),
             )
+        },
+    )
+}
+fn wire__crate__api__e2ee__session_record_info_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "session_record_info",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_session_record = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::session_record_info(api_session_record)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__start_session_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "start_session",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_device_keys = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_peer_user = <String>::sse_decode(&mut deserializer);
+            let api_peer_device = <String>::sse_decode(&mut deserializer);
+            let api_bundle = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_one_time_x25519 =
+                <Option<crate::api::e2ee::OneTimeKeyRecord>>::sse_decode(&mut deserializer);
+            let api_one_time_ml_kem =
+                <Option<crate::api::e2ee::OneTimeKeyRecord>>::sse_decode(&mut deserializer);
+            let api_pinned_signing_key = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_session_record = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::start_session(
+                        api_device_keys,
+                        api_peer_user,
+                        api_peer_device,
+                        api_bundle,
+                        api_one_time_x25519,
+                        api_one_time_ml_kem,
+                        api_pinned_signing_key,
+                        api_session_record,
+                        api_now,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__e2ee__verify_peer_bundle_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "verify_peer_bundle",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bundle = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_user = <String>::sse_decode(&mut deserializer);
+            let api_device_id = <String>::sse_decode(&mut deserializer);
+            let api_pinned_signing_key = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
+            let api_now = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::e2ee::E2eeError>((move || {
+                    let output_ok = crate::api::e2ee::verify_peer_bundle(
+                        api_bundle,
+                        api_user,
+                        api_device_id,
+                        api_pinned_signing_key,
+                        api_now,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -647,6 +3004,33 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::attachment::AttachmentError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::attachment::AttachmentErrorKind>::sse_decode(deserializer);
+        let mut var_reason = <String>::sse_decode(deserializer);
+        return crate::api::attachment::AttachmentError {
+            kind: var_kind,
+            reason: var_reason,
+        };
+    }
+}
+
+impl SseDecode for crate::api::attachment::AttachmentErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::attachment::AttachmentErrorKind::DigestMismatch,
+            1 => crate::api::attachment::AttachmentErrorKind::Corrupt,
+            2 => crate::api::attachment::AttachmentErrorKind::InvalidInput,
+            3 => crate::api::attachment::AttachmentErrorKind::Io,
+            4 => crate::api::attachment::AttachmentErrorKind::Internal,
+            _ => unreachable!("Invalid variant for AttachmentErrorKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -668,10 +3052,235 @@ impl SseDecode for crate::api::core::CoreInfo {
     }
 }
 
+impl SseDecode for crate::api::e2ee::CreatedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_deviceKeys = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_bundle = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_bundleExpires = <u64>::sse_decode(deserializer);
+        return crate::api::e2ee::CreatedDevice {
+            device_keys: var_deviceKeys,
+            bundle: var_bundle,
+            bundle_expires: var_bundleExpires,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::DeviceBundle {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bundle = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_expires = <u64>::sse_decode(deserializer);
+        return crate::api::e2ee::DeviceBundle {
+            bundle: var_bundle,
+            expires: var_expires,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::DiscoIdentity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_category = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        return crate::api::xmpp::DiscoIdentity {
+            category: var_category,
+            kind: var_kind,
+            name: var_name,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::DiscoInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_identities = <Vec<crate::api::xmpp::DiscoIdentity>>::sse_decode(deserializer);
+        let mut var_features = <Vec<String>>::sse_decode(deserializer);
+        let mut var_extensions = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::xmpp::DiscoInfo {
+            identities: var_identities,
+            features: var_features,
+            extensions: var_extensions,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::DiscoItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_jid = <String>::sse_decode(deserializer);
+        let mut var_node = <Option<String>>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        return crate::api::xmpp::DiscoItem {
+            jid: var_jid,
+            node: var_node,
+            name: var_name,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::E2eeError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::e2ee::E2eeErrorKind>::sse_decode(deserializer);
+        let mut var_reason = <String>::sse_decode(deserializer);
+        return crate::api::e2ee::E2eeError {
+            kind: var_kind,
+            reason: var_reason,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::E2eeErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::e2ee::E2eeErrorKind::NotForThisDevice,
+            1 => crate::api::e2ee::E2eeErrorKind::NoSession,
+            2 => crate::api::e2ee::E2eeErrorKind::SenderBundleNeeded,
+            3 => crate::api::e2ee::E2eeErrorKind::SafetyNumberChanged,
+            4 => crate::api::e2ee::E2eeErrorKind::WrongIdentity,
+            5 => crate::api::e2ee::E2eeErrorKind::Expired,
+            6 => crate::api::e2ee::E2eeErrorKind::BadBundle,
+            7 => crate::api::e2ee::E2eeErrorKind::Duplicate,
+            8 => crate::api::e2ee::E2eeErrorKind::Undecryptable,
+            9 => crate::api::e2ee::E2eeErrorKind::CannotSend,
+            10 => crate::api::e2ee::E2eeErrorKind::Malformed,
+            11 => crate::api::e2ee::E2eeErrorKind::InvalidInput,
+            12 => crate::api::e2ee::E2eeErrorKind::Internal,
+            _ => unreachable!("Invalid variant for E2eeErrorKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::attachment::EncryptedAttachment {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_key = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_digest = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_encryptedSize = <u64>::sse_decode(deserializer);
+        return crate::api::attachment::EncryptedAttachment {
+            key: var_key,
+            digest: var_digest,
+            size: var_size,
+            encrypted_size: var_encryptedSize,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::EnvelopeInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_senderUser = <String>::sse_decode(deserializer);
+        let mut var_senderDevice = <String>::sse_decode(deserializer);
+        let mut var_conversation = <String>::sse_decode(deserializer);
+        let mut var_recipientCount = <u32>::sse_decode(deserializer);
+        let mut var_forThisDevice = <bool>::sse_decode(deserializer);
+        let mut var_startsSession = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::EnvelopeInfo {
+            sender_user: var_senderUser,
+            sender_device: var_senderDevice,
+            conversation: var_conversation,
+            recipient_count: var_recipientCount,
+            for_this_device: var_forThisDevice,
+            starts_session: var_startsSession,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for crate::api::xmpp::IqKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::xmpp::IqKind::Get,
+            1 => crate::api::xmpp::IqKind::Set,
+            _ => unreachable!("Invalid variant for IqKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::LastActivity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_seconds = <u64>::sse_decode(deserializer);
+        let mut var_status = <Option<String>>::sse_decode(deserializer);
+        return crate::api::xmpp::LastActivity {
+            seconds: var_seconds,
+            status: var_status,
+        };
+    }
+}
+
+impl SseDecode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::xmpp::DiscoIdentity> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::xmpp::DiscoIdentity>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::xmpp::DiscoItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::xmpp::DiscoItem>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::e2ee::OneTimeKeyUpload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::e2ee::OneTimeKeyUpload>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::xmpp::OutboxEntry> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::xmpp::OutboxEntry>::sse_decode(deserializer));
+        }
+        return ans_;
     }
 }
 
@@ -687,6 +3296,218 @@ impl SseDecode for Vec<u8> {
     }
 }
 
+impl SseDecode for Vec<crate::api::e2ee::RecipientSession> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::e2ee::RecipientSession>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::xmpp::RosterItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::xmpp::RosterItem>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::xmpp::UploadHeader> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::xmpp::UploadHeader>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::xmpp::XmppEvent> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::xmpp::XmppEvent>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for crate::api::e2ee::MaintainedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_deviceKeys = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_bundleChanged = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::MaintainedDevice {
+            device_keys: var_deviceKeys,
+            bundle_changed: var_bundleChanged,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::MamPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_queryId = <String>::sse_decode(deserializer);
+        let mut var_complete = <bool>::sse_decode(deserializer);
+        let mut var_first = <Option<String>>::sse_decode(deserializer);
+        let mut var_last = <Option<String>>::sse_decode(deserializer);
+        let mut var_count = <Option<u32>>::sse_decode(deserializer);
+        let mut var_messages = <Vec<crate::api::xmpp::XmppEvent>>::sse_decode(deserializer);
+        return crate::api::xmpp::MamPage {
+            query_id: var_queryId,
+            complete: var_complete,
+            first: var_first,
+            last: var_last,
+            count: var_count,
+            messages: var_messages,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::MamQuery {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_with_ = <Option<String>>::sse_decode(deserializer);
+        let mut var_startMs = <Option<u64>>::sse_decode(deserializer);
+        let mut var_endMs = <Option<u64>>::sse_decode(deserializer);
+        let mut var_after = <Option<String>>::sse_decode(deserializer);
+        let mut var_before = <Option<String>>::sse_decode(deserializer);
+        let mut var_max = <u32>::sse_decode(deserializer);
+        return crate::api::xmpp::MamQuery {
+            with: var_with_,
+            start_ms: var_startMs,
+            end_ms: var_endMs,
+            after: var_after,
+            before: var_before,
+            max: var_max,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::NewOneTimeKeys {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_deviceKeys = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_batch = <crate::api::e2ee::OneTimeKeyBatch>::sse_decode(deserializer);
+        return crate::api::e2ee::NewOneTimeKeys {
+            device_keys: var_deviceKeys,
+            batch: var_batch,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_batchId = <u32>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::e2ee::OneTimeKeyKind>::sse_decode(deserializer);
+        let mut var_count = <u16>::sse_decode(deserializer);
+        let mut var_root = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_signature = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_keys = <Vec<crate::api::e2ee::OneTimeKeyUpload>>::sse_decode(deserializer);
+        return crate::api::e2ee::OneTimeKeyBatch {
+            batch_id: var_batchId,
+            kind: var_kind,
+            count: var_count,
+            root: var_root,
+            signature: var_signature,
+            keys: var_keys,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::e2ee::OneTimeKeyKind::X25519,
+            1 => crate::api::e2ee::OneTimeKeyKind::MlKem768,
+            _ => unreachable!("Invalid variant for OneTimeKeyKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyRecord {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_batchId = <u32>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::e2ee::OneTimeKeyKind>::sse_decode(deserializer);
+        let mut var_count = <u16>::sse_decode(deserializer);
+        let mut var_root = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_signature = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_index = <u16>::sse_decode(deserializer);
+        let mut var_keyId = <u32>::sse_decode(deserializer);
+        let mut var_key = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_path = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::e2ee::OneTimeKeyRecord {
+            batch_id: var_batchId,
+            kind: var_kind,
+            count: var_count,
+            root: var_root,
+            signature: var_signature,
+            index: var_index,
+            key_id: var_keyId,
+            key: var_key,
+            path: var_path,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OneTimeKeyUpload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_index = <u16>::sse_decode(deserializer);
+        let mut var_keyId = <u32>::sse_decode(deserializer);
+        let mut var_key = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_path = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::e2ee::OneTimeKeyUpload {
+            index: var_index,
+            key_id: var_keyId,
+            key: var_key,
+            path: var_path,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::OpenedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_content = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_senderUser = <String>::sse_decode(deserializer);
+        let mut var_senderDevice = <String>::sse_decode(deserializer);
+        let mut var_conversation = <String>::sse_decode(deserializer);
+        let mut var_sessionRecord = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_deviceKeys = <Option<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_newSession = <bool>::sse_decode(deserializer);
+        let mut var_senderSigningKey = <Option<Vec<u8>>>::sse_decode(deserializer);
+        return crate::api::e2ee::OpenedEnvelope {
+            content: var_content,
+            sender_user: var_senderUser,
+            sender_device: var_senderDevice,
+            conversation: var_conversation,
+            session_record: var_sessionRecord,
+            device_keys: var_deviceKeys,
+            new_session: var_newSession,
+            sender_signing_key: var_senderSigningKey,
+        };
+    }
+}
+
 impl SseDecode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -695,6 +3516,201 @@ impl SseDecode for Option<String> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for Option<crate::api::e2ee::OneTimeKeyRecord> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::e2ee::OneTimeKeyRecord>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::xmpp::UploadService> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::xmpp::UploadService>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u8>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for crate::api::xmpp::OutboxEntry {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_to = <String>::sse_decode(deserializer);
+        let mut var_stanza = <String>::sse_decode(deserializer);
+        let mut var_createdMs = <u64>::sse_decode(deserializer);
+        let mut var_attempts = <u32>::sse_decode(deserializer);
+        return crate::api::xmpp::OutboxEntry {
+            id: var_id,
+            to: var_to,
+            stanza: var_stanza,
+            created_ms: var_createdMs,
+            attempts: var_attempts,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::PayloadOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_storeHint = <crate::api::xmpp::StoreHint>::sse_decode(deserializer);
+        let mut var_outbox = <bool>::sse_decode(deserializer);
+        let mut var_fallbackBody = <Option<String>>::sse_decode(deserializer);
+        let mut var_encryptionName = <Option<String>>::sse_decode(deserializer);
+        return crate::api::xmpp::PayloadOptions {
+            store_hint: var_storeHint,
+            outbox: var_outbox,
+            fallback_body: var_fallbackBody,
+            encryption_name: var_encryptionName,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::PresenceShow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::xmpp::PresenceShow::Available,
+            1 => crate::api::xmpp::PresenceShow::Chat,
+            2 => crate::api::xmpp::PresenceShow::Away,
+            3 => crate::api::xmpp::PresenceShow::Dnd,
+            4 => crate::api::xmpp::PresenceShow::Xa,
+            5 => crate::api::xmpp::PresenceShow::Unavailable,
+            _ => unreachable!("Invalid variant for PresenceShow: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::RecipientSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_user = <String>::sse_decode(deserializer);
+        let mut var_deviceId = <String>::sse_decode(deserializer);
+        let mut var_sessionRecord = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::e2ee::RecipientSession {
+            user: var_user,
+            device_id: var_deviceId,
+            session_record: var_sessionRecord,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::RosterItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_jid = <String>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_subscription = <String>::sse_decode(deserializer);
+        let mut var_pending = <bool>::sse_decode(deserializer);
+        let mut var_groups = <Vec<String>>::sse_decode(deserializer);
+        let mut var_approved = <bool>::sse_decode(deserializer);
+        return crate::api::xmpp::RosterItem {
+            jid: var_jid,
+            name: var_name,
+            subscription: var_subscription,
+            pending: var_pending,
+            groups: var_groups,
+            approved: var_approved,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::SealedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_envelope = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_sessions = <Vec<crate::api::e2ee::RecipientSession>>::sse_decode(deserializer);
+        return crate::api::e2ee::SealedEnvelope {
+            envelope: var_envelope,
+            sessions: var_sessions,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::SessionRecordInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sessions = <u32>::sse_decode(deserializer);
+        let mut var_canSend = <bool>::sse_decode(deserializer);
+        let mut var_awaitingReply = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::SessionRecordInfo {
+            sessions: var_sessions,
+            can_send: var_canSend,
+            awaiting_reply: var_awaitingReply,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::StartedSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sessionRecord = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_signingKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_firstUse = <bool>::sse_decode(deserializer);
+        return crate::api::e2ee::StartedSession {
+            session_record: var_sessionRecord,
+            signing_key: var_signingKey,
+            first_use: var_firstUse,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::StoreHint {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::xmpp::StoreHint::None,
+            1 => crate::api::xmpp::StoreHint::Store,
+            2 => crate::api::xmpp::StoreHint::NoStore,
+            3 => crate::api::xmpp::StoreHint::NoPermanentStore,
+            _ => unreachable!("Invalid variant for StoreHint: {}", inner),
+        };
     }
 }
 
@@ -731,10 +3747,80 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::api::xmpp::UploadHeader {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_value = <String>::sse_decode(deserializer);
+        return crate::api::xmpp::UploadHeader {
+            name: var_name,
+            value: var_value,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::UploadService {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_jid = <String>::sse_decode(deserializer);
+        let mut var_maxFileSize = <Option<u64>>::sse_decode(deserializer);
+        return crate::api::xmpp::UploadService {
+            jid: var_jid,
+            max_file_size: var_maxFileSize,
+        };
+    }
+}
+
+impl SseDecode for crate::api::xmpp::UploadSlot {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_putUrl = <String>::sse_decode(deserializer);
+        let mut var_headers = <Vec<crate::api::xmpp::UploadHeader>>::sse_decode(deserializer);
+        let mut var_getUrl = <String>::sse_decode(deserializer);
+        return crate::api::xmpp::UploadSlot {
+            put_url: var_putUrl,
+            headers: var_headers,
+            get_url: var_getUrl,
+        };
+    }
+}
+
 impl SseDecode for usize {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u64::<NativeEndian>().unwrap() as _
+    }
+}
+
+impl SseDecode for crate::api::xmpp::VCard {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_fullName = <Option<String>>::sse_decode(deserializer);
+        let mut var_nickname = <Option<String>>::sse_decode(deserializer);
+        let mut var_photoType = <Option<String>>::sse_decode(deserializer);
+        let mut var_photo = <Option<Vec<u8>>>::sse_decode(deserializer);
+        return crate::api::xmpp::VCard {
+            full_name: var_fullName,
+            nickname: var_nickname,
+            photo_type: var_photoType,
+            photo: var_photo,
+        };
+    }
+}
+
+impl SseDecode for crate::api::e2ee::VerifiedPeer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_signingKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_identityKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_firstUse = <bool>::sse_decode(deserializer);
+        let mut var_expires = <u64>::sse_decode(deserializer);
+        return crate::api::e2ee::VerifiedPeer {
+            signing_key: var_signingKey,
+            identity_key: var_identityKey,
+            first_use: var_firstUse,
+            expires: var_expires,
+        };
     }
 }
 
@@ -743,17 +3829,29 @@ impl SseDecode for crate::api::xmpp::XmppConfig {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_jid = <String>::sse_decode(deserializer);
         let mut var_password = <String>::sse_decode(deserializer);
+        let mut var_token = <Option<String>>::sse_decode(deserializer);
+        let mut var_resource = <Option<String>>::sse_decode(deserializer);
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_allowPlaintext = <bool>::sse_decode(deserializer);
         let mut var_connectTimeoutSecs = <u32>::sse_decode(deserializer);
+        let mut var_directTls = <bool>::sse_decode(deserializer);
+        let mut var_tlsPins = <Vec<String>>::sse_decode(deserializer);
+        let mut var_iqTimeoutSecs = <u32>::sse_decode(deserializer);
+        let mut var_payloadNamespaces = <Vec<String>>::sse_decode(deserializer);
         return crate::api::xmpp::XmppConfig {
             jid: var_jid,
             password: var_password,
+            token: var_token,
+            resource: var_resource,
             host: var_host,
             port: var_port,
             allow_plaintext: var_allowPlaintext,
             connect_timeout_secs: var_connectTimeoutSecs,
+            direct_tls: var_directTls,
+            tls_pins: var_tlsPins,
+            iq_timeout_secs: var_iqTimeoutSecs,
+            payload_namespaces: var_payloadNamespaces,
         };
     }
 }
@@ -767,6 +3865,20 @@ impl SseDecode for crate::api::xmpp::XmppEvent {
         let mut var_text = <Option<String>>::sse_decode(deserializer);
         let mut var_resumed = <bool>::sse_decode(deserializer);
         let mut var_available = <bool>::sse_decode(deserializer);
+        let mut var_namespace = <Option<String>>::sse_decode(deserializer);
+        let mut var_to = <Option<String>>::sse_decode(deserializer);
+        let mut var_stanzaId = <Option<String>>::sse_decode(deserializer);
+        let mut var_originId = <Option<String>>::sse_decode(deserializer);
+        let mut var_carbon = <bool>::sse_decode(deserializer);
+        let mut var_outgoing = <bool>::sse_decode(deserializer);
+        let mut var_timestampMs = <Option<u64>>::sse_decode(deserializer);
+        let mut var_refId = <Option<String>>::sse_decode(deserializer);
+        let mut var_refJid = <Option<String>>::sse_decode(deserializer);
+        let mut var_items = <Vec<String>>::sse_decode(deserializer);
+        let mut var_show_ = <Option<String>>::sse_decode(deserializer);
+        let mut var_priority = <i32>::sse_decode(deserializer);
+        let mut var_subscription = <Option<String>>::sse_decode(deserializer);
+        let mut var_pending = <bool>::sse_decode(deserializer);
         return crate::api::xmpp::XmppEvent {
             kind: var_kind,
             jid: var_jid,
@@ -774,6 +3886,20 @@ impl SseDecode for crate::api::xmpp::XmppEvent {
             text: var_text,
             resumed: var_resumed,
             available: var_available,
+            namespace: var_namespace,
+            to: var_to,
+            stanza_id: var_stanzaId,
+            origin_id: var_originId,
+            carbon: var_carbon,
+            outgoing: var_outgoing,
+            timestamp_ms: var_timestampMs,
+            ref_id: var_refId,
+            ref_jid: var_refJid,
+            items: var_items,
+            show: var_show_,
+            priority: var_priority,
+            subscription: var_subscription,
+            pending: var_pending,
         };
     }
 }
@@ -794,6 +3920,25 @@ impl SseDecode for crate::api::xmpp::XmppEventKind {
             8 => crate::api::xmpp::XmppEventKind::SendFailed,
             9 => crate::api::xmpp::XmppEventKind::Presence,
             10 => crate::api::xmpp::XmppEventKind::Closed,
+            11 => crate::api::xmpp::XmppEventKind::CallSignal,
+            12 => crate::api::xmpp::XmppEventKind::AuthFailed,
+            13 => crate::api::xmpp::XmppEventKind::Unstable,
+            14 => crate::api::xmpp::XmppEventKind::Stable,
+            15 => crate::api::xmpp::XmppEventKind::Payload,
+            16 => crate::api::xmpp::XmppEventKind::OutboxChanged,
+            17 => crate::api::xmpp::XmppEventKind::RosterLoaded,
+            18 => crate::api::xmpp::XmppEventKind::RosterItem,
+            19 => crate::api::xmpp::XmppEventKind::SubscriptionRequest,
+            20 => crate::api::xmpp::XmppEventKind::Subscribed,
+            21 => crate::api::xmpp::XmppEventKind::Unsubscribed,
+            22 => crate::api::xmpp::XmppEventKind::Unsubscribe,
+            23 => crate::api::xmpp::XmppEventKind::AvatarChanged,
+            24 => crate::api::xmpp::XmppEventKind::Blocked,
+            25 => crate::api::xmpp::XmppEventKind::Unblocked,
+            26 => crate::api::xmpp::XmppEventKind::Correction,
+            27 => crate::api::xmpp::XmppEventKind::Retraction,
+            28 => crate::api::xmpp::XmppEventKind::Reaction,
+            29 => crate::api::xmpp::XmppEventKind::Replaced,
             _ => unreachable!("Invalid variant for XmppEventKind: {}", inner),
         };
     }
@@ -808,9 +3953,73 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        2 => wire__crate__api__xmpp__XmppSession_events_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__xmpp__XmppSession_ping_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__xmpp__XmppSession_block_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__xmpp__XmppSession_blocklist_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__xmpp__XmppSession_catch_up_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__xmpp__XmppSession_disco_info_impl(port, ptr, rust_vec_len, data_len),
+        8 => {
+            wire__crate__api__xmpp__XmppSession_disco_items_impl(port, ptr, rust_vec_len, data_len)
+        }
+        9 => wire__crate__api__xmpp__XmppSession_events_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__xmpp__XmppSession_get_vcard_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__xmpp__XmppSession_last_activity_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        12 => wire__crate__api__xmpp__XmppSession_mam_query_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__xmpp__XmppSession_ping_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__xmpp__XmppSession_remove_roster_item_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        19 => wire__crate__api__xmpp__XmppSession_request_upload_slot_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        26 => wire__crate__api__xmpp__XmppSession_send_iq_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__xmpp__XmppSession_set_roster_item_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        35 => wire__crate__api__xmpp__XmppSession_set_vcard_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__xmpp__XmppSession_unblock_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__xmpp__XmppSession_upload_service_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        43 => wire__crate__api__e2ee__create_device_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__attachment__decrypt_attachment_file_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        45 => wire__crate__api__e2ee__decrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__e2ee__device_bundle_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__attachment__encrypt_attachment_file_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        49 => wire__crate__api__e2ee__encrypt_envelope_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__e2ee__envelope_info_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__e2ee__maintain_device_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__e2ee__new_one_time_keys_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__e2ee__session_record_info_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__e2ee__start_session_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__e2ee__verify_peer_bundle_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -823,16 +4032,57 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__xmpp__XmppSession_close_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__xmpp__XmppSession_new_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__xmpp__XmppSession_send_chat_state_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__xmpp__XmppSession_send_displayed_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__xmpp__XmppSession_send_message_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
-        13 => {
+        1 => wire__crate__api__xmpp__XmppSession_approve_subscription_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        5 => wire__crate__api__xmpp__XmppSession_close_impl(ptr, rust_vec_len, data_len),
+        6 => {
+            wire__crate__api__xmpp__XmppSession_deny_subscription_impl(ptr, rust_vec_len, data_len)
+        }
+        13 => wire__crate__api__xmpp__XmppSession_new_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__xmpp__XmppSession_outbox_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__xmpp__XmppSession_reconnect_now_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__xmpp__XmppSession_register_payload_namespace_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        20 => wire__crate__api__xmpp__XmppSession_restore_outbox_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__xmpp__XmppSession_roster_impl(ptr, rust_vec_len, data_len),
+        22 => {
+            wire__crate__api__xmpp__XmppSession_send_call_signal_impl(ptr, rust_vec_len, data_len)
+        }
+        23 => wire__crate__api__xmpp__XmppSession_send_chat_state_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__xmpp__XmppSession_send_correction_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__xmpp__XmppSession_send_displayed_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__xmpp__XmppSession_send_message_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__xmpp__XmppSession_send_payload_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__xmpp__XmppSession_send_reaction_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__xmpp__XmppSession_send_reply_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__xmpp__XmppSession_send_retraction_impl(ptr, rust_vec_len, data_len),
+        32 => {
+            wire__crate__api__xmpp__XmppSession_set_client_active_impl(ptr, rust_vec_len, data_len)
+        }
+        33 => wire__crate__api__xmpp__XmppSession_set_presence_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__xmpp__XmppSession_subscribe_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__xmpp__XmppSession_unregister_payload_namespace_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        39 => wire__crate__api__xmpp__XmppSession_unsubscribe_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__attachment__attachment_encrypted_size_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        42 => wire__crate__api__core__core_info_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__call_crypto__derive_livekit_key_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__call_crypto__generate_call_seed_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__call_crypto__livekit_ratchet_salt_impl(ptr, rust_vec_len, data_len),
+        56 => {
             wire__crate__api__call_crypto__next_rotation_delay_ms_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -857,6 +4107,51 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<XmppSession>> for XmppSession 
 }
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::attachment::AttachmentError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::attachment::AttachmentError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::attachment::AttachmentError>
+    for crate::api::attachment::AttachmentError
+{
+    fn into_into_dart(self) -> crate::api::attachment::AttachmentError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::attachment::AttachmentErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::DigestMismatch => 0.into_dart(),
+            Self::Corrupt => 1.into_dart(),
+            Self::InvalidInput => 2.into_dart(),
+            Self::Io => 3.into_dart(),
+            Self::Internal => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::attachment::AttachmentErrorKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::attachment::AttachmentErrorKind>
+    for crate::api::attachment::AttachmentErrorKind
+{
+    fn into_into_dart(self) -> crate::api::attachment::AttachmentErrorKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::CoreInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -874,15 +4169,765 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::CoreInfo> for crate::ap
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::CreatedDevice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device_keys.into_into_dart().into_dart(),
+            self.bundle.into_into_dart().into_dart(),
+            self.bundle_expires.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::CreatedDevice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::CreatedDevice>
+    for crate::api::e2ee::CreatedDevice
+{
+    fn into_into_dart(self) -> crate::api::e2ee::CreatedDevice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::DeviceBundle {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.bundle.into_into_dart().into_dart(),
+            self.expires.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::DeviceBundle
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::DeviceBundle>
+    for crate::api::e2ee::DeviceBundle
+{
+    fn into_into_dart(self) -> crate::api::e2ee::DeviceBundle {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::DiscoIdentity {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.category.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::xmpp::DiscoIdentity
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::DiscoIdentity>
+    for crate::api::xmpp::DiscoIdentity
+{
+    fn into_into_dart(self) -> crate::api::xmpp::DiscoIdentity {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::DiscoInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.identities.into_into_dart().into_dart(),
+            self.features.into_into_dart().into_dart(),
+            self.extensions.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::DiscoInfo {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::DiscoInfo>
+    for crate::api::xmpp::DiscoInfo
+{
+    fn into_into_dart(self) -> crate::api::xmpp::DiscoInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::DiscoItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.jid.into_into_dart().into_dart(),
+            self.node.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::DiscoItem {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::DiscoItem>
+    for crate::api::xmpp::DiscoItem
+{
+    fn into_into_dart(self) -> crate::api::xmpp::DiscoItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::E2eeError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::e2ee::E2eeError {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::E2eeError>
+    for crate::api::e2ee::E2eeError
+{
+    fn into_into_dart(self) -> crate::api::e2ee::E2eeError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::E2eeErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::NotForThisDevice => 0.into_dart(),
+            Self::NoSession => 1.into_dart(),
+            Self::SenderBundleNeeded => 2.into_dart(),
+            Self::SafetyNumberChanged => 3.into_dart(),
+            Self::WrongIdentity => 4.into_dart(),
+            Self::Expired => 5.into_dart(),
+            Self::BadBundle => 6.into_dart(),
+            Self::Duplicate => 7.into_dart(),
+            Self::Undecryptable => 8.into_dart(),
+            Self::CannotSend => 9.into_dart(),
+            Self::Malformed => 10.into_dart(),
+            Self::InvalidInput => 11.into_dart(),
+            Self::Internal => 12.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::E2eeErrorKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::E2eeErrorKind>
+    for crate::api::e2ee::E2eeErrorKind
+{
+    fn into_into_dart(self) -> crate::api::e2ee::E2eeErrorKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::attachment::EncryptedAttachment {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.key.into_into_dart().into_dart(),
+            self.digest.into_into_dart().into_dart(),
+            self.size.into_into_dart().into_dart(),
+            self.encrypted_size.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::attachment::EncryptedAttachment
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::attachment::EncryptedAttachment>
+    for crate::api::attachment::EncryptedAttachment
+{
+    fn into_into_dart(self) -> crate::api::attachment::EncryptedAttachment {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::EnvelopeInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sender_user.into_into_dart().into_dart(),
+            self.sender_device.into_into_dart().into_dart(),
+            self.conversation.into_into_dart().into_dart(),
+            self.recipient_count.into_into_dart().into_dart(),
+            self.for_this_device.into_into_dart().into_dart(),
+            self.starts_session.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::EnvelopeInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::EnvelopeInfo>
+    for crate::api::e2ee::EnvelopeInfo
+{
+    fn into_into_dart(self) -> crate::api::e2ee::EnvelopeInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::IqKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Get => 0.into_dart(),
+            Self::Set => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::IqKind {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::IqKind> for crate::api::xmpp::IqKind {
+    fn into_into_dart(self) -> crate::api::xmpp::IqKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::LastActivity {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.seconds.into_into_dart().into_dart(),
+            self.status.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::xmpp::LastActivity
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::LastActivity>
+    for crate::api::xmpp::LastActivity
+{
+    fn into_into_dart(self) -> crate::api::xmpp::LastActivity {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::MaintainedDevice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device_keys.into_into_dart().into_dart(),
+            self.bundle_changed.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::MaintainedDevice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::MaintainedDevice>
+    for crate::api::e2ee::MaintainedDevice
+{
+    fn into_into_dart(self) -> crate::api::e2ee::MaintainedDevice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::MamPage {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.query_id.into_into_dart().into_dart(),
+            self.complete.into_into_dart().into_dart(),
+            self.first.into_into_dart().into_dart(),
+            self.last.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.messages.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::MamPage {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::MamPage> for crate::api::xmpp::MamPage {
+    fn into_into_dart(self) -> crate::api::xmpp::MamPage {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::MamQuery {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.with.into_into_dart().into_dart(),
+            self.start_ms.into_into_dart().into_dart(),
+            self.end_ms.into_into_dart().into_dart(),
+            self.after.into_into_dart().into_dart(),
+            self.before.into_into_dart().into_dart(),
+            self.max.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::MamQuery {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::MamQuery> for crate::api::xmpp::MamQuery {
+    fn into_into_dart(self) -> crate::api::xmpp::MamQuery {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::NewOneTimeKeys {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device_keys.into_into_dart().into_dart(),
+            self.batch.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::NewOneTimeKeys
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::NewOneTimeKeys>
+    for crate::api::e2ee::NewOneTimeKeys
+{
+    fn into_into_dart(self) -> crate::api::e2ee::NewOneTimeKeys {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyBatch {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.batch_id.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.root.into_into_dart().into_dart(),
+            self.signature.into_into_dart().into_dart(),
+            self.keys.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyBatch
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyBatch>
+    for crate::api::e2ee::OneTimeKeyBatch
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyBatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::X25519 => 0.into_dart(),
+            Self::MlKem768 => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyKind>
+    for crate::api::e2ee::OneTimeKeyKind
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyRecord {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.batch_id.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.root.into_into_dart().into_dart(),
+            self.signature.into_into_dart().into_dart(),
+            self.index.into_into_dart().into_dart(),
+            self.key_id.into_into_dart().into_dart(),
+            self.key.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyRecord
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyRecord>
+    for crate::api::e2ee::OneTimeKeyRecord
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyRecord {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OneTimeKeyUpload {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.index.into_into_dart().into_dart(),
+            self.key_id.into_into_dart().into_dart(),
+            self.key.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OneTimeKeyUpload
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OneTimeKeyUpload>
+    for crate::api::e2ee::OneTimeKeyUpload
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OneTimeKeyUpload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::OpenedEnvelope {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.content.into_into_dart().into_dart(),
+            self.sender_user.into_into_dart().into_dart(),
+            self.sender_device.into_into_dart().into_dart(),
+            self.conversation.into_into_dart().into_dart(),
+            self.session_record.into_into_dart().into_dart(),
+            self.device_keys.into_into_dart().into_dart(),
+            self.new_session.into_into_dart().into_dart(),
+            self.sender_signing_key.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::OpenedEnvelope
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::OpenedEnvelope>
+    for crate::api::e2ee::OpenedEnvelope
+{
+    fn into_into_dart(self) -> crate::api::e2ee::OpenedEnvelope {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::OutboxEntry {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.to.into_into_dart().into_dart(),
+            self.stanza.into_into_dart().into_dart(),
+            self.created_ms.into_into_dart().into_dart(),
+            self.attempts.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::OutboxEntry {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::OutboxEntry>
+    for crate::api::xmpp::OutboxEntry
+{
+    fn into_into_dart(self) -> crate::api::xmpp::OutboxEntry {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::PayloadOptions {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.store_hint.into_into_dart().into_dart(),
+            self.outbox.into_into_dart().into_dart(),
+            self.fallback_body.into_into_dart().into_dart(),
+            self.encryption_name.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::xmpp::PayloadOptions
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::PayloadOptions>
+    for crate::api::xmpp::PayloadOptions
+{
+    fn into_into_dart(self) -> crate::api::xmpp::PayloadOptions {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::PresenceShow {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Available => 0.into_dart(),
+            Self::Chat => 1.into_dart(),
+            Self::Away => 2.into_dart(),
+            Self::Dnd => 3.into_dart(),
+            Self::Xa => 4.into_dart(),
+            Self::Unavailable => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::xmpp::PresenceShow
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::PresenceShow>
+    for crate::api::xmpp::PresenceShow
+{
+    fn into_into_dart(self) -> crate::api::xmpp::PresenceShow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::RecipientSession {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.user.into_into_dart().into_dart(),
+            self.device_id.into_into_dart().into_dart(),
+            self.session_record.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::RecipientSession
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::RecipientSession>
+    for crate::api::e2ee::RecipientSession
+{
+    fn into_into_dart(self) -> crate::api::e2ee::RecipientSession {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::RosterItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.jid.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.subscription.into_into_dart().into_dart(),
+            self.pending.into_into_dart().into_dart(),
+            self.groups.into_into_dart().into_dart(),
+            self.approved.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::RosterItem {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::RosterItem>
+    for crate::api::xmpp::RosterItem
+{
+    fn into_into_dart(self) -> crate::api::xmpp::RosterItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::SealedEnvelope {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.envelope.into_into_dart().into_dart(),
+            self.sessions.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::SealedEnvelope
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::SealedEnvelope>
+    for crate::api::e2ee::SealedEnvelope
+{
+    fn into_into_dart(self) -> crate::api::e2ee::SealedEnvelope {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::SessionRecordInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sessions.into_into_dart().into_dart(),
+            self.can_send.into_into_dart().into_dart(),
+            self.awaiting_reply.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::SessionRecordInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::SessionRecordInfo>
+    for crate::api::e2ee::SessionRecordInfo
+{
+    fn into_into_dart(self) -> crate::api::e2ee::SessionRecordInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::StartedSession {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.session_record.into_into_dart().into_dart(),
+            self.signing_key.into_into_dart().into_dart(),
+            self.first_use.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::StartedSession
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::StartedSession>
+    for crate::api::e2ee::StartedSession
+{
+    fn into_into_dart(self) -> crate::api::e2ee::StartedSession {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::StoreHint {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::None => 0.into_dart(),
+            Self::Store => 1.into_dart(),
+            Self::NoStore => 2.into_dart(),
+            Self::NoPermanentStore => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::StoreHint {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::StoreHint>
+    for crate::api::xmpp::StoreHint
+{
+    fn into_into_dart(self) -> crate::api::xmpp::StoreHint {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::UploadHeader {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.value.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::xmpp::UploadHeader
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::UploadHeader>
+    for crate::api::xmpp::UploadHeader
+{
+    fn into_into_dart(self) -> crate::api::xmpp::UploadHeader {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::UploadService {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.jid.into_into_dart().into_dart(),
+            self.max_file_size.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::xmpp::UploadService
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::UploadService>
+    for crate::api::xmpp::UploadService
+{
+    fn into_into_dart(self) -> crate::api::xmpp::UploadService {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::UploadSlot {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.put_url.into_into_dart().into_dart(),
+            self.headers.into_into_dart().into_dart(),
+            self.get_url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::UploadSlot {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::UploadSlot>
+    for crate::api::xmpp::UploadSlot
+{
+    fn into_into_dart(self) -> crate::api::xmpp::UploadSlot {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::xmpp::VCard {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.full_name.into_into_dart().into_dart(),
+            self.nickname.into_into_dart().into_dart(),
+            self.photo_type.into_into_dart().into_dart(),
+            self.photo.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::xmpp::VCard {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::xmpp::VCard> for crate::api::xmpp::VCard {
+    fn into_into_dart(self) -> crate::api::xmpp::VCard {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::e2ee::VerifiedPeer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.signing_key.into_into_dart().into_dart(),
+            self.identity_key.into_into_dart().into_dart(),
+            self.first_use.into_into_dart().into_dart(),
+            self.expires.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::e2ee::VerifiedPeer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::e2ee::VerifiedPeer>
+    for crate::api::e2ee::VerifiedPeer
+{
+    fn into_into_dart(self) -> crate::api::e2ee::VerifiedPeer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::xmpp::XmppConfig {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.jid.into_into_dart().into_dart(),
             self.password.into_into_dart().into_dart(),
+            self.token.into_into_dart().into_dart(),
+            self.resource.into_into_dart().into_dart(),
             self.host.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.allow_plaintext.into_into_dart().into_dart(),
             self.connect_timeout_secs.into_into_dart().into_dart(),
+            self.direct_tls.into_into_dart().into_dart(),
+            self.tls_pins.into_into_dart().into_dart(),
+            self.iq_timeout_secs.into_into_dart().into_dart(),
+            self.payload_namespaces.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -905,6 +4950,20 @@ impl flutter_rust_bridge::IntoDart for crate::api::xmpp::XmppEvent {
             self.text.into_into_dart().into_dart(),
             self.resumed.into_into_dart().into_dart(),
             self.available.into_into_dart().into_dart(),
+            self.namespace.into_into_dart().into_dart(),
+            self.to.into_into_dart().into_dart(),
+            self.stanza_id.into_into_dart().into_dart(),
+            self.origin_id.into_into_dart().into_dart(),
+            self.carbon.into_into_dart().into_dart(),
+            self.outgoing.into_into_dart().into_dart(),
+            self.timestamp_ms.into_into_dart().into_dart(),
+            self.ref_id.into_into_dart().into_dart(),
+            self.ref_jid.into_into_dart().into_dart(),
+            self.items.into_into_dart().into_dart(),
+            self.show.into_into_dart().into_dart(),
+            self.priority.into_into_dart().into_dart(),
+            self.subscription.into_into_dart().into_dart(),
+            self.pending.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -932,6 +4991,25 @@ impl flutter_rust_bridge::IntoDart for crate::api::xmpp::XmppEventKind {
             Self::SendFailed => 8.into_dart(),
             Self::Presence => 9.into_dart(),
             Self::Closed => 10.into_dart(),
+            Self::CallSignal => 11.into_dart(),
+            Self::AuthFailed => 12.into_dart(),
+            Self::Unstable => 13.into_dart(),
+            Self::Stable => 14.into_dart(),
+            Self::Payload => 15.into_dart(),
+            Self::OutboxChanged => 16.into_dart(),
+            Self::RosterLoaded => 17.into_dart(),
+            Self::RosterItem => 18.into_dart(),
+            Self::SubscriptionRequest => 19.into_dart(),
+            Self::Subscribed => 20.into_dart(),
+            Self::Unsubscribed => 21.into_dart(),
+            Self::Unsubscribe => 22.into_dart(),
+            Self::AvatarChanged => 23.into_dart(),
+            Self::Blocked => 24.into_dart(),
+            Self::Unblocked => 25.into_dart(),
+            Self::Correction => 26.into_dart(),
+            Self::Retraction => 27.into_dart(),
+            Self::Reaction => 28.into_dart(),
+            Self::Replaced => 29.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -989,6 +5067,33 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for crate::api::attachment::AttachmentError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::attachment::AttachmentErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.reason, serializer);
+    }
+}
+
+impl SseEncode for crate::api::attachment::AttachmentErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::attachment::AttachmentErrorKind::DigestMismatch => 0,
+                crate::api::attachment::AttachmentErrorKind::Corrupt => 1,
+                crate::api::attachment::AttachmentErrorKind::InvalidInput => 2,
+                crate::api::attachment::AttachmentErrorKind::Io => 3,
+                crate::api::attachment::AttachmentErrorKind::Internal => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1005,10 +5110,185 @@ impl SseEncode for crate::api::core::CoreInfo {
     }
 }
 
+impl SseEncode for crate::api::e2ee::CreatedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.device_keys, serializer);
+        <Vec<u8>>::sse_encode(self.bundle, serializer);
+        <u64>::sse_encode(self.bundle_expires, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::DeviceBundle {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.bundle, serializer);
+        <u64>::sse_encode(self.expires, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::DiscoIdentity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.category, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::DiscoInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::xmpp::DiscoIdentity>>::sse_encode(self.identities, serializer);
+        <Vec<String>>::sse_encode(self.features, serializer);
+        <Vec<String>>::sse_encode(self.extensions, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::DiscoItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.jid, serializer);
+        <Option<String>>::sse_encode(self.node, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::E2eeError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::e2ee::E2eeErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.reason, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::E2eeErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::e2ee::E2eeErrorKind::NotForThisDevice => 0,
+                crate::api::e2ee::E2eeErrorKind::NoSession => 1,
+                crate::api::e2ee::E2eeErrorKind::SenderBundleNeeded => 2,
+                crate::api::e2ee::E2eeErrorKind::SafetyNumberChanged => 3,
+                crate::api::e2ee::E2eeErrorKind::WrongIdentity => 4,
+                crate::api::e2ee::E2eeErrorKind::Expired => 5,
+                crate::api::e2ee::E2eeErrorKind::BadBundle => 6,
+                crate::api::e2ee::E2eeErrorKind::Duplicate => 7,
+                crate::api::e2ee::E2eeErrorKind::Undecryptable => 8,
+                crate::api::e2ee::E2eeErrorKind::CannotSend => 9,
+                crate::api::e2ee::E2eeErrorKind::Malformed => 10,
+                crate::api::e2ee::E2eeErrorKind::InvalidInput => 11,
+                crate::api::e2ee::E2eeErrorKind::Internal => 12,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::attachment::EncryptedAttachment {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.key, serializer);
+        <Vec<u8>>::sse_encode(self.digest, serializer);
+        <u64>::sse_encode(self.size, serializer);
+        <u64>::sse_encode(self.encrypted_size, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::EnvelopeInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.sender_user, serializer);
+        <String>::sse_encode(self.sender_device, serializer);
+        <String>::sse_encode(self.conversation, serializer);
+        <u32>::sse_encode(self.recipient_count, serializer);
+        <bool>::sse_encode(self.for_this_device, serializer);
+        <bool>::sse_encode(self.starts_session, serializer);
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for crate::api::xmpp::IqKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::xmpp::IqKind::Get => 0,
+                crate::api::xmpp::IqKind::Set => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::xmpp::LastActivity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.seconds, serializer);
+        <Option<String>>::sse_encode(self.status, serializer);
+    }
+}
+
+impl SseEncode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::xmpp::DiscoIdentity> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::xmpp::DiscoIdentity>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::xmpp::DiscoItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::xmpp::DiscoItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::e2ee::OneTimeKeyUpload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::e2ee::OneTimeKeyUpload>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::xmpp::OutboxEntry> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::xmpp::OutboxEntry>::sse_encode(item, serializer);
+        }
     }
 }
 
@@ -1022,6 +5302,153 @@ impl SseEncode for Vec<u8> {
     }
 }
 
+impl SseEncode for Vec<crate::api::e2ee::RecipientSession> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::e2ee::RecipientSession>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::xmpp::RosterItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::xmpp::RosterItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::xmpp::UploadHeader> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::xmpp::UploadHeader>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::xmpp::XmppEvent> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::xmpp::XmppEvent>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for crate::api::e2ee::MaintainedDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.device_keys, serializer);
+        <bool>::sse_encode(self.bundle_changed, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::MamPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.query_id, serializer);
+        <bool>::sse_encode(self.complete, serializer);
+        <Option<String>>::sse_encode(self.first, serializer);
+        <Option<String>>::sse_encode(self.last, serializer);
+        <Option<u32>>::sse_encode(self.count, serializer);
+        <Vec<crate::api::xmpp::XmppEvent>>::sse_encode(self.messages, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::MamQuery {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.with, serializer);
+        <Option<u64>>::sse_encode(self.start_ms, serializer);
+        <Option<u64>>::sse_encode(self.end_ms, serializer);
+        <Option<String>>::sse_encode(self.after, serializer);
+        <Option<String>>::sse_encode(self.before, serializer);
+        <u32>::sse_encode(self.max, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::NewOneTimeKeys {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.device_keys, serializer);
+        <crate::api::e2ee::OneTimeKeyBatch>::sse_encode(self.batch, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.batch_id, serializer);
+        <crate::api::e2ee::OneTimeKeyKind>::sse_encode(self.kind, serializer);
+        <u16>::sse_encode(self.count, serializer);
+        <Vec<u8>>::sse_encode(self.root, serializer);
+        <Vec<u8>>::sse_encode(self.signature, serializer);
+        <Vec<crate::api::e2ee::OneTimeKeyUpload>>::sse_encode(self.keys, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::e2ee::OneTimeKeyKind::X25519 => 0,
+                crate::api::e2ee::OneTimeKeyKind::MlKem768 => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyRecord {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.batch_id, serializer);
+        <crate::api::e2ee::OneTimeKeyKind>::sse_encode(self.kind, serializer);
+        <u16>::sse_encode(self.count, serializer);
+        <Vec<u8>>::sse_encode(self.root, serializer);
+        <Vec<u8>>::sse_encode(self.signature, serializer);
+        <u16>::sse_encode(self.index, serializer);
+        <u32>::sse_encode(self.key_id, serializer);
+        <Vec<u8>>::sse_encode(self.key, serializer);
+        <Vec<u8>>::sse_encode(self.path, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OneTimeKeyUpload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u16>::sse_encode(self.index, serializer);
+        <u32>::sse_encode(self.key_id, serializer);
+        <Vec<u8>>::sse_encode(self.key, serializer);
+        <Vec<u8>>::sse_encode(self.path, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::OpenedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.content, serializer);
+        <String>::sse_encode(self.sender_user, serializer);
+        <String>::sse_encode(self.sender_device, serializer);
+        <String>::sse_encode(self.conversation, serializer);
+        <Vec<u8>>::sse_encode(self.session_record, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.device_keys, serializer);
+        <bool>::sse_encode(self.new_session, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.sender_signing_key, serializer);
+    }
+}
+
 impl SseEncode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1029,6 +5456,162 @@ impl SseEncode for Option<String> {
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for Option<crate::api::e2ee::OneTimeKeyRecord> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::e2ee::OneTimeKeyRecord>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::xmpp::UploadService> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::xmpp::UploadService>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u8>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for crate::api::xmpp::OutboxEntry {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.to, serializer);
+        <String>::sse_encode(self.stanza, serializer);
+        <u64>::sse_encode(self.created_ms, serializer);
+        <u32>::sse_encode(self.attempts, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::PayloadOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::xmpp::StoreHint>::sse_encode(self.store_hint, serializer);
+        <bool>::sse_encode(self.outbox, serializer);
+        <Option<String>>::sse_encode(self.fallback_body, serializer);
+        <Option<String>>::sse_encode(self.encryption_name, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::PresenceShow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::xmpp::PresenceShow::Available => 0,
+                crate::api::xmpp::PresenceShow::Chat => 1,
+                crate::api::xmpp::PresenceShow::Away => 2,
+                crate::api::xmpp::PresenceShow::Dnd => 3,
+                crate::api::xmpp::PresenceShow::Xa => 4,
+                crate::api::xmpp::PresenceShow::Unavailable => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::e2ee::RecipientSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.user, serializer);
+        <String>::sse_encode(self.device_id, serializer);
+        <Vec<u8>>::sse_encode(self.session_record, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::RosterItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.jid, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.subscription, serializer);
+        <bool>::sse_encode(self.pending, serializer);
+        <Vec<String>>::sse_encode(self.groups, serializer);
+        <bool>::sse_encode(self.approved, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::SealedEnvelope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.envelope, serializer);
+        <Vec<crate::api::e2ee::RecipientSession>>::sse_encode(self.sessions, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::SessionRecordInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.sessions, serializer);
+        <bool>::sse_encode(self.can_send, serializer);
+        <bool>::sse_encode(self.awaiting_reply, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::StartedSession {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.session_record, serializer);
+        <Vec<u8>>::sse_encode(self.signing_key, serializer);
+        <bool>::sse_encode(self.first_use, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::StoreHint {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::xmpp::StoreHint::None => 0,
+                crate::api::xmpp::StoreHint::Store => 1,
+                crate::api::xmpp::StoreHint::NoStore => 2,
+                crate::api::xmpp::StoreHint::NoPermanentStore => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -1065,6 +5648,31 @@ impl SseEncode for () {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
 }
 
+impl SseEncode for crate::api::xmpp::UploadHeader {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.value, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::UploadService {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.jid, serializer);
+        <Option<u64>>::sse_encode(self.max_file_size, serializer);
+    }
+}
+
+impl SseEncode for crate::api::xmpp::UploadSlot {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.put_url, serializer);
+        <Vec<crate::api::xmpp::UploadHeader>>::sse_encode(self.headers, serializer);
+        <String>::sse_encode(self.get_url, serializer);
+    }
+}
+
 impl SseEncode for usize {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1075,15 +5683,41 @@ impl SseEncode for usize {
     }
 }
 
+impl SseEncode for crate::api::xmpp::VCard {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.full_name, serializer);
+        <Option<String>>::sse_encode(self.nickname, serializer);
+        <Option<String>>::sse_encode(self.photo_type, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.photo, serializer);
+    }
+}
+
+impl SseEncode for crate::api::e2ee::VerifiedPeer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.signing_key, serializer);
+        <Vec<u8>>::sse_encode(self.identity_key, serializer);
+        <bool>::sse_encode(self.first_use, serializer);
+        <u64>::sse_encode(self.expires, serializer);
+    }
+}
+
 impl SseEncode for crate::api::xmpp::XmppConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.jid, serializer);
         <String>::sse_encode(self.password, serializer);
+        <Option<String>>::sse_encode(self.token, serializer);
+        <Option<String>>::sse_encode(self.resource, serializer);
         <String>::sse_encode(self.host, serializer);
         <u16>::sse_encode(self.port, serializer);
         <bool>::sse_encode(self.allow_plaintext, serializer);
         <u32>::sse_encode(self.connect_timeout_secs, serializer);
+        <bool>::sse_encode(self.direct_tls, serializer);
+        <Vec<String>>::sse_encode(self.tls_pins, serializer);
+        <u32>::sse_encode(self.iq_timeout_secs, serializer);
+        <Vec<String>>::sse_encode(self.payload_namespaces, serializer);
     }
 }
 
@@ -1096,6 +5730,20 @@ impl SseEncode for crate::api::xmpp::XmppEvent {
         <Option<String>>::sse_encode(self.text, serializer);
         <bool>::sse_encode(self.resumed, serializer);
         <bool>::sse_encode(self.available, serializer);
+        <Option<String>>::sse_encode(self.namespace, serializer);
+        <Option<String>>::sse_encode(self.to, serializer);
+        <Option<String>>::sse_encode(self.stanza_id, serializer);
+        <Option<String>>::sse_encode(self.origin_id, serializer);
+        <bool>::sse_encode(self.carbon, serializer);
+        <bool>::sse_encode(self.outgoing, serializer);
+        <Option<u64>>::sse_encode(self.timestamp_ms, serializer);
+        <Option<String>>::sse_encode(self.ref_id, serializer);
+        <Option<String>>::sse_encode(self.ref_jid, serializer);
+        <Vec<String>>::sse_encode(self.items, serializer);
+        <Option<String>>::sse_encode(self.show, serializer);
+        <i32>::sse_encode(self.priority, serializer);
+        <Option<String>>::sse_encode(self.subscription, serializer);
+        <bool>::sse_encode(self.pending, serializer);
     }
 }
 
@@ -1115,6 +5763,25 @@ impl SseEncode for crate::api::xmpp::XmppEventKind {
                 crate::api::xmpp::XmppEventKind::SendFailed => 8,
                 crate::api::xmpp::XmppEventKind::Presence => 9,
                 crate::api::xmpp::XmppEventKind::Closed => 10,
+                crate::api::xmpp::XmppEventKind::CallSignal => 11,
+                crate::api::xmpp::XmppEventKind::AuthFailed => 12,
+                crate::api::xmpp::XmppEventKind::Unstable => 13,
+                crate::api::xmpp::XmppEventKind::Stable => 14,
+                crate::api::xmpp::XmppEventKind::Payload => 15,
+                crate::api::xmpp::XmppEventKind::OutboxChanged => 16,
+                crate::api::xmpp::XmppEventKind::RosterLoaded => 17,
+                crate::api::xmpp::XmppEventKind::RosterItem => 18,
+                crate::api::xmpp::XmppEventKind::SubscriptionRequest => 19,
+                crate::api::xmpp::XmppEventKind::Subscribed => 20,
+                crate::api::xmpp::XmppEventKind::Unsubscribed => 21,
+                crate::api::xmpp::XmppEventKind::Unsubscribe => 22,
+                crate::api::xmpp::XmppEventKind::AvatarChanged => 23,
+                crate::api::xmpp::XmppEventKind::Blocked => 24,
+                crate::api::xmpp::XmppEventKind::Unblocked => 25,
+                crate::api::xmpp::XmppEventKind::Correction => 26,
+                crate::api::xmpp::XmppEventKind::Retraction => 27,
+                crate::api::xmpp::XmppEventKind::Reaction => 28,
+                crate::api::xmpp::XmppEventKind::Replaced => 29,
                 _ => {
                     unimplemented!("");
                 }

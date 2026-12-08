@@ -7,73 +7,708 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chat_message`, `handle_message`, `new_message_id`, `new`, `parse_jid`, `run`, `runtime`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Command`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>>
 abstract class XmppSession implements RustOpaqueInterface {
+  /// Lets `jid` see our presence (answers a `SubscriptionRequest`).
+  void approveSubscription({required String jid});
+
+  Future<void> block({required List<String> jids});
+
+  Future<List<String>> blocklist();
+
+  /// Every archived message after `after_id` (the last stored
+  /// `stanza_id`), up to `limit` (0: 1,000); without `after_id`, the
+  /// newest `limit`. `complete` is false when the limit cut it short.
+  Future<MamPage> catchUp({String? afterId, required int limit});
+
   /// Sends unavailable presence, closes the stream and ends the session.
   void close();
+
+  /// Refuses a `SubscriptionRequest`, or stops `jid` seeing our presence.
+  void denySubscription({required String jid});
+
+  /// What `jid` (our server with null) is and supports.
+  Future<DiscoInfo> discoInfo({String? jid, String? node});
+
+  /// The items of `jid` (our server with null).
+  Future<List<DiscoItem>> discoItems({String? jid, String? node});
 
   /// Starts connecting and streams session events. Call once.
   Stream<XmppEvent> events();
 
+  /// The vCard of `jid` (bare), or ours with null.
+  Future<VCard> getVcard({String? jid});
+
+  /// XEP-0012 last activity of `jid`.
+  Future<LastActivity> lastActivity({required String jid});
+
+  /// One page of our message archive.
+  Future<MamPage> mamQuery({required MamQuery query});
+
   factory XmppSession({required XmppConfig config}) =>
       RustLib.instance.api.crateApiXmppXmppSessionNew(config: config);
 
+  /// Unacked outgoing messages, to persist (see `OutboxChanged`).
+  List<OutboxEntry> outbox();
+
   /// XEP-0199 ping to the server. Returns the round trip in milliseconds.
   Future<BigInt> ping();
+
+  /// Call when the OS reports a network change: retries at once when
+  /// offline; when online, checks the link and reconnects if it is dead.
+  void reconnectNow();
+
+  /// Delivers payloads in `ns` as `Payload` events from now on.
+  void registerPayloadNamespace({required String ns});
+
+  /// Removes `jid` from the roster, cancelling both subscriptions.
+  Future<void> removeRosterItem({required String jid});
+
+  /// Requests an upload slot; the app then PUTs the (encrypted) file to
+  /// `put_url` with the slot's headers and shares `get_url`.
+  Future<UploadSlot> requestUploadSlot({
+    required String filename,
+    required BigInt size,
+    String? contentType,
+  });
+
+  /// Hands back unacked messages from a previous run (before `events()`,
+  /// or later).
+  void restoreOutbox({required List<OutboxEntry> entries});
+
+  /// The roster as last fetched (after `RosterLoaded`) and updated by
+  /// pushes.
+  List<RosterItem> roster();
+
+  /// Sends a call signal (ring, accept, decline, cancel, hang-up) and
+  /// returns its message id. `payload` arrives unchanged as the `text` of a
+  /// `CallSignal` event. Plain text for now: must not carry secrets.
+  String sendCallSignal({required String to, required String payload});
 
   /// Typing notification (XEP-0085). `state`: composing, paused, active,
   /// inactive or gone.
   void sendChatState({required String to, required String state});
 
+  /// XEP-0308: replaces the text of our message `replaces`. Returns the
+  /// correction's id.
+  String sendCorrection({
+    required String to,
+    required String replaces,
+    required String body,
+  });
+
   /// Read marker (XEP-0333): tells `to` that message `id` and everything
   /// before it was displayed.
   void sendDisplayed({required String to, required String id});
+
+  /// IQ request; returns the result payload as XML (null when empty).
+  /// Throws on an error reply, a timeout (`timeout_ms`, default 15 s) or a
+  /// closed session. `to: null` addresses our own account.
+  Future<String?> sendIq({
+    String? to,
+    required IqKind kind,
+    required String payloadXml,
+    int? timeoutMs,
+  });
 
   /// Sends a plain (unencrypted) chat message and returns its id. Dev and
   /// testing only until the Skylar envelope exists. Progress arrives as
   /// `Acked`, `Delivered` and `Displayed` events carrying this id.
   String sendMessage({required String to, required String body});
+
+  /// Sends a custom payload (one namespaced XML element) to a bare or full
+  /// JID and returns the message id. Throws if the XML is invalid or uses
+  /// a namespace the core manages.
+  String sendPayload({
+    required String to,
+    required String xml,
+    required PayloadOptions options,
+  });
+
+  /// XEP-0444: our complete set of reactions to `target` (empty removes
+  /// them).
+  String sendReaction({
+    required String to,
+    required String target,
+    required List<String> emojis,
+  });
+
+  /// XEP-0461: a message replying to `reply_to`, written by
+  /// `reply_to_jid` when known.
+  String sendReply({
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  });
+
+  /// XEP-0424: retracts our message `target`.
+  String sendRetraction({required String to, required String target});
+
+  /// XEP-0352: whether the app is in use (false when backgrounded or the
+  /// window is hidden).
+  void setClientActive({required bool active});
+
+  /// Our presence: `show`, a status message and the priority (-128..127).
+  void setPresence({
+    required PresenceShow show_,
+    String? status,
+    required int priority,
+  });
+
+  /// Adds `jid` to the roster or updates its name and groups.
+  Future<void> setRosterItem({
+    required String jid,
+    String? name,
+    required List<String> groups,
+  });
+
+  /// Updates our name, nickname and avatar; other vCard fields are kept.
+  Future<void> setVcard({required VCard card});
+
+  /// Asks to see `jid`'s presence.
+  void subscribe({required String jid});
+
+  /// Unblocks `jids`; an empty list unblocks everyone.
+  Future<void> unblock({required List<String> jids});
+
+  void unregisterPayloadNamespace({required String ns});
+
+  /// Stops seeing `jid`'s presence.
+  void unsubscribe({required String jid});
+
+  /// The server's HTTP upload service, or null.
+  Future<UploadService?> uploadService();
+}
+
+/// One disco#info identity, e.g. `server`/`im` or `store`/`file`.
+class DiscoIdentity {
+  final String category;
+  final String kind;
+  final String? name;
+
+  const DiscoIdentity({required this.category, required this.kind, this.name});
+
+  @override
+  int get hashCode => category.hashCode ^ kind.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoIdentity &&
+          runtimeType == other.runtimeType &&
+          category == other.category &&
+          kind == other.kind &&
+          name == other.name;
+}
+
+/// What an entity is and supports (XEP-0030).
+class DiscoInfo {
+  final List<DiscoIdentity> identities;
+  final List<String> features;
+
+  /// Data form fields (XEP-0128) as `FORM_TYPE#var=value`.
+  final List<String> extensions;
+
+  const DiscoInfo({
+    required this.identities,
+    required this.features,
+    required this.extensions,
+  });
+
+  @override
+  int get hashCode =>
+      identities.hashCode ^ features.hashCode ^ extensions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoInfo &&
+          runtimeType == other.runtimeType &&
+          identities == other.identities &&
+          features == other.features &&
+          extensions == other.extensions;
+}
+
+/// One disco#items entry.
+class DiscoItem {
+  final String jid;
+  final String? node;
+  final String? name;
+
+  const DiscoItem({required this.jid, this.node, this.name});
+
+  @override
+  int get hashCode => jid.hashCode ^ node.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoItem &&
+          runtimeType == other.runtimeType &&
+          jid == other.jid &&
+          node == other.node &&
+          name == other.name;
+}
+
+/// `get` reads, `set` changes.
+enum IqKind { get_, set_ }
+
+/// XEP-0012 answer: seconds since the contact went offline (bare JID) or
+/// the device's idle time (full JID), with the last status message.
+class LastActivity {
+  final BigInt seconds;
+  final String? status;
+
+  const LastActivity({required this.seconds, this.status});
+
+  @override
+  int get hashCode => seconds.hashCode ^ status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LastActivity &&
+          runtimeType == other.runtimeType &&
+          seconds == other.seconds &&
+          status == other.status;
+}
+
+/// One page of archived messages, oldest first. The messages are ordinary
+/// events (`Message`, `Payload`, `Correction`, ...) with `stanza_id` and
+/// `timestamp_ms` set.
+class MamPage {
+  final String queryId;
+
+  /// The archive has nothing more in this direction.
+  final bool complete;
+
+  /// Archive id of the first and last result, for the next page.
+  final String? first;
+  final String? last;
+
+  /// Total number of matching messages, when the server says.
+  final int? count;
+  final List<XmppEvent> messages;
+
+  const MamPage({
+    required this.queryId,
+    required this.complete,
+    this.first,
+    this.last,
+    this.count,
+    required this.messages,
+  });
+
+  @override
+  int get hashCode =>
+      queryId.hashCode ^
+      complete.hashCode ^
+      first.hashCode ^
+      last.hashCode ^
+      count.hashCode ^
+      messages.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MamPage &&
+          runtimeType == other.runtimeType &&
+          queryId == other.queryId &&
+          complete == other.complete &&
+          first == other.first &&
+          last == other.last &&
+          count == other.count &&
+          messages == other.messages;
+}
+
+/// One archive (XEP-0313) query; RSM paging with `after`/`before`.
+class MamQuery {
+  /// Only messages with this contact (bare JID); null for everything.
+  final String? with_;
+
+  /// Only messages from this time on (Unix milliseconds).
+  final BigInt? startMs;
+
+  /// Only messages up to this time (Unix milliseconds).
+  final BigInt? endMs;
+
+  /// The page after this archive id (the previous page's `last`).
+  final String? after;
+
+  /// The page before this archive id; an empty string asks for the
+  /// newest page.
+  final String? before;
+
+  /// Page size; 0 means 50, at most 250.
+  final int max;
+
+  const MamQuery({
+    this.with_,
+    this.startMs,
+    this.endMs,
+    this.after,
+    this.before,
+    required this.max,
+  });
+
+  @override
+  int get hashCode =>
+      with_.hashCode ^
+      startMs.hashCode ^
+      endMs.hashCode ^
+      after.hashCode ^
+      before.hashCode ^
+      max.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MamQuery &&
+          runtimeType == other.runtimeType &&
+          with_ == other.with_ &&
+          startMs == other.startMs &&
+          endMs == other.endMs &&
+          after == other.after &&
+          before == other.before &&
+          max == other.max;
+}
+
+/// One unacknowledged outgoing message, to persist across restarts.
+class OutboxEntry {
+  final String id;
+  final String to;
+
+  /// The complete `<message/>` stanza as XML.
+  final String stanza;
+
+  /// When it was first queued, in Unix milliseconds.
+  final BigInt createdMs;
+  final int attempts;
+
+  const OutboxEntry({
+    required this.id,
+    required this.to,
+    required this.stanza,
+    required this.createdMs,
+    required this.attempts,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      to.hashCode ^
+      stanza.hashCode ^
+      createdMs.hashCode ^
+      attempts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OutboxEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          to == other.to &&
+          stanza == other.stanza &&
+          createdMs == other.createdMs &&
+          attempts == other.attempts;
+}
+
+/// How to send a custom payload.
+class PayloadOptions {
+  final StoreHint storeHint;
+
+  /// Keep it in the outbox until the server acks it (re-sent after a
+  /// fresh session or a restart). Off for time-critical signals.
+  final bool outbox;
+
+  /// A fixed plain `<body>` for clients that don't understand the
+  /// payload; it must say nothing about the content.
+  final String? fallbackBody;
+
+  /// Adds an XEP-0380 `<encryption>` element with this name and the
+  /// payload's namespace.
+  final String? encryptionName;
+
+  const PayloadOptions({
+    required this.storeHint,
+    required this.outbox,
+    this.fallbackBody,
+    this.encryptionName,
+  });
+
+  @override
+  int get hashCode =>
+      storeHint.hashCode ^
+      outbox.hashCode ^
+      fallbackBody.hashCode ^
+      encryptionName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayloadOptions &&
+          runtimeType == other.runtimeType &&
+          storeHint == other.storeHint &&
+          outbox == other.outbox &&
+          fallbackBody == other.fallbackBody &&
+          encryptionName == other.encryptionName;
+}
+
+/// Our availability, as contacts see it.
+enum PresenceShow {
+  available,
+
+  /// Free to chat.
+  chat,
+  away,
+
+  /// Do not disturb.
+  dnd,
+
+  /// Away for a long time.
+  xa,
+
+  /// Offline for contacts while still signed in.
+  unavailable,
+}
+
+/// One roster contact (RFC 6121).
+class RosterItem {
+  /// The contact's bare JID.
+  final String jid;
+  final String? name;
+
+  /// `none`, `to` (we see them), `from` (they see us) or `both`.
+  final String subscription;
+
+  /// Our subscription request is unanswered.
+  final bool pending;
+  final List<String> groups;
+
+  /// Pre-approved: they may subscribe without asking.
+  final bool approved;
+
+  const RosterItem({
+    required this.jid,
+    this.name,
+    required this.subscription,
+    required this.pending,
+    required this.groups,
+    required this.approved,
+  });
+
+  @override
+  int get hashCode =>
+      jid.hashCode ^
+      name.hashCode ^
+      subscription.hashCode ^
+      pending.hashCode ^
+      groups.hashCode ^
+      approved.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RosterItem &&
+          runtimeType == other.runtimeType &&
+          jid == other.jid &&
+          name == other.name &&
+          subscription == other.subscription &&
+          pending == other.pending &&
+          groups == other.groups &&
+          approved == other.approved;
+}
+
+/// XEP-0334 message processing hint for a payload message.
+enum StoreHint {
+  /// The server's own rules.
+  none,
+
+  /// Store even without a body (offline storage and archive).
+  store,
+
+  /// Never store; online resources only.
+  noStore,
+
+  /// Offline delivery, but not in the archive.
+  noPermanentStore,
+}
+
+/// A header to send with the upload PUT.
+class UploadHeader {
+  final String name;
+  final String value;
+
+  const UploadHeader({required this.name, required this.value});
+
+  @override
+  int get hashCode => name.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UploadHeader &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          value == other.value;
+}
+
+/// The server's HTTP upload service (XEP-0363).
+class UploadService {
+  final String jid;
+
+  /// Largest file it accepts, in bytes, when it says.
+  final BigInt? maxFileSize;
+
+  const UploadService({required this.jid, this.maxFileSize});
+
+  @override
+  int get hashCode => jid.hashCode ^ maxFileSize.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UploadService &&
+          runtimeType == other.runtimeType &&
+          jid == other.jid &&
+          maxFileSize == other.maxFileSize;
+}
+
+/// Where to PUT a file and where it can be fetched afterwards.
+class UploadSlot {
+  final String putUrl;
+  final List<UploadHeader> headers;
+  final String getUrl;
+
+  const UploadSlot({
+    required this.putUrl,
+    required this.headers,
+    required this.getUrl,
+  });
+
+  @override
+  int get hashCode => putUrl.hashCode ^ headers.hashCode ^ getUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UploadSlot &&
+          runtimeType == other.runtimeType &&
+          putUrl == other.putUrl &&
+          headers == other.headers &&
+          getUrl == other.getUrl;
+}
+
+/// The vCard-temp fields Skylar uses (XEP-0054); others are kept on update.
+class VCard {
+  final String? fullName;
+  final String? nickname;
+
+  /// MIME type of `photo`, e.g. `image/jpeg`.
+  final String? photoType;
+
+  /// The avatar image (at most 48 KiB); empty or null removes it.
+  final Uint8List? photo;
+
+  const VCard({this.fullName, this.nickname, this.photoType, this.photo});
+
+  @override
+  int get hashCode =>
+      fullName.hashCode ^
+      nickname.hashCode ^
+      photoType.hashCode ^
+      photo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VCard &&
+          runtimeType == other.runtimeType &&
+          fullName == other.fullName &&
+          nickname == other.nickname &&
+          photoType == other.photoType &&
+          photo == other.photo;
 }
 
 /// How to reach and sign in to the server.
+///
+/// Sign in with the account `password` (dev server), or with the per-device
+/// OAuth `token` Skylar's server issues at phone sign-in (SASL X-OAUTH2).
 class XmppConfig {
-  /// Account, e.g. `alice@localhost`.
+  /// Account, e.g. `alice@localhost` (bare JID, no resource).
   final String jid;
+
+  /// Account password. Ignored when `token` is set.
   final String password;
+
+  /// Per-device ejabberd OAuth token ("device pass"). When set, sign in
+  /// with SASL X-OAUTH2 only; `password` is ignored.
+  final String? token;
+
+  /// Resource to bind, e.g. the device id. When set, the session binds
+  /// exactly this resource; when null, the server picks one.
+  final String? resource;
 
   /// Host or IP to connect to. Separate from the JID domain: the dev server
   /// uses domain `localhost` but is reached on the Mac's LAN IP.
   final String host;
   final int port;
 
-  /// Plain TCP without STARTTLS. Only for the local dev server, which has a
+  /// Plain TCP without TLS. Only for the local dev server, which has a
   /// self-signed certificate. Never enable against a real server.
   final bool allowPlaintext;
 
   /// Give up if the first sign-in has not completed within this time.
   final int connectTimeoutSecs;
 
+  /// TLS from the first byte (XEP-0368, usually port 5223) instead of
+  /// STARTTLS. Cannot be combined with `allow_plaintext`.
+  final bool directTls;
+
+  /// Pinned server keys (SHA-256 of the certificate's SubjectPublicKeyInfo,
+  /// base64 or hex). When not empty, only a certificate with one of these
+  /// keys is accepted and the OS trust store is not used.
+  final List<String> tlsPins;
+
+  /// Time to wait for an IQ reply; 0 means 15 s.
+  final int iqTimeoutSecs;
+
+  /// Namespaces whose message payloads arrive as `payload` events from the
+  /// first moment of the session.
+  final List<String> payloadNamespaces;
+
   const XmppConfig({
     required this.jid,
     required this.password,
+    this.token,
+    this.resource,
     required this.host,
     required this.port,
     required this.allowPlaintext,
     required this.connectTimeoutSecs,
+    required this.directTls,
+    required this.tlsPins,
+    required this.iqTimeoutSecs,
+    required this.payloadNamespaces,
   });
 
   @override
   int get hashCode =>
       jid.hashCode ^
       password.hashCode ^
+      token.hashCode ^
+      resource.hashCode ^
       host.hashCode ^
       port.hashCode ^
       allowPlaintext.hashCode ^
-      connectTimeoutSecs.hashCode;
+      connectTimeoutSecs.hashCode ^
+      directTls.hashCode ^
+      tlsPins.hashCode ^
+      iqTimeoutSecs.hashCode ^
+      payloadNamespaces.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -82,10 +717,16 @@ class XmppConfig {
           runtimeType == other.runtimeType &&
           jid == other.jid &&
           password == other.password &&
+          token == other.token &&
+          resource == other.resource &&
           host == other.host &&
           port == other.port &&
           allowPlaintext == other.allowPlaintext &&
-          connectTimeoutSecs == other.connectTimeoutSecs;
+          connectTimeoutSecs == other.connectTimeoutSecs &&
+          directTls == other.directTls &&
+          tlsPins == other.tlsPins &&
+          iqTimeoutSecs == other.iqTimeoutSecs &&
+          payloadNamespaces == other.payloadNamespaces;
 }
 
 /// Flat event struct (rather than an enum with data) so the Dart side needs
@@ -98,6 +739,53 @@ class XmppEvent {
   final bool resumed;
   final bool available;
 
+  /// The payload namespace (`Payload` events only).
+  final String? namespace;
+
+  /// The message's recipient: for our own messages (`outgoing`), the
+  /// contact it went to.
+  final String? to;
+
+  /// XEP-0359 stanza id assigned by our own server (the archive id); use
+  /// it to deduplicate and as the catch-up point for `catch_up`.
+  final String? stanzaId;
+
+  /// XEP-0359 origin id: the sender's own id for the message.
+  final String? originId;
+
+  /// A copy from another of our devices (XEP-0280 carbon).
+  final bool carbon;
+
+  /// Sent by our own account (a sent carbon, or our message in the
+  /// archive) rather than received.
+  final bool outgoing;
+
+  /// When a delayed message (offline storage, archive, carbon) was
+  /// originally sent, in Unix milliseconds (XEP-0203).
+  final BigInt? timestampMs;
+
+  /// The message this one refers to: corrected, retracted, reacted to or
+  /// replied to.
+  final String? refId;
+
+  /// The author of the message replied to (XEP-0461), when given.
+  final String? refJid;
+
+  /// Reaction emojis, roster groups or blocked JIDs, by kind.
+  final List<String> items;
+
+  /// Presence `show`: `chat`, `away`, `dnd` or `xa`.
+  final String? show_;
+
+  /// Presence priority.
+  final int priority;
+
+  /// Roster subscription: `none`, `to`, `from`, `both` or `remove`.
+  final String? subscription;
+
+  /// Roster: our subscription request to this contact is pending.
+  final bool pending;
+
   const XmppEvent({
     required this.kind,
     this.jid,
@@ -105,6 +793,20 @@ class XmppEvent {
     this.text,
     required this.resumed,
     required this.available,
+    this.namespace,
+    this.to,
+    this.stanzaId,
+    this.originId,
+    this.carbon = false,
+    this.outgoing = false,
+    this.timestampMs,
+    this.refId,
+    this.refJid,
+    this.items = const [],
+    this.show_,
+    this.priority = 0,
+    this.subscription,
+    this.pending = false,
   });
 
   @override
@@ -114,7 +816,21 @@ class XmppEvent {
       id.hashCode ^
       text.hashCode ^
       resumed.hashCode ^
-      available.hashCode;
+      available.hashCode ^
+      namespace.hashCode ^
+      to.hashCode ^
+      stanzaId.hashCode ^
+      originId.hashCode ^
+      carbon.hashCode ^
+      outgoing.hashCode ^
+      timestampMs.hashCode ^
+      refId.hashCode ^
+      refJid.hashCode ^
+      items.hashCode ^
+      show_.hashCode ^
+      priority.hashCode ^
+      subscription.hashCode ^
+      pending.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -126,18 +842,35 @@ class XmppEvent {
           id == other.id &&
           text == other.text &&
           resumed == other.resumed &&
-          available == other.available;
+          available == other.available &&
+          namespace == other.namespace &&
+          to == other.to &&
+          stanzaId == other.stanzaId &&
+          originId == other.originId &&
+          carbon == other.carbon &&
+          outgoing == other.outgoing &&
+          timestampMs == other.timestampMs &&
+          refId == other.refId &&
+          refJid == other.refJid &&
+          items == other.items &&
+          show_ == other.show_ &&
+          priority == other.priority &&
+          subscription == other.subscription &&
+          pending == other.pending;
 }
 
 enum XmppEventKind {
-  /// Connecting, or reconnecting after the link dropped.
+  /// Connecting, or reconnecting after the link dropped. `text`, when set,
+  /// says why the last attempt failed and when the next one follows.
   connecting,
 
-  /// Signed in. `jid` is the full bound JID, `resumed` tells whether a
+  /// Signed in. `jid` is the full bound JID (its resource is
+  /// `XmppConfig::resource` when that was set), `resumed` tells whether a
   /// dropped stream was resumed (XEP-0198) rather than started fresh.
   online,
 
-  /// The first sign-in failed; `text` says why. The session has stopped.
+  /// The first sign-in did not complete in time, or the config is invalid;
+  /// `text` says why. The session has stopped.
   connectFailed,
 
   /// A chat message with a body arrived. `jid` is the sender, `id` the
@@ -159,13 +892,88 @@ enum XmppEventKind {
   /// `paused`, `active`, `inactive` or `gone` (XEP-0085).
   chatState,
 
-  /// Our message `id` could not be delivered: sending failed locally, or
-  /// the server bounced it (`type="error"`).
+  /// Our message `id` could not be delivered: sending failed locally, the
+  /// server bounced it, or the outbox gave up on it.
   sendFailed,
 
   /// A contact's presence changed. `jid` is the contact.
   presence,
 
-  /// The session ended after `close()`.
+  /// The session ended (after `close()`, `ConnectFailed`, `AuthFailed` or
+  /// `Replaced`). Always the last event.
   closed,
+
+  /// A call signal arrived from `jid`; `text` is its payload, exactly as
+  /// sent with `send_call_signal`.
+  callSignal,
+
+  /// The server rejected the password or token, at the first sign-in or
+  /// any later reconnect (revoked device). `text` says why. The session
+  /// stops; sign in again with new credentials.
+  authFailed,
+
+  /// The connection is unstable (`text` says why); the session goes on.
+  unstable,
+
+  /// Stable again after `Unstable`.
+  stable,
+
+  /// A custom payload in a registered namespace: `jid` sender, `id`
+  /// message id, `namespace`, and `text` the element as XML.
+  payload,
+
+  /// The outbox changed; read `outbox()` to persist it.
+  outboxChanged,
+
+  /// The roster was fetched after a fresh sign-in; read it with
+  /// `roster()`. `text` is the roster version, if the server versions
+  /// rosters.
+  rosterLoaded,
+
+  /// One roster item was added, changed or removed (roster push). `jid` is
+  /// the contact, `text` its name, `subscription` `none`/`to`/`from`/
+  /// `both`, or `remove` when it was removed, `pending` our subscription
+  /// request is unanswered, `items` its groups.
+  rosterItem,
+
+  /// `jid` asks to see our presence; answer with `approve_subscription`
+  /// or `deny_subscription`. `text` is the request's status message.
+  subscriptionRequest,
+
+  /// `jid` approved our subscription request.
+  subscribed,
+
+  /// `jid` denied our subscription request or cancelled our subscription.
+  unsubscribed,
+
+  /// `jid` stopped seeing our presence.
+  unsubscribe,
+
+  /// The avatar of `jid` (bare) changed (XEP-0153): `text` is the new
+  /// SHA-1 of the photo in hex, or empty when it was removed. Fetch it
+  /// with `get_vcard`.
+  avatarChanged,
+
+  /// Our blocklist gained `items` (also from our other devices).
+  blocked,
+
+  /// `items` left our blocklist; empty `items` means everyone.
+  unblocked,
+
+  /// A message was corrected (XEP-0308): `ref_id` is the id of the
+  /// message replaced, `text` the new body, `id` this message's id.
+  correction,
+
+  /// A message was retracted (XEP-0424): `ref_id` is its id.
+  retraction,
+
+  /// The sender's reactions to message `ref_id` (XEP-0444): `items` holds
+  /// all of them (an empty list removes their reactions).
+  reaction,
+
+  /// Another session signed in with the same account and resource (the
+  /// same device id running twice) and the server closed ours. `text` is
+  /// the server's reason, if any. The session stops instead of taking the
+  /// resource back; `Closed` follows.
+  replaced,
 }

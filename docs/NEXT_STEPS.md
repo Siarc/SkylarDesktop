@@ -1,8 +1,9 @@
-# Skylar Desktop plan (updated 2026-12-07)
+# Skylar Desktop plan (updated 2026-12-08)
 
 ## Where we are
 - Modern UI shell in light and dark (sidebar, chat list, conversation, call stage, link screen, settings).
-- Developer sign-in to the local comm-sdk ejabberd (debug builds, `config/dev.json`). Chats run over XMPP (xmpp-rs / tokio-xmpp 6.0) in plain text, with server acks, delivery receipts, read markers and typing indicators.
+- Phone sign-in: chats between phone-signed-in accounts are end-to-end encrypted over XMPP (xmpp-rs / tokio-xmpp 6.0) in the Skylar envelope, with server acks, delivery receipts, read markers, typing indicators and call signals all inside it.
+- Developer sign-in to the local comm-sdk ejabberd (debug builds, `config/dev.json`): the same chats in plain text, labelled "Not encrypted" in the chat header.
 - LiveKit test calls (`livekit_client` 2.14.0) with dev-signed tokens, not encrypted yet.
 - Tests: `flutter test`, the integration tests against the dev servers (`integration_test/`), and the Rust tests (`cargo test -- --ignored` for the live ones).
 
@@ -19,7 +20,11 @@
   - A rotation sends the new key to everyone over the encrypted chat at the next index. The sender switches with `setKeyIndex` only once everyone has it. Old keys are deleted; indices wrap in LiveKit's 16-slot ring.
   - LiveKit's own ratchet is off (`ratchetWindowSize: 0`). Android must adopt the same scheme and range; today it ratchets in place every 5 min.
 - **AES-256 on Flutter:** `livekit_client` and `webrtc_interface` stay unmodified; we use the public `BaseKeyProvider` constructor and a `KeyProviderOptions` subclass that adds `keySize`. Only `flutter_webrtc`'s native code needs a patch (a fork through `dependency_overrides`, sent upstream), because it never passes a key size to WebRTC. The macOS WebRTC framework already supports 256-bit.
-- **XMPP:** keep xmpp-rs, pinned. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
+- **XMPP:** keep xmpp-rs. Updates follow the CLAUDE.md rule (always carried through to the Dart side).
+- **XMPP core and repositories (decided 2026-12-07):** one Rust XMPP core for desktop, Android and iOS, in a different repository from the encryption core.
+  - The whole xmpp-rs repository is copied into `rust/xmpp-rs` without upstream history, at upstream commit `1710a6f` (tokio-xmpp 6.0.0). `rust/xmpp-rs/SKYLAR_UPSTREAM.md` records the base commit and every Skylar change, so upstream updates can be merged later.
+  - Skylar's XMPP logic lives in `rust/xmpp-rs/skylar-xmpp-core`, with no Flutter code. Each app has a thin binding (flutter_rust_bridge here, UniFFI for mobile).
+  - Each app links both cores into one native library (here `skylar_bridge`; on mobile a small glue crate), to avoid duplicate Rust runtimes and iOS link errors.
 
 - **Where the core lives (decided 2026-12-07):** inside this repo at `rust/skylar_core`, kept standalone so it can move to its own repository unchanged (see its README).
 - **Rotation payload (decided 2026-12-07):** each rotation sends a fresh 32-byte seed; the Rust core derives the LiveKit key from it with HKDF, as Android does today.
@@ -48,13 +53,94 @@ None right now.
 5. Ringing and an incoming-call window, call history, group calls (up to 32).
 6. Prove it with skylar-crypto's known-answer vector and a real desktop↔Android call.
 
-### 3. XMPP layer (xmpp-rs)
-1. Answer server queries (ping, disco#info, caps), add timeouts on every request, add reconnect jitter, stop on a wrong password.
-2. Roster and the per-device presence map (contacts never show online today).
-3. Carbons, then message history (MAM) with duplicate removal.
-4. Group chats: occupants, rejoin after reconnect, admin lists.
-5. File upload (encrypted first) and avatars.
-6. Move receipts, typing, corrections and replies into the encrypted envelope.
+### 3. XMPP layer (`skylar-xmpp-core`)
+All of this goes into `rust/xmpp-rs/skylar-xmpp-core`, so Android and iOS get it too. Changes to upstream xmpp-rs crates are recorded in `rust/xmpp-rs/SKYLAR_UPSTREAM.md`.
+
+Done so far: sign-in, automatic reconnect and XEP-0198 resumption with server acks, basic presence, 1:1 text with receipts (0184), read markers (0333) and typing (0085), call signals, ping (0199).
+
+**3a. Foundations (done 2026-12-08)**
+1. ~~Answer every incoming request from the server~~ Done: ping, disco#info (identity client/pc and the features the session supports), `service-unavailable` for anything else, through an IQ router that later features (roster, carbons, MAM, MUC, upload) plug into as modules.
+2. ~~A general request/reply API with a timeout on every request~~ Done: `send_iq` with a 15 s default timeout (configurable), typed errors (timeout, stanza error, closed, invalid); ping uses it.
+3. ~~Detect a wrong or revoked password at any time~~ Done: an `AuthFailed` event with the reason, on the first sign-in or any later reconnect, and the retry loop stops (upstream #163 solved in the core with our own reconnect loop, plus one small recorded upstream fix). The app shows `XmppAuthFailed`.
+4. ~~Reconnect jitter, "reconnect now", "connection unstable"~~ Done: exponential backoff with jitter (1 s up to 60 s), `reconnect_now()` called on OS network changes (connectivity_plus on macOS, Windows, Linux), `Unstable`/`Stable` events (acks or replies 10 s late, or 3 drops in 2 minutes). Shown in the sidebar and the dev panel.
+5. ~~Re-send unacked messages, keep them across restarts~~ Done: stable ids, re-send after a fresh session, receivers drop duplicates by id. The core exposes the outbox and accepts a restored one. Debug builds keep it in a file in the app support directory; release builds keep it in memory only until the envelope and the encrypted database exist (phase 4).
+6. ~~Pinned server certificate, and direct TLS~~ Done: optional SPKI SHA-256 pins (`SKYLAR_XMPP_TLS_PINS`) and direct TLS on 5223 (`SKYLAR_XMPP_DIRECT_TLS`). Pins check the leaf certificate only.
+
+Left from 3a: checking the native build on Windows and Linux. (The `<conflict/>` stream error is handled since 3h: the replaced session reports `Replaced` and stops.) The dev server offers no STARTTLS on 5222, so STARTTLS with pins is only tested up to that point.
+
+**3b. Encrypted envelope (done 2026-12-08)**
+
+Design in `docs/E2EE_ENVELOPE.md`: the envelope in the Rust core, the bridge calls and `E2eeService` in the app, now on the wire.
+
+7. ~~Send and receive custom payloads in general~~ Done: `send_payload` sends one namespaced XML element (parsed and checked, core namespaces refused, 60 kB limit) to a bare or full JID with optional XEP-0334 store hints, and now an optional fixed fallback body and XEP-0380 EME element (`PayloadOptions.fallback_body`, `encryption_name`). A message carrying a registered payload never also becomes a plain chat message.
+8. ~~Chats, receipts, markers, typing and call signals inside the envelope~~ Done: `E2eeMessenger` (one per phone-signed-in account) registers `urn:skylar:e2ee:0`, encrypts with `encryptForUser` and sends `<skylar-enc>` to the peer's bare JID (design section 2), and decrypts every incoming envelope exactly once (deduplicated by stanza id, the core drops replays), replaying results to late listeners. `XmppChatRepository` routes the content: `text` (with `replyTo` stored), `receipt`, `displayed`, `typing`; `correction` updates the text ("edited"); `reaction` is received and ignored for now. Envelopes that fail show "Couldn't decrypt this message" and are logged (kind and device only). A changed safety number shows a banner in the chat and pauses sending until the user accepts (`trustNewIdentity`). No plaintext fallback: a message that can't be encrypted (no devices, no keys) shows as failed with the reason; plain-text stanzas arriving at an encrypted account are ignored. Call invite/accept/decline/cancel/hang-up go as `call` content (`EncryptedCallSignalChannel`); the plain `urn:skylar:call:0` path is only for the developer sign-in. Copies from our own other devices show as outgoing, which today only happens for notes to self (no carbons yet).
+   - ~~The keydir client as `PeerKeySource`; `E2eeService` the only owner of the DeviceKeys blob~~ Done (2026-12-08): `KeyDirectoryPeerKeySource`, `DeviceKeyMaintainer` (publish, rotate, refill one-time keys below 20 with batches of 100), `e2eeServiceProvider` (one service per signed-in account; sign-out clears its store).
+   - Tests: `test/xmpp_chat_e2ee_test.dart` (the repository and call channel through the real Rust core and an in-memory server), `integration_test/e2ee_keydir_test.dart` (the real key directory) and `integration_test/e2ee_chat_test.dart` (two fresh phone accounts chatting over ejabberd: text, receipt, read marker and reply, with no plaintext on the wire).
+
+Left from 3b: own other devices only see what they send through carbons (13); history from MAM (14); sending corrections, replies and reactions from the UI and showing reactions (3e); splitting envelopes larger than the 60 kB payload limit; safety-number display and verification; call seeds inside `call_inv` / `call_acc` (phase 2, now unblocked).
+
+**3c. Contacts and presence (protocol done 2026-12-08)**
+
+9. ~~Roster~~ Done in the core: fetched after every fresh sign-in (with roster versioning when offered; `RosterLoaded`), pushes from our own account only (`RosterItem`), add/update/remove, subscribe/unsubscribe, approve/deny, and `SubscriptionRequest`/`Subscribed`/`Unsubscribed`/`Unsubscribe` events.
+10. ~~Presence per device, status text, last seen~~ Done: `Presence` events per resource with `show`, status text (`text`) and priority; `set_presence`; XEP-0012 `last_activity`.
+11. ~~Avatars and profiles~~ Done with vCard-temp (0054) and XEP-0153 avatar hashes in presence (`AvatarChanged`); `get_vcard`/`set_vcard` keep the vCard fields we do not edit. Chosen over XEP-0084 because the server's vCard support puts the avatar hash into our presence, so contacts learn about a new avatar without PEP notifications (+notify caps, per-node access models), and one request gets or sets name and photo together. Moving to XEP-0084 later only changes the core's `vcard` module.
+12. ~~Blocking (0191)~~ Done: `blocklist`, `block`, `unblock`, and `Blocked`/`Unblocked` pushes from all our devices.
+
+**3c app (done 2026-12-08, phone sign-in only)**: `lib/features/contacts/`.
+- `ContactsController` (Riverpod) fed by roster, presence, subscription, avatar and blocklist events; presence per device, "last seen" live when the last device leaves or from XEP-0012 when a chat or contact tile opens.
+- Contacts tab (sidebar, with a badge for requests): search, add by phone number (normalized like sign-in, `POST /v2/contacts/lookup` through `AccountController.lookupContacts`, 429 shown with the wait), then roster add + subscribe; "not on Skylar" otherwise. Incoming requests with Accept (approve + subscribe back) / Decline; a request from someone we added is approved at once. Remove, block and unblock from a contact's menu or the chat header.
+- Chats take title, photo, presence dot and last seen from contacts; tapping a contact opens its chat. Phone sign-in no longer seeds the dev contacts as chats; the developer password sign-in still does (and has no contacts feature).
+- Settings → Profile: own name and photo (file_selector, cropped and re-encoded to JPEG under 48 KiB with `image`) via `setVcard`. Others' profiles via `getVcard` after the roster loads, on `AvatarChanged`, and throttled (3 s) on presence updates, since a profile change re-sends presence. Memory cache only.
+- Own presence: available while the window is in front, away (and CSI inactive) when hidden or after 5 minutes without input.
+- Settings → Blocked contacts; messages from blocked contacts are dropped by the chat repository and hidden in the conversation.
+- English and Arabic strings. Tests: `test/contacts_controller_test.dart`, `test/contacts_screens_test.dart`, lookup in `test/skylar_server_client_test.dart`, blocking in `test/xmpp_chat_repository_test.dart`; `integration_test/contacts_test.dart` (two fresh phone accounts over the dev server).
+
+Left for 3c (app): run `integration_test/contacts_test.dart` against the dev server (written, not yet run); persist profiles and last seen with the local database (phase 4); rename contacts (roster name) in the UI; address-book import; show per-device presence details; the chat list's free-text "New chat" (JID) dialog is still there for the developer sign-in.
+
+**3d. Multi-device and history (protocol done 2026-12-08)**
+
+13. ~~Carbons (0280)~~ Done: enabled after every fresh sign-in; copies are accepted only from our own bare JID (forged ones dropped) and marked `carbon` and `outgoing` (with `to`), custom payloads included.
+14. ~~MAM with paging, catch-up, stanza ids~~ Done: `mam_query` (RSM `after`/`before`, newest page with `before: ""`) and `catch_up(after_id, limit)`; archive results come back in the page, not as live events. Every message event carries `stanza_id` (only when stamped by our own server), `origin_id` and the delay `timestamp_ms`.
+15. ~~Client state indication (0352)~~ Done: `set_client_active`, kept across reconnects and re-sent after resumption (small upstream change to send CSI nonzas, recorded in `SKYLAR_UPSTREAM.md`).
+
+Left for 3d (app): store the last `stanza_id` and call `catch_up` after a fresh session, deduplicate by stanza id, show sent carbons in the chat, page older history when scrolling up. (`set_client_active` from the app lifecycle is done with 3c own presence.) Envelope consumers must handle `carbon`/`outgoing` payloads (our own messages from other devices).
+
+**3e. Message features (protocol done 2026-12-08, plain XMPP)**
+
+16. ~~Corrections (0308), retraction (0424), replies (0461), reactions (0444)~~ Done as plain XMPP for the dev path: `send_correction`, `send_retraction`, `send_reply` (with a fallback quote that receivers strip), `send_reaction`, and `Correction`, `Retraction`, `Reaction` events (replies are `Message` events with `ref_id`/`ref_jid`). Encrypted chats will carry the same through the envelope's content types (3b-8).
+
+Left for 3e (app): edit, delete, reply and react actions in the conversation pane, and applying the events to stored messages.
+
+**3f. Group chats (XEP-0045)**
+
+17. Join and leave, and rejoin after a reconnect.
+18. Group history through MAM.
+19. Members and admins (`muc#admin`; xmpp-parsers has no types for it yet, so we add them).
+20. Room creation and settings, invites, bookmarks (0402).
+
+**3g. Files and discovery (protocol done 2026-12-08)**
+
+21. ~~HTTP upload (0363) slots~~ Done in the core: the upload service is found through disco (server, then its items) and cached; `request_upload_slot` checks the size limit and returns the PUT URL, headers and GET URL. The PUT itself is left to the app: the file is encrypted there first, Dart's HTTP stack streams large files with progress and cancellation, and the core stays free of an HTTP client.
+22. ~~Service discovery and caps~~ Done: `disco_info`/`disco_items` queries; XEP-0115 caps in our presence, with our disco#info (also on the caps node) listing exactly what the session supports.
+
+22b. ~~Attachments (app)~~ Done 2026-12-08 ([E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md)): skylar-crypto's chunked attachment format in the Rust core (64 KiB AES-256-GCM chunks, matches the spec's vectors), streamed file to file through the bridge; the app checks the upload limit, PUTs the ciphertext under a random name with progress and cancel, and sends a `file` content (link, key, digest, name, size, small preview) in the envelope. Small images download on their own, other files on tap; digest checked, decrypted into the cache. Attach button, drag and drop, image previews, file rows with progress, failure and retry, open and save as. Verified on macOS against the dev server (`integration_test/attachments_test.dart`).
+
+Left for 3g: the dev ejabberd's `mod_http_upload` hands out URLs on an address clients can't reach (`put_url` should be `http://192.168.60.52:5280/upload`); HTTPS for the upload service; persisting chats and attachments; resumable transfers.
+
+**3h. Testing (fault tests and fixtures done 2026-12-08)**
+
+23. ~~Network-fault tests~~ Done: a throwaway ejabberd 26.09 (docker compose, own network, port 15222, accounts with random passwords) and an in-process TCP fault proxy (cut, blackhole, silent drop, refuse, latency) in `rust/xmpp-rs/skylar-xmpp-core/tests/fault/`. Five scenarios (cut mid-stream, blackhole past the ack timeout, server restart, network change, both sides at once) send numbered messages A→B; all pass with every message delivered exactly once (deduplicated by origin id), every receipt back and nothing failed. They found and fixed: no reconnect after a server restart (xmpp-parsers rejected ejabberd's `<failed/>` without `h`), slow detection of a blackholed link (now a ping probe once acks lag, about 15 s), `reconnect_now` not restarting a pending attempt (80 s → 6 s). Plus the `<conflict/>` gap from 3a: `Replaced` event, carried through the bridge to `XmppReplaced` in the Dart controller (state and log). How to run and results: `tests/fault/README.md`.
+24. ~~Recorded stanza fixtures~~ Done: 12 real ejabberd stanzas (chat with stanza id, receipt, marker, typing, sent and received carbons, roster push, MAM result and fin, error bounce, IQ error, own-device presence) in `tests/fixtures/stanzas/`, checked offline by `src/fixture_tests.rs`; a capture test against the fault server refreshes them (README there).
+
+Left for 3h:
+- **Android parity suite** (needs the Android app, not built yet): the same scenarios and stanzas run against the Android app's XMPP layer, so both clients agree on the wire. It needs: (1) the Android app connecting to a test server we control (the fault ejabberd, or a copy) with a configurable host and port, plain TCP or a test CA; (2) a way to drive it from a test (an instrumented test or a debug-only command channel: sign in, send N numbered messages, report received ids, receipts and connection events); (3) the same fault proxy between the phone (emulator) and the server; (4) desktop↔Android pairs for every scenario, in both directions, checking ids, receipts, markers, carbons and MAM catch-up across the two implementations, and the envelope (`urn:skylar:e2ee:0`) once Android sends it; (5) fixtures captured from the Android client's own stanzas, parsed by the core's tests (and ours by Android's), to catch encoding differences.
+- The app side of reliability: persist the last stanza id and call `catch_up` after a fresh session (3d); the fault tests do this in the test harness today.
+- Fault runs over TLS and on Windows and Linux.
+
+**Later, outside the desktop app**
+
+25. Mobile: push registration (0357), UniFFI bindings, Android `.so` and iOS xcframework.
+26. Web: a WebSocket transport (tokio-xmpp has none), only if Flutter web ever needs this core.
 
 ### 4. Desktop security and storage (needs phase 1)
 - OS key storage (Keychain, DPAPI, Secret Service with a fallback).
@@ -73,8 +159,14 @@ QR linking where the phone signs the device list, history transfer, a device pas
 - **Rust core started** (`rust/skylar_core`): primitives (SHA-256, HMAC, HKDF, AES-256-GCM, X25519, Ed25519) match skylar-crypto's v1 BouncyCastle vectors; the call key schedule matches its known answers (the same ones Android checks). Key material is zeroized.
 - **Call encryption on**: `flutter_webrtc` 1.7.0 vendored and patched (`packages/flutter_webrtc/SKYLAR_PATCH.md`), `livekit_client` 2.15.0, key provider with HKDF and 256-bit keys, VP8 and Opus without RED, identities `"<bare JID>#<hex>"`, unencrypted remote tracks refused. Verified on macOS (encrypted end-to-end test). Windows and Linux refuse 256-bit and fail closed until LiveKit's libwebrtc supports the key size.
 - **Seeds are still dev seeds** (`dev_call_seeds.dart`, debug builds only, not secure). Real seeds need call invite/accept signalling over XMPP inside the Skylar envelope, and rotation every 30–60 s.
+- **Phase 1, first part done** (`rust/skylar_core/src/v2`): ML-KEM-768 and ML-DSA-65 (libcrux), device keys with rotating signed and last-resort prekeys, signed bundles with a pinned signing key, one-time prekey batches signed through a Merkle root, PQXDH v2 signed by the initiator, and the Double Ratchet v2 with a post-quantum step every 50 messages or 24 h. Apps use `Device` and `Session`. Checked against every v2 reference vector byte for byte, plus end-to-end Rust↔Rust conversations (restarts, loss, reordering, duplicates, tampering, replay, rotation). Working with the C++ engine is not a goal for now (decided 2026-12-07).
+- **XMPP core extracted** (`rust/xmpp-rs/skylar-xmpp-core`): xmpp-rs copied in at upstream `1710a6f`, our XMPP logic moved out of the Flutter bridge into a shared crate with its own unit tests. The Dart API is unchanged.
 - **Audit done**, findings fixed: key providers disposed after calls, join/leave races, offline messages lost before the chat screen opened, failed messages shown as read, error bounces shown as chats, dev secret compiled out of release builds.
 
+- **1:1 calls like a phone** (2026-12-07): voice or video call from a chat, ringing over XMPP (`urn:skylar:call:0`, signals modelled on Android's `call_inv` / `call_acc`), an incoming-call card (decline, answer with voice, answer with video), the camera switchable during any call, a fresh random room per call (`call-` + 32 hex), and a call history in the Calls tab (in memory until the local database exists). Not yet: ringtone and OS notification, group calls, seeds in the signals (needs the envelope), carbons so the caller's other devices see the call.
+
+- **Encrypted envelope, crypto side** (2026-12-08): one XMPP message per chat message for all of the peer's devices and the sender's own other devices. The content is padded and encrypted once; each device gets the key through its own v2 session, with a key commitment and a binding to the sender, conversation and recipient list. Up to 1,000 recipient devices, so group messages fan out per device with the same sessions. Session records keep 3 sessions per peer device, so simultaneous starts and reinstalls converge; a changed signing key is reported as "safety number changed". Bridge: `start_session`, `encrypt_envelope`, `envelope_info`, `decrypt_envelope`, `verify_peer_bundle`, `session_record_info`. App: `E2eeService` with typed content (`E2eeContent`), a `PeerKeySource` interface for the keydir client, and state in a debug-only file (memory in release). Tested in the core (tampering of every byte, wrong recipient, replay, missing session or bundle, devices added and removed, races, reinstalls, restarts, a 40-device fan-out), in the bridge, and in Dart through the real Rust library.
+
 ## Next up
-1. Phase 1: the rest of the primitives (ML-KEM-768, ML-DSA-65), then identity and bundles, PQXDH and the Double Ratchet.
+1. Carbons (13) and MAM (14) for the encrypted chats, then sealed sender, attachments, safety-number display, and the OS key store (phase 4) for keys and sessions.
 2. Phase 2: call invite/accept with real seeds and the 30–60 s rotation; raise the Windows/Linux key size with LiveKit.

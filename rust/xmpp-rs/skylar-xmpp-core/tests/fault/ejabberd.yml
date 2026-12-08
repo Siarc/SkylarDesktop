@@ -1,0 +1,72 @@
+# Minimal ejabberd for the fault tests: c2s on 5222 with plain TCP allowed
+# (test only), stream management with resumption, MAM, carbons, offline
+# storage. Stream management, MAM and offline limits match the dev server's
+# template; the c2s shaper is off so the suite runs fast.
+
+hosts:
+  - localhost
+
+loglevel: info
+
+certfiles:
+  - /opt/ejabberd/conf/server.pem
+
+listen:
+  -
+    port: 5222
+    ip: "::"
+    module: ejabberd_c2s
+    max_stanza_size: 262144
+    access: c2s
+    # Plain TCP for the test client (XmppConfig::allow_plaintext). Never in
+    # production.
+    starttls_required: false
+  -
+    port: "unix:../sockets/ctl_over_http.sock"
+    module: ejabberd_http
+    unix_socket:
+      mode: '0600'
+    request_handlers:
+      /ctl: ejabberd_ctl
+
+acl:
+  local:
+    user_regexp: ""
+
+access_rules:
+  local:
+    allow: local
+  c2s:
+    allow: all
+
+api_permissions:
+  "console commands":
+    from: ejabberd_ctl
+    who: all
+    what: "*"
+
+shaper_rules:
+  max_user_sessions: 10
+  max_user_offline_messages: 20000
+
+modules:
+  mod_blocking: {}
+  mod_caps: {}
+  mod_carboncopy: {}
+  mod_client_state: {}
+  mod_disco: {}
+  mod_last: {}
+  mod_mam:
+    default: always
+    request_activates_archiving: false
+  mod_offline:
+    access_max_user_messages: max_user_offline_messages
+  mod_ping: {}
+  mod_privacy: {}
+  mod_roster:
+    versioning: true
+  mod_stream_mgmt:
+    resume_timeout: 600
+    max_ack_queue: 5000
+    resend_on_timeout: true
+  mod_vcard: {}
