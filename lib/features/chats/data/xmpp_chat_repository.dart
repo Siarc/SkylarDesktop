@@ -201,6 +201,19 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.online:
       case XmppEventKind.connectFailed:
       case XmppEventKind.closed:
+      // Not shown in chats yet (phase 3c/3e UI).
+      case XmppEventKind.rosterLoaded:
+      case XmppEventKind.rosterItem:
+      case XmppEventKind.subscriptionRequest:
+      case XmppEventKind.subscribed:
+      case XmppEventKind.unsubscribed:
+      case XmppEventKind.unsubscribe:
+      case XmppEventKind.avatarChanged:
+      case XmppEventKind.blocked:
+      case XmppEventKind.unblocked:
+      case XmppEventKind.correction:
+      case XmppEventKind.retraction:
+      case XmppEventKind.reaction:
         break;
     }
   }

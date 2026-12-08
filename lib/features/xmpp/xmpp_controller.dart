@@ -265,6 +265,104 @@ class XmppController extends Notifier<XmppState>
     if (_payloadNamespaces.add(ns)) _client?.registerPayloadNamespace(ns);
   }
 
+  // --- Contacts, presence, profiles, blocking, archive, discovery ---------
+  // Pass-throughs to the current session; each throws a [StateError] when
+  // not connected. Events (roster pushes, subscription requests, avatar
+  // changes, blocklist pushes) arrive on [events].
+
+  List<RosterItem> roster() => _client?.roster() ?? const [];
+
+  Future<void> setRosterItem(
+    String jid, {
+    String? name,
+    List<String> groups = const [],
+  }) => _connected().setRosterItem(jid, name: name, groups: groups);
+
+  Future<void> removeRosterItem(String jid) =>
+      _connected().removeRosterItem(jid);
+
+  void subscribe(String jid) => _connected().subscribe(jid);
+
+  void unsubscribe(String jid) => _connected().unsubscribe(jid);
+
+  void approveSubscription(String jid) => _connected().approveSubscription(jid);
+
+  void denySubscription(String jid) => _connected().denySubscription(jid);
+
+  void setPresence(PresenceShow show, {String? status, int priority = 0}) =>
+      _connected().setPresence(show, status: status, priority: priority);
+
+  /// XEP-0352 client state. Remembered and applied to every later session.
+  void setClientActive(bool active) {
+    _clientActive = active;
+    _client?.setClientActive(active);
+  }
+
+  bool _clientActive = true;
+
+  Future<LastActivity> lastActivity(String jid) =>
+      _connected().lastActivity(jid);
+
+  Future<VCard> getVcard([String? jid]) => _connected().getVcard(jid);
+
+  Future<void> setVcard(VCard card) => _connected().setVcard(card);
+
+  Future<List<String>> blocklist() => _connected().blocklist();
+
+  Future<void> block(List<String> jids) => _connected().block(jids);
+
+  Future<void> unblock(List<String> jids) => _connected().unblock(jids);
+
+  Future<MamPage> mamQuery(MamQuery query) => _connected().mamQuery(query);
+
+  Future<MamPage> catchUp({String? afterId, int limit = 0}) =>
+      _connected().catchUp(afterId: afterId, limit: limit);
+
+  String sendCorrection({
+    required String to,
+    required String replaces,
+    required String body,
+  }) => _connected().sendCorrection(to: to, replaces: replaces, body: body);
+
+  String sendRetraction({required String to, required String target}) =>
+      _connected().sendRetraction(to: to, target: target);
+
+  String sendReply({
+    required String to,
+    required String body,
+    required String replyTo,
+    String? replyToJid,
+  }) => _connected().sendReply(
+    to: to,
+    body: body,
+    replyTo: replyTo,
+    replyToJid: replyToJid,
+  );
+
+  String sendReaction({
+    required String to,
+    required String target,
+    required List<String> emojis,
+  }) => _connected().sendReaction(to: to, target: target, emojis: emojis);
+
+  Future<DiscoInfo> discoInfo({String? jid, String? node}) =>
+      _connected().discoInfo(jid: jid, node: node);
+
+  Future<List<DiscoItem>> discoItems({String? jid, String? node}) =>
+      _connected().discoItems(jid: jid, node: node);
+
+  Future<UploadService?> uploadService() => _connected().uploadService();
+
+  Future<UploadSlot> requestUploadSlot({
+    required String filename,
+    required int size,
+    String? contentType,
+  }) => _connected().requestUploadSlot(
+    filename: filename,
+    size: size,
+    contentType: contentType,
+  );
+
   XmppLog get _log => ref.read(xmppLogProvider.notifier);
 
   /// Signs in to the dev server from [DevConfig]. Completes with the bound
@@ -332,6 +430,7 @@ class XmppController extends Notifier<XmppState>
       client.restoreOutbox(saved);
       _log.add('Restored ${saved.length} unsent message(s)');
     }
+    if (!_clientActive) client.setClientActive(false);
 
     _sub = client.events().listen(
       (event) => _onEvent(account, event, first),
@@ -480,6 +579,28 @@ class XmppController extends Notifier<XmppState>
         _log.add('Call signal from ${e.jid}');
       case XmppEventKind.payload:
         _log.add('Payload ${e.namespace} from ${e.jid}');
+      case XmppEventKind.rosterLoaded:
+        _log.add('Roster: ${_client?.roster().length ?? 0} contact(s)');
+      case XmppEventKind.subscriptionRequest:
+        _log.add('${e.jid} asks to see our presence');
+      case XmppEventKind.subscribed:
+        _log.add('${e.jid} accepted our subscription');
+      case XmppEventKind.unsubscribed:
+        _log.add('${e.jid} refused or cancelled our subscription');
+      case XmppEventKind.blocked:
+        _log.add('Blocked ${e.items.join(', ')}');
+      case XmppEventKind.unblocked:
+        _log.add(
+          e.items.isEmpty
+              ? 'Unblocked everyone'
+              : 'Unblocked ${e.items.join(', ')}',
+        );
+      case XmppEventKind.rosterItem:
+      case XmppEventKind.unsubscribe:
+      case XmppEventKind.avatarChanged:
+      case XmppEventKind.correction:
+      case XmppEventKind.retraction:
+      case XmppEventKind.reaction:
       case XmppEventKind.acked:
       case XmppEventKind.delivered:
       case XmppEventKind.displayed:

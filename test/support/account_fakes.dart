@@ -11,6 +11,8 @@ import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/src/rust/api/xmpp.dart' as rust;
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
+import 'xmpp_feature_stubs.dart';
+
 const testDeviceId = 'desktop-0123456789ab';
 const testJid = '8801712345678@localhost';
 const testPhone = '+8801712345678';
@@ -314,7 +316,7 @@ class FakeDeviceKeys implements DeviceKeys {
 
 /// An XMPP client that comes online at once, unless its token is in
 /// [rejectedTokens].
-class FakeXmppClient implements XmppClient {
+class FakeXmppClient with XmppFeatureStubs implements XmppClient {
   FakeXmppClient(this.config, this.rejectedTokens);
 
   final XmppConfig config;
