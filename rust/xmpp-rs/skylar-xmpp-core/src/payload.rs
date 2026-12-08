@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use tokio_xmpp::jid::Jid;
 use tokio_xmpp::minidom::Element;
-use tokio_xmpp::parsers::message::{Id, Message, MessageType};
+use tokio_xmpp::parsers::message::{Id, Lang, Message, MessageType};
 
 /// XEP-0334 namespace.
 pub(crate) const HINTS: &str = "urn:xmpp:hints";
@@ -68,14 +68,29 @@ impl StoreHint {
     }
 }
 
+/// XEP-0380 namespace.
+pub(crate) const EME: &str = "urn:xmpp:eme:0";
+
+/// Longest fallback body and encryption name accepted.
+const MAX_FALLBACK_BYTES: usize = 1024;
+
 /// How to send a custom payload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayloadOptions {
     pub store_hint: StoreHint,
     /// Keep the message in the outbox until the server acknowledges it, and
     /// re-send it after a fresh session or an app restart. Off for
     /// time-critical signals that are useless when late.
     pub outbox: bool,
+    /// A plain `<body>` for clients that don't understand the payload, e.g.
+    /// "This message is end-to-end encrypted." for the encrypted envelope.
+    /// It must say nothing about the content. Receivers that registered the
+    /// payload's namespace never see it as a message.
+    pub fallback_body: Option<String>,
+    /// Adds `<encryption xmlns="urn:xmpp:eme:0" namespace="<payload ns>"
+    /// name="<this>"/>` (XEP-0380), telling other clients the payload is an
+    /// encrypted message.
+    pub encryption_name: Option<String>,
 }
 
 impl Default for PayloadOptions {
@@ -83,7 +98,23 @@ impl Default for PayloadOptions {
         Self {
             store_hint: StoreHint::None,
             outbox: true,
+            fallback_body: None,
+            encryption_name: None,
         }
+    }
+}
+
+impl PayloadOptions {
+    /// Checks the fallback body and encryption name.
+    pub(crate) fn check(&self) -> Result<(), String> {
+        for (what, value) in [("fallback body", &self.fallback_body), ("encryption name", &self.encryption_name)] {
+            if let Some(v) = value {
+                if v.trim().is_empty() || v.len() > MAX_FALLBACK_BYTES {
+                    return Err(format!("the {what} must be 1 to {MAX_FALLBACK_BYTES} bytes"));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -129,16 +160,29 @@ pub(crate) fn parse_payload(xml: &str) -> Result<Element, String> {
     Ok(element)
 }
 
-/// A body-less chat message carrying `payload`. Its XEP-0359 origin id
-/// equals the message id, so a re-sent copy can be recognised.
-pub(crate) fn payload_message(id: String, to: Jid, payload: Element, hint: StoreHint) -> Message {
+/// A chat message carrying `payload`, plus the EME element and fallback
+/// body when `options` ask for them (body-less otherwise). Its XEP-0359
+/// origin id equals the message id, so a re-sent copy can be recognised.
+pub(crate) fn payload_message(id: String, to: Jid, payload: Element, options: &PayloadOptions) -> Message {
     let mut message = Message::new_with_type(MessageType::Chat, Some(to));
     message.id = Some(Id(id.clone()));
+    let ns = payload.ns();
     message.payloads.push(payload);
-    if let Some(hint) = hint.element() {
+    if let Some(name) = &options.encryption_name {
+        message.payloads.push(
+            Element::builder("encryption", EME)
+                .attr("namespace".try_into().expect("valid XML name"), ns)
+                .attr("name".try_into().expect("valid XML name"), name.as_str())
+                .build(),
+        );
+    }
+    if let Some(hint) = options.store_hint.element() {
         message.payloads.push(hint);
     }
     message.payloads.push(crate::message::origin_id(&id));
+    if let Some(body) = &options.fallback_body {
+        message.bodies.insert(Lang(String::new()), body.clone());
+    }
     message
 }
 
@@ -206,7 +250,7 @@ mod tests {
     #[test]
     fn message_carries_payload_hint_and_origin_id() {
         let payload = parse_payload(r#"<env xmlns="urn:skylar:e2ee">x</env>"#).unwrap();
-        let m = payload_message("m1".into(), Jid::new("bob@localhost").unwrap(), payload, StoreHint::Store);
+        let m = payload_message("m1".into(), Jid::new("bob@localhost").unwrap(), payload, &PayloadOptions { store_hint: StoreHint::Store, ..PayloadOptions::default() });
         assert_eq!(m.type_, MessageType::Chat);
         assert!(m.bodies.is_empty());
         assert_eq!(m.id.as_ref().unwrap().0, "m1");
@@ -216,7 +260,7 @@ mod tests {
         assert_eq!(origin.attr("id"), Some("m1"));
 
         let payload = parse_payload(r#"<env xmlns="urn:skylar:e2ee">x</env>"#).unwrap();
-        let m = payload_message("m2".into(), Jid::new("bob@localhost/phone").unwrap(), payload, StoreHint::None);
+        let m = payload_message("m2".into(), Jid::new("bob@localhost/phone").unwrap(), payload, &PayloadOptions::default());
         assert!(!m.payloads.iter().any(|p| p.ns() == HINTS));
         assert_eq!(m.to.unwrap().to_string(), "bob@localhost/phone");
     }

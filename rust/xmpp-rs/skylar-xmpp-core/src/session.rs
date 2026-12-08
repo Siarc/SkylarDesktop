@@ -110,7 +110,8 @@ impl XmppSession {
 
     /// Sends a custom payload: `xml` is one element in the app's own
     /// namespace (e.g. `<env xmlns="urn:skylar:e2ee">…</env>`), carried in a
-    /// body-less chat message to a bare or full JID. Returns the message id.
+    /// chat message to a bare or full JID, body-less unless `options` give a
+    /// fallback body. Returns the message id.
     /// Fails before sending if the XML is malformed, has no namespace, uses
     /// a namespace the core manages (receipts, markers, `jabber:client`, …)
     /// or exceeds [`crate::MAX_PAYLOAD_BYTES`]. The receiver gets a `Payload`
@@ -118,6 +119,7 @@ impl XmppSession {
     pub fn send_payload(&self, to: &str, xml: &str, options: PayloadOptions) -> anyhow::Result<String> {
         let to = parse_jid(to)?;
         let payload = parse_payload(xml).map_err(|e| anyhow!(e))?;
+        options.check().map_err(|e| anyhow!(e))?;
         let id = new_message_id();
         self.send(Command::Payload {
             id: id.clone(),
@@ -290,6 +292,11 @@ mod tests {
         assert!(session
             .send_payload("bob@localhost/phone", "<x xmlns='urn:test'/>", PayloadOptions::default())
             .is_ok());
+        let empty_body = PayloadOptions {
+            fallback_body: Some(" ".into()),
+            ..PayloadOptions::default()
+        };
+        assert!(session.send_payload("bob@localhost", "<x xmlns='urn:test'/>", empty_body).is_err());
         assert!(session.register_payload_namespace("urn:xmpp:receipts").is_err());
         assert!(session.register_payload_namespace("urn:skylar:e2ee").is_ok());
     }

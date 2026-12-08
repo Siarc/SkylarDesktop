@@ -239,7 +239,7 @@ impl Worker {
             Command::Close => return Some(Exit::Closed),
             Command::Send { id, to, body } => self.send_outboxed(id.clone(), outgoing_chat(id, to, body)).await,
             Command::Payload { id, to, payload, options } => {
-                let message = payload_message(id.clone(), to, payload, options.store_hint);
+                let message = payload_message(id.clone(), to, payload, &options);
                 if options.outbox {
                     self.send_outboxed(id, message).await;
                 } else {
@@ -1034,6 +1034,8 @@ mod tests {
                 options: PayloadOptions {
                     store_hint: crate::StoreHint::Store,
                     outbox: true,
+                    fallback_body: Some("This message is end-to-end encrypted.".into()),
+                    encryption_name: Some("Skylar".into()),
                 },
             })
             .unwrap();

@@ -9,7 +9,7 @@ use tokio_xmpp::parsers::message::{Id, Lang, Message, MessageType};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::receipts::{Received, Request as ReceiptRequest};
 
-use crate::payload::{payload_message, PayloadRegistry, StoreHint};
+use crate::payload::{payload_message, PayloadOptions, PayloadRegistry};
 use crate::{XmppEvent, XmppEventKind};
 
 pub(crate) const CHAT_MARKERS: &str = "urn:xmpp:chat-markers:0";
@@ -51,7 +51,7 @@ pub(crate) fn outgoing_chat(id: String, to: Jid, body: String) -> Message {
 /// stored offline like any message (the app shows old invites as missed).
 pub(crate) fn call_signal(id: String, to: Jid, payload: String) -> Message {
     let element = Element::builder("call", SKYLAR_CALL).append(payload).build();
-    payload_message(id, to, element, StoreHint::None)
+    payload_message(id, to, element, &PayloadOptions::default())
 }
 
 /// A read marker for message `id`.
@@ -185,8 +185,12 @@ pub(crate) fn handle_message(
     } else {
         Vec::new()
     };
+    // A registered payload owns its message: a body next to it is only the
+    // fallback for other clients (e.g. "This message is end-to-end
+    // encrypted.") and never becomes a chat message or a receipt.
+    let owned_by_payload = !custom.is_empty();
     let has_body = is_chat && !m.bodies.is_empty();
-    let first = if has_body || !custom.is_empty() {
+    let first = if has_body || owned_by_payload {
         first_copy()
     } else {
         true
@@ -214,7 +218,9 @@ pub(crate) fn handle_message(
     let receipt_requested = matches!(m.extract_payload::<ReceiptRequest>(), Ok(Some(_)));
     let chat_state = m.extract_payload::<ChatState>().ok().flatten();
 
-    if let (true, Some((_, body))) = (is_chat, m.get_best_body_cloned(vec![])) {
+    if owned_by_payload {
+        // Nothing else to report.
+    } else if let (true, Some((_, body))) = (is_chat, m.get_best_body_cloned(vec![])) {
         // A re-sent copy still gets its receipt: the sender may be waiting
         // for it.
         let reply = match (receipt_requested, &from, &id) {
@@ -434,11 +440,52 @@ mod tests {
         let mut registry = PayloadRegistry::default();
         registry.register("urn:skylar:e2ee").unwrap();
         let payload = crate::payload::parse_payload("<env xmlns='urn:skylar:e2ee'>x</env>").unwrap();
-        let m = payload_message("p1".into(), jid("bob@localhost"), payload, StoreHint::Store);
+        let m = payload_message("p1".into(), jid("bob@localhost"), payload, &PayloadOptions::default());
+        assert!(m.bodies.is_empty(), "body-less by default");
         let events = events(&handle_message(from(m, "alice@localhost/desk"), &registry, &mut Dedup::default()));
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, XmppEventKind::Payload);
         assert_eq!(events[0].id.as_deref(), Some("p1"));
+    }
+
+    #[test]
+    fn encrypted_payload_carries_eme_and_fallback_body_but_yields_only_the_payload() {
+        let mut registry = PayloadRegistry::default();
+        registry.register("urn:skylar:e2ee:0").unwrap();
+        let payload = crate::payload::parse_payload("<skylar-enc xmlns='urn:skylar:e2ee:0'>AAEC</skylar-enc>").unwrap();
+        let options = PayloadOptions {
+            store_hint: crate::StoreHint::Store,
+            outbox: true,
+            fallback_body: Some("This message is end-to-end encrypted.".into()),
+            encryption_name: Some("Skylar".into()),
+        };
+        let m = payload_message("p2".into(), jid("bob@localhost"), payload, &options);
+
+        // On the wire: the envelope, EME, the store hint and the fixed body.
+        let el = Element::from(m.clone());
+        let eme = el.get_child("encryption", "urn:xmpp:eme:0").expect("EME element");
+        assert_eq!(eme.attr("namespace"), Some("urn:skylar:e2ee:0"));
+        assert_eq!(eme.attr("name"), Some("Skylar"));
+        assert!(el.get_child("store", "urn:xmpp:hints").is_some());
+        assert_eq!(
+            el.get_child("body", "jabber:client").map(Element::text).as_deref(),
+            Some("This message is end-to-end encrypted.")
+        );
+        assert!(el.get_child("request", "urn:xmpp:receipts").is_none(), "no plaintext receipt request");
+
+        // A receiver that registered the namespace sees only the payload: no
+        // chat message for the fallback body, no receipt.
+        let out = handle_message(from(m.clone(), "alice@localhost/desk"), &registry, &mut Dedup::default());
+        assert!(out.iter().all(|(reply, _)| reply.is_none()));
+        let evs = events(&out);
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0].kind, XmppEventKind::Payload);
+
+        // One that didn't sees the fallback as an ordinary message.
+        let evs = events(&handle(from(m, "alice@localhost/desk")));
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0].kind, XmppEventKind::Message);
+        assert_eq!(evs[0].text.as_deref(), Some("This message is end-to-end encrypted."));
     }
 
     #[test]
