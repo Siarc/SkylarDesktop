@@ -193,17 +193,38 @@ class E2eeMessenger {
   void _onPayload(XmppEvent e) {
     final from = e.jid;
     if (from == null) return;
+    // Our own envelope coming back (this device's message in the archive,
+    // or a copy reflected to us): it holds nothing for this device.
+    if (e.outgoing && from == '$ownUser/${service.ownDevice}') return;
     final id = e.id;
-    if (id != null) {
-      final key = '${from.split('/').first}\u0000$id';
-      if (!_seen.add(key)) return;
-      _seenOrder.add(key);
-      if (_seenOrder.length > maxReplay * 2) {
-        _seen.remove(_seenOrder.removeAt(0));
-      }
+    // The same stanza can arrive more than once: live and again from the
+    // archive after a fresh session (catch-up), or re-sent from the
+    // sender's outbox. Drop repeats here, before decrypting: an envelope
+    // already opened can't be opened again (its one-time keys are gone),
+    // and must not turn into a "couldn't decrypt" placeholder. Keys: the
+    // sender's own id (origin id, else the stanza's id) per sender
+    // account, and our server's archive id.
+    final senderId = e.originId ?? id;
+    final keys = [
+      if (senderId != null) '${from.split('/').first}\u0000$senderId',
+      if (e.stanzaId case final archiveId?) '\u0001$archiveId',
+    ];
+    if (keys.any(_seen.contains)) {
+      // Remember the other key too, for a later copy that only has it.
+      keys.forEach(_remember);
+      return;
     }
+    keys.forEach(_remember);
     // One at a time, in arrival order.
     _chain = _chain.then((_) => _open(from, id, e.text ?? ''));
+  }
+
+  void _remember(String key) {
+    if (!_seen.add(key)) return;
+    _seenOrder.add(key);
+    if (_seenOrder.length > maxReplay * 2) {
+      _seen.remove(_seenOrder.removeAt(0));
+    }
   }
 
   Future<void> _open(String from, String? id, String xml) async {

@@ -1,8 +1,9 @@
 // The chat repository in its end-to-end encrypted mode, through the real
 // Rust core: every device has its own E2eeService and E2eeMessenger, and an
-// in-memory "server" routes payload stanzas between them by bare JID (no
-// carbons, as on the dev server today). Needs a library cargo built in
-// rust/skylar_bridge; skips itself otherwise (see support/rust_e2ee.dart).
+// in-memory "server" routes payload stanzas between them by bare JID, with
+// optional carbons (XEP-0280) and an archive (XEP-0313) per account. Needs
+// a library cargo built in rust/skylar_bridge; skips itself otherwise (see
+// support/rust_e2ee.dart).
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -43,21 +44,52 @@ class Sent {
 }
 
 /// The server: delivers a payload sent to a bare JID to every online device
-/// of that account except the sender.
+/// of that account except the sender. With [carbons], the sender's other
+/// online devices get a sent carbon. Every stanza with the store hint goes
+/// into the archive of both accounts, with an archive id.
 class FakeServer {
+  FakeServer({this.carbons = false});
+
+  final bool carbons;
   final devices = <DeviceTransport>[];
   final stanzas = <Sent>[];
 
+  /// Per account: what [XmppController]'s catch-up would get back.
+  final archives = <String, List<XmppEvent>>{};
+  int _archiveIds = 0;
+
   void deliver(DeviceTransport sender, Sent s) {
-    for (final d in devices) {
-      if (d.user != s.to || identical(d, sender)) continue;
-      d.emit(
-        XmppEventKind.payload,
-        jid: '${sender.user}/${sender.device}',
-        id: s.id,
-        text: s.xml,
-        namespace: EnvelopeXml.namespace,
-      );
+    final from = '${sender.user}/${sender.device}';
+    final archiveId = s.storeHint == StoreHint.store
+        ? 'a${++_archiveIds}'
+        : null;
+    XmppEvent event({bool outgoing = false, bool carbon = false}) => XmppEvent(
+      kind: XmppEventKind.payload,
+      jid: from,
+      to: s.to,
+      id: s.id,
+      originId: s.id,
+      stanzaId: archiveId,
+      text: s.xml,
+      namespace: EnvelopeXml.namespace,
+      outgoing: outgoing,
+      carbon: carbon,
+      resumed: false,
+      available: false,
+    );
+    if (archiveId != null) {
+      (archives[s.to] ??= []).add(event(outgoing: s.to == sender.user));
+      if (s.to != sender.user) {
+        (archives[sender.user] ??= []).add(event(outgoing: true));
+      }
+    }
+    for (final d in List.of(devices)) {
+      if (identical(d, sender)) continue;
+      if (d.user == s.to) {
+        d.add(event());
+      } else if (carbons && d.user == sender.user) {
+        d.add(event(outgoing: true, carbon: true));
+      }
     }
   }
 }
@@ -97,6 +129,8 @@ class DeviceTransport implements XmppChatTransport, XmppPayloadTransport {
       namespace: namespace,
     ),
   );
+
+  void add(XmppEvent e) => _events.add(e);
 
   @override
   Stream<XmppEvent> get events => _events.stream;
@@ -401,7 +435,8 @@ Future<void> main() async {
       final laptop = await Device.create(server, dir, alice, 'laptop');
       extra.add(laptop);
       // Sent to our own account (notes to self): the server delivers it to
-      // our other devices. Copies of messages to others need carbons (3d).
+      // our other devices. Copies of messages to others come as carbons
+      // (see the group below).
       await a.repo.sendText(alice, 'note to self');
       await until(() async => (await laptop.messages(alice)).isNotEmpty);
       final copy = (await laptop.messages(alice)).single;
@@ -497,6 +532,131 @@ Future<void> main() async {
       // No chat message for either.
       expect(await b.messages(alice), isEmpty);
       expect(await a.messages(bob), isEmpty);
+    });
+  });
+
+  group('our other devices (carbons) and catch-up', skip: skip, () {
+    late FakeServer server;
+    late FakeKeyDirectory dir;
+    late Device desk;
+    late Device laptop;
+    late Device b;
+
+    setUp(() async {
+      server = FakeServer(carbons: true);
+      dir = FakeKeyDirectory();
+      desk = await Device.create(server, dir, alice, 'desk');
+      laptop = await Device.create(server, dir, alice, 'laptop');
+      b = await Device.create(server, dir, bob, 'desk');
+    });
+    tearDown(() {
+      for (final d in [desk, laptop, b]) {
+        d.dispose();
+      }
+    });
+
+    /// What the catch-up after a fresh session hands to [d]: [alice]'s
+    /// archive, from the start.
+    void catchUp(Device d) {
+      for (final e in server.archives[alice] ?? const <XmppEvent>[]) {
+        d.transport.add(e);
+      }
+    }
+
+    test('what our other device sends shows as ours in the chat with the '
+        'recipient', () async {
+      await desk.repo.sendText(bob, 'sent from the desk');
+      await until(() async => (await laptop.messages(bob)).isNotEmpty);
+      final copy = (await laptop.messages(bob)).single;
+      expect(copy.outgoing, isTrue);
+      expect(copy.senderJid, alice);
+      expect(copy.text, 'sent from the desk');
+      expect(copy.undecryptable, isFalse);
+      expect(await laptop.messages(alice), isEmpty, reason: 'not from us');
+      expect((await laptop.chat(bob)).unreadCount, 0);
+
+      // Bob's receipt reaches both of our devices; only Bob's counts.
+      await until(
+        () async =>
+            (await desk.messages(bob)).single.status == MessageStatus.delivered,
+        reason: 'receipt at the desk',
+      );
+      await until(
+        () async =>
+            (await laptop.messages(bob)).single.status ==
+            MessageStatus.delivered,
+        reason: 'receipt at the laptop',
+      );
+      // The laptop sent no receipt for our own message.
+      expect(server.stanzas.where((s) => s.from == alice), hasLength(1));
+
+      // Bob answers: both of our devices show it as his.
+      await b.repo.sendText(alice, 'hello both');
+      for (final d in [desk, laptop]) {
+        await until(() async => (await d.messages(bob)).length == 2);
+        final m = (await d.messages(bob)).last;
+        expect(m.outgoing, isFalse);
+        expect(m.senderJid, bob);
+      }
+      // Each of our devices confirms receipt; neither copy of the other's
+      // receipt moves anything.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect((await desk.messages(bob)).first.status, MessageStatus.delivered);
+
+      // The laptop reads it: the desk's unread count clears, Bob's status
+      // for our message is untouched by our own read marker.
+      expect((await desk.chat(bob)).unreadCount, 1);
+      await laptop.repo.markRead(bob);
+      await until(
+        () async => (await desk.chat(bob)).unreadCount == 0,
+        reason: 'read on the laptop',
+      );
+      expect((await desk.messages(bob)).first.status, MessageStatus.delivered);
+      expect((await b.messages(alice)).first.status, isNot(MessageStatus.read));
+
+      // Typing on the laptop is not Bob typing.
+      laptop.repo.setTyping(bob, true);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect((await desk.chat(bob)).typing, isFalse);
+      await until(() async => (await b.chat(alice)).typing);
+    });
+
+    test('our own envelope coming back is ignored, never decrypted', () async {
+      await desk.repo.sendText(bob, 'mine');
+      await until(() async => (await laptop.messages(bob)).isNotEmpty);
+      // The desk's own message, from the archive after a fresh session.
+      catchUp(desk);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(await desk.messages(bob), hasLength(1));
+      expect(await desk.messages(alice), isEmpty);
+      expect(desk.log.where((l) => l.contains('not opened')), isEmpty);
+    });
+
+    test('catch-up brings what arrived while offline, once, with no '
+        "\"couldn't decrypt\" for what was already read", () async {
+      await desk.repo.sendText(bob, 'one');
+      await b.repo.sendText(alice, 'two');
+      await until(() async => (await laptop.messages(bob)).length == 2);
+
+      // The laptop drops off; the conversation goes on.
+      server.devices.remove(laptop.transport);
+      await desk.repo.sendText(bob, 'three');
+      await b.repo.sendText(alice, 'four');
+      await until(() async => (await desk.messages(bob)).length == 4);
+      expect(await laptop.messages(bob), hasLength(2));
+
+      // Back with a fresh session: the archive replays everything, twice
+      // (an overlap with what arrived live is normal).
+      server.devices.add(laptop.transport);
+      catchUp(laptop);
+      catchUp(laptop);
+      await until(() async => (await laptop.messages(bob)).length == 4);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final list = await laptop.messages(bob);
+      expect(list.map((m) => m.text), ['one', 'two', 'three', 'four']);
+      expect(list.map((m) => m.outgoing), [true, false, true, false]);
+      expect(list.where((m) => m.undecryptable), isEmpty);
+      expect(laptop.log.where((l) => l.contains('not opened')), isEmpty);
     });
   });
 }

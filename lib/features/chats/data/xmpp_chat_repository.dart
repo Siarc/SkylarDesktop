@@ -28,10 +28,17 @@ part 'xmpp_chat_attachments.dart';
 ///   XMPP bodies with XEP-0184 receipts, XEP-0333 markers and XEP-0085
 ///   typing. Its chats are labelled unencrypted.
 ///
-/// Dev stage: no message history (MAM), no group chats yet. Chats are the
-/// known dev contacts plus anyone who writes to us; the chat id is the
-/// contact's bare JID. Ticks are real: server ack (XEP-0198), delivery and
-/// read.
+/// Multi-device: what our other devices send arrives as carbons (or, for
+/// envelopes, as our own copies) and shows as our outgoing message in the
+/// chat with the recipient; their receipts, read markers and typing never
+/// count as the contact's. After a fresh session [XmppController] replays
+/// what the archive holds since the last message seen (catch-up); repeats
+/// are dropped by message id.
+///
+/// Dev stage: no older history (scrolling back through MAM), no group
+/// chats yet. Chats are the known dev contacts plus anyone who writes to
+/// us; the chat id is the contact's bare JID. Ticks are real: server ack
+/// (XEP-0198), delivery and read.
 class XmppChatRepository implements ChatRepository {
   XmppChatRepository({
     required this.transport,
@@ -336,17 +343,23 @@ class XmppChatRepository implements ChatRepository {
 
   void _onEvent(XmppEvent e) {
     final from = e.jid == null ? null : _bare(e.jid!);
+    // Sent by our own account: a carbon of what another of our devices
+    // sent, or our own message from the archive. Its chat is the recipient.
+    final ours = e.outgoing || from == selfJid;
     switch (e.kind) {
       case XmppEventKind.message:
-        if (from == null || from == selfJid || _isBlocked(from)) return;
+        if (from == null) return;
         if (encrypted) {
           // Never show unauthenticated plain text in an encrypted account.
-          _log('Ignored an unencrypted message from $from');
+          if (!ours) _log('Ignored an unencrypted message from $from');
           return;
         }
+        if (ours) return _onOwnPlainMessage(e);
+        if (_isBlocked(from)) return;
         // A sender re-sends unacked messages after a fresh session, with the
-        // same id, so the same message can arrive twice.
-        final id = e.id;
+        // same id, and catch-up from the archive repeats what arrived live:
+        // the same message can arrive twice.
+        final id = e.id ?? e.originId;
         if (id != null &&
             (_messages[from]?.any((m) => !m.outgoing && m.id == id) ?? false)) {
           return;
@@ -355,27 +368,38 @@ class XmppChatRepository implements ChatRepository {
         _setTyping(from, false);
         _append(
           Message(
-            id: e.id ?? 'in-${_now().microsecondsSinceEpoch}',
+            id: id ?? 'in-${_now().microsecondsSinceEpoch}',
             chatId: from,
             senderJid: from,
             text: e.text ?? '',
-            sentAt: _now(),
+            sentAt: _sentAt(e),
             outgoing: false,
           ),
         );
       case XmppEventKind.acked:
         _advance(_messageId(e.id), MessageStatus.sent);
       case XmppEventKind.delivered:
-        // Only the recipient's own client can confirm delivery.
-        if (!encrypted) _advance(e.id, MessageStatus.delivered, from: from);
+        // Only the recipient's own client can confirm delivery; our other
+        // device's receipt to the contact says nothing about ours.
+        if (!encrypted && !ours) {
+          _advance(e.id, MessageStatus.delivered, from: from);
+        }
       case XmppEventKind.sendFailed:
         _fail(_messageId(e.id));
       case XmppEventKind.displayed:
-        if (!encrypted && from != null && e.id != null) {
-          _markReadUpTo(from, e.id!);
+        if (encrypted || from == null || e.id == null) return;
+        if (ours) {
+          // Our other device read the contact's messages.
+          final to = e.to;
+          if (to != null) _clearUnread(_bare(to));
+          return;
         }
+        _markReadUpTo(from, e.id!);
       case XmppEventKind.chatState:
-        if (encrypted || from == null || !_chats.containsKey(from)) return;
+        // Our own typing on another device is not the contact's.
+        if (encrypted || ours || from == null || !_chats.containsKey(from)) {
+          return;
+        }
         _setTyping(from, e.text == 'composing');
       case XmppEventKind.presence:
         if (from == null || from == selfJid) return;
@@ -415,6 +439,47 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.retraction:
       case XmppEventKind.reaction:
         break;
+    }
+  }
+
+  /// Plain text: a message our account sent from another device (a sent
+  /// carbon) or from this one (the archive): shown as ours in the chat with
+  /// the recipient, once.
+  void _onOwnPlainMessage(XmppEvent e) {
+    final to = e.to == null ? null : _bare(e.to!);
+    if (to == null || to == selfJid) return;
+    final id = e.id ?? e.originId;
+    if (id != null &&
+        (_messages[to]?.any((m) => m.outgoing && m.id == id) ?? false)) {
+      return;
+    }
+    _ensureChat(to);
+    _append(
+      Message(
+        id: id ?? 'out-${_now().microsecondsSinceEpoch}',
+        chatId: to,
+        senderJid: selfJid,
+        text: e.text ?? '',
+        sentAt: _sentAt(e),
+        outgoing: true,
+      ),
+    );
+  }
+
+  /// When a message was sent: its delay stamp (offline storage, archive,
+  /// carbons), else now.
+  DateTime _sentAt(XmppEvent e) {
+    final ms = e.timestampMs;
+    return ms == null
+        ? _now()
+        : DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+  }
+
+  void _clearUnread(String chatId) {
+    final chat = _chats[chatId];
+    if (chat != null && chat.unreadCount > 0) {
+      _chats[chatId] = chat.copyWith(unreadCount: 0);
+      _notify();
     }
   }
 
@@ -487,15 +552,7 @@ class XmppChatRepository implements ChatRepository {
           _advance(id, MessageStatus.delivered, from: chatId);
         }
       case DisplayedContent(:final upTo):
-        if (m.outgoing) {
-          // Read on another of our devices.
-          final chat = _chats[chatId];
-          if (chat != null && chat.unreadCount > 0) {
-            _chats[chatId] = chat.copyWith(unreadCount: 0);
-            _notify();
-          }
-          return;
-        }
+        if (m.outgoing) return _clearUnread(chatId); // read on another device
         _markReadUpTo(chatId, upTo);
       case TypingContent(:final state):
         if (m.outgoing || !_chats.containsKey(chatId)) return;
