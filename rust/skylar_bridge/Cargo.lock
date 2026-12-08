@@ -2065,9 +2065,15 @@ name = "skylar-xmpp-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
  "futures-util",
  "log",
+ "ring",
+ "rustls-native-certs",
+ "rustls-webpki",
  "tokio",
+ "tokio-rustls",
+ "tokio-util",
  "tokio-xmpp",
 ]
 
