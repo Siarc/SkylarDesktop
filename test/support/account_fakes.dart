@@ -1,0 +1,383 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:skylar_desktop/features/account/application/account_controller.dart';
+import 'package:skylar_desktop/features/account/data/session_store.dart';
+import 'package:skylar_desktop/features/e2ee/data/device_keys.dart';
+import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
+import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
+
+const testDeviceId = 'desktop-0123456789ab';
+const testJid = '8801712345678@localhost';
+const testPhone = '+8801712345678';
+
+DateTime inDays(int days) => DateTime.now().toUtc().add(Duration(days: days));
+
+AccountDevice device(
+  String id, {
+  String name = 'Laptop',
+  String platform = 'macos',
+  bool current = false,
+  DeviceLocation location = const DeviceLocation(
+    kind: DeviceLocationKind.geo,
+    city: 'Dhaka',
+    country: 'Bangladesh',
+    countryCode: 'BD',
+  ),
+}) => AccountDevice(
+  deviceId: id,
+  name: name,
+  platform: platform,
+  os: platform,
+  osVersion: '15.1',
+  appVersion: '1.0.0',
+  createdAt: DateTime.utc(2026, 12, 1),
+  lastActiveAt: DateTime.utc(2026, 12, 1, 10),
+  location: location,
+  current: current,
+);
+
+XmppLogin xmppLogin({
+  String token = 'xmpp-token-1',
+  DateTime? expiresAt,
+  String resource = testDeviceId,
+}) => XmppLogin(
+  jid: testJid,
+  token: token,
+  expiresAt: expiresAt ?? inDays(30),
+  resource: resource,
+);
+
+AccountSession savedSession({
+  DateTime? sessionExpiresAt,
+  XmppLogin? xmpp,
+  String token = 'session-1',
+}) => AccountSession(
+  deviceId: testDeviceId,
+  sessionToken: token,
+  sessionExpiresAt: sessionExpiresAt ?? inDays(90),
+  jid: testJid,
+  phone: testPhone,
+  xmpp: xmpp ?? xmppLogin(),
+  deviceKeys: Uint8List.fromList([7, 7, 7]),
+);
+
+/// Records key directory calls.
+class FakeKeyDirectory implements KeyDirectory {
+  final calls = <String>[];
+  final batches = <OneTimeKeyBatch>[];
+  Uint8List? bundle;
+  Object? failUploads;
+
+  @override
+  Future<KeyPoolRemaining> publishBundle({
+    required String user,
+    required String deviceId,
+    required Uint8List bundle,
+    required DateTime expiresAt,
+  }) async {
+    calls.add('bundle $user/$deviceId');
+    this.bundle = bundle;
+    return const KeyPoolRemaining(x25519: 0, mlKem768: 0);
+  }
+
+  @override
+  Future<KeyPoolRemaining> uploadBatch({
+    required String user,
+    required String deviceId,
+    required OneTimeKeyBatch batch,
+  }) async {
+    if (failUploads case final error?) throw error;
+    calls.add('batch $user/$deviceId ${batch.kind.wireName} ${batch.count}');
+    batches.add(batch);
+    return const KeyPoolRemaining(x25519: 100, mlKem768: 0);
+  }
+
+  @override
+  Future<List<String>> deviceIds(String user) async => [testDeviceId];
+
+  @override
+  Future<FetchedBundle> fetchBundle({
+    required String user,
+    required String deviceId,
+    bool claim = true,
+  }) async => FetchedBundle(
+    bundle: bundle ?? Uint8List(0),
+    oneTimeX25519: null,
+    oneTimeMlKem768: null,
+    remaining: const KeyPoolRemaining(x25519: 0, mlKem768: 0),
+  );
+
+  @override
+  Future<void> deleteDevice({
+    required String user,
+    required String deviceId,
+  }) async => calls.add('delete $user/$deviceId');
+}
+
+/// Scripted server.
+class FakeAccountApi implements AccountApi {
+  final directory = FakeKeyDirectory();
+  final calls = <String>[];
+
+  /// Thrown by the next verify (then cleared).
+  Object? verifyError;
+  Object? requestError;
+
+  /// Session tokens the server refuses.
+  final revoked = <String>{};
+  List<AccountDevice> devicesList = [
+    device(testDeviceId, name: 'This Mac', current: true),
+    device('android-1', name: 'Pixel 8', platform: 'android'),
+  ];
+  int xmppTokens = 1;
+  Duration resendIn = const Duration(seconds: 60);
+
+  void _check(String token) {
+    if (revoked.contains(token)) {
+      throw const UnauthorizedException(message: 'session token unknown');
+    }
+  }
+
+  @override
+  Future<OtpRequested> requestCode(String phone) async {
+    calls.add('request $phone');
+    if (requestError case final e?) {
+      requestError = null;
+      throw e;
+    }
+    return OtpRequested(
+      expiresIn: const Duration(minutes: 5),
+      resendIn: resendIn,
+    );
+  }
+
+  @override
+  Future<PhoneSignIn> verifyCode({
+    required String phone,
+    required String code,
+    required DeviceInfo device,
+  }) async {
+    calls.add('verify $phone $code ${device.deviceId}');
+    if (verifyError case final e?) {
+      verifyError = null;
+      throw e;
+    }
+    return PhoneSignIn(
+      sessionToken: 'session-1',
+      expiresAt: inDays(90),
+      jid: testJid,
+      phone: phone,
+      newAccount: true,
+      device: devicesList.first,
+      xmpp: xmppLogin(resource: device.deviceId),
+      devices: devicesList,
+    );
+  }
+
+  @override
+  Future<XmppLogin> refreshXmppToken(String sessionToken) async {
+    _check(sessionToken);
+    calls.add('xmpp-token');
+    return xmppLogin(token: 'xmpp-token-${++xmppTokens}');
+  }
+
+  @override
+  Future<List<AccountDevice>> devices(String sessionToken) async {
+    _check(sessionToken);
+    calls.add('devices');
+    return devicesList;
+  }
+
+  @override
+  Future<void> removeDevice(String sessionToken, String deviceId) async {
+    _check(sessionToken);
+    calls.add('remove $deviceId');
+    devicesList = [
+      for (final d in devicesList)
+        if (d.deviceId != deviceId) d,
+    ];
+    if (deviceId == testDeviceId) revoked.add(sessionToken);
+  }
+
+  @override
+  Future<CallJoinToken> callToken(String sessionToken, String room) async {
+    _check(sessionToken);
+    return CallJoinToken(
+      token: 'lk',
+      url: 'ws://lk',
+      identity: '$testJid#00112233',
+      room: room,
+      expiresAt: inDays(1),
+    );
+  }
+
+  @override
+  KeyDirectory keyDirectory(String sessionToken) {
+    _check(sessionToken);
+    return directory;
+  }
+}
+
+/// DeviceKeys without the Rust core: blobs are small distinct buffers.
+class FakeDeviceKeys implements DeviceKeys {
+  int _next = 0;
+  int _batch = 0;
+  bool bundleChangesOnMaintain = false;
+  final made = <Uint8List>[];
+
+  Uint8List _blob() {
+    final b = Uint8List.fromList([++_next, 1, 2, 3]);
+    made.add(b);
+    return b;
+  }
+
+  @override
+  Future<CreatedDeviceKeys> create({
+    required String user,
+    required String deviceId,
+    DateTime? now,
+  }) async => CreatedDeviceKeys(
+    deviceKeys: _blob(),
+    bundle: Uint8List.fromList([0xB0, 0x0D]),
+    bundleExpires: inDays(30),
+  );
+
+  @override
+  Future<DeviceBundle> bundle(Uint8List deviceKeys) async =>
+      DeviceBundle(bundle: Uint8List.fromList([0xB1]), expires: inDays(30));
+
+  @override
+  Future<NewOneTimeKeys> newOneTimeKeys(
+    Uint8List deviceKeys, {
+    required OneTimeKeyKind kind,
+    required int count,
+  }) async => NewOneTimeKeys(
+    deviceKeys: _blob(),
+    batch: OneTimeKeyBatch(
+      batchId: ++_batch,
+      kind: kind,
+      count: count,
+      root: Uint8List(32),
+      signature: Uint8List(3309),
+      keys: [
+        for (var i = 0; i < count; i++)
+          OneTimeKeyUpload(
+            index: i,
+            keyId: 1000 + i,
+            key: Uint8List(kind == OneTimeKeyKind.x25519 ? 32 : 1184),
+            path: Uint8List(32 * 7),
+          ),
+      ],
+    ),
+  );
+
+  @override
+  Future<MaintainedDeviceKeys> maintain(
+    Uint8List deviceKeys, {
+    DateTime? now,
+  }) async => bundleChangesOnMaintain
+      ? MaintainedDeviceKeys(deviceKeys: _blob(), bundleChanged: true)
+      : MaintainedDeviceKeys(deviceKeys: deviceKeys, bundleChanged: false);
+}
+
+/// An XMPP client that comes online at once, unless its token is in
+/// [rejectedTokens].
+class FakeXmppClient implements XmppClient {
+  FakeXmppClient(this.config, this.rejectedTokens);
+
+  final XmppConfig config;
+  final Set<String> rejectedTokens;
+  final _events = StreamController<XmppEvent>();
+  bool closed = false;
+
+  XmppEvent _event(XmppEventKind kind, {String? jid, String? text}) =>
+      XmppEvent(
+        kind: kind,
+        jid: jid,
+        id: null,
+        text: text,
+        resumed: false,
+        available: false,
+      );
+
+  @override
+  Stream<XmppEvent> events() {
+    scheduleMicrotask(() {
+      if (rejectedTokens.contains(config.token)) {
+        _events.add(
+          _event(XmppEventKind.connectFailed, text: 'not-authorized'),
+        );
+      } else {
+        _events.add(
+          _event(
+            XmppEventKind.online,
+            jid: '${config.jid}/${config.resource ?? 'x'}',
+          ),
+        );
+      }
+    });
+    return _events.stream;
+  }
+
+  @override
+  String sendMessage({required String to, required String body}) => 'm1';
+
+  @override
+  String sendCallSignal({required String to, required String payload}) => 'c1';
+
+  @override
+  void sendChatState({required String to, required String state}) {}
+
+  @override
+  void sendDisplayed({required String to, required String id}) {}
+
+  @override
+  Future<int> ping() async => 1;
+
+  @override
+  void close() {
+    closed = true;
+    _events.close();
+  }
+}
+
+/// Everything the account controller talks to, faked.
+class AccountTestRig {
+  AccountTestRig({AccountSession? saved})
+    : store = MemorySessionStore(deviceId: testDeviceId, session: saved);
+
+  final api = FakeAccountApi();
+  final keys = FakeDeviceKeys();
+  final MemorySessionStore store;
+  final rejectedTokens = <String>{};
+  final clients = <FakeXmppClient>[];
+
+  List<Override> get overrides => [
+    accountApiProvider.overrideWithValue(api),
+    sessionStoreProvider.overrideWithValue(store),
+    accountDeviceKeysProvider.overrideWithValue(keys),
+    thisDeviceProvider.overrideWithValue(
+      (id) => DeviceInfo(
+        deviceId: id,
+        name: 'This Mac',
+        platform: 'macos',
+        os: 'macos',
+        osVersion: '15.1',
+        appVersion: '1.0.0',
+      ),
+    ),
+    xmppServerProvider.overrideWithValue((
+      host: '10.0.0.5',
+      port: 5222,
+      domain: 'localhost',
+      plaintext: true,
+    )),
+    xmppClientFactoryProvider.overrideWithValue((config) {
+      final client = FakeXmppClient(config, rejectedTokens);
+      clients.add(client);
+      return client;
+    }),
+  ];
+}
