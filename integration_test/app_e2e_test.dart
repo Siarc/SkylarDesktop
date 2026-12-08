@@ -27,6 +27,7 @@ import 'package:skylar_desktop/features/calls/data/dev_livekit_token.dart';
 import 'package:skylar_desktop/features/calls/data/skylar_e2ee.dart';
 import 'package:skylar_desktop/features/calls/domain/call_signal.dart';
 import 'package:skylar_desktop/features/chats/domain/models.dart';
+import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
 import 'package:skylar_desktop/features/chats/presentation/widgets.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
@@ -91,6 +92,7 @@ void main() {
           callPublishMediaProvider.overrideWithValue(false),
           // Start signed out, whatever phone session this Mac has saved.
           sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+          e2eeStoreProvider.overrideWithValue(MemoryE2eeStore()),
         ],
       );
       addTearDown(app.dispose);

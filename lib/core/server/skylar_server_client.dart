@@ -286,6 +286,21 @@ class _ServerKeyDirectory implements KeyDirectory {
   }
 
   @override
+  Future<KeyPoolRemaining> ownStatus({
+    required String user,
+    required String deviceId,
+  }) async {
+    final json = _client._object(
+      await _client._send(
+        'GET',
+        '${_device(user, deviceId)}/self',
+        sessionToken: _sessionToken,
+      ),
+    );
+    return KeyPoolRemaining.fromJson(json['remaining']);
+  }
+
+  @override
   Future<void> deleteDevice({
     required String user,
     required String deviceId,

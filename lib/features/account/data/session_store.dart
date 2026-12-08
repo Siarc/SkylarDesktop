@@ -12,15 +12,16 @@ import 'session_store_io.dart'
 ///
 /// * Debug and profile builds ([DevConfig.enabled]) keep everything in a
 ///   plain JSON file in the app support directory, so developers do not
-///   need a new code on every start. The file holds the session token, the
-///   XMPP token and the DeviceKeys blob (every private key of the device)
-///   unencrypted: dev accounts only.
+///   need a new code on every start. The file holds the session token and
+///   the XMPP token unencrypted: dev accounts only. (The DeviceKeys blob
+///   lives in the E2ee store, `e2ee_state.json`; sessions saved before that
+///   still carry it until the next start moves it.)
 /// * Release builds keep it in memory only: they must never write private
 ///   keys or tokens to disk unprotected. Each start of a release build is
 ///   therefore a new device that signs in again (and gets a new device id).
 ///
-/// TODO(phase 4): move the session and the DeviceKeys blob to OS key
-/// storage and persist in release builds too.
+/// TODO(phase 4): move the session (and the E2ee store) to OS key storage
+/// and persist in release builds too.
 abstract interface class SessionStore {
   /// This installation's device id. Made on first use and kept, also
   /// across sign-out.

@@ -10,6 +10,9 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:skylar_desktop/core/server/key_directory.dart'
+    show KeyPoolRemaining;
+import 'package:skylar_desktop/features/e2ee/application/device_key_maintainer.dart';
 import 'package:skylar_desktop/features/e2ee/application/e2ee_service.dart';
 import 'package:skylar_desktop/features/e2ee/data/device_keys.dart';
 import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
@@ -17,6 +20,8 @@ import 'package:skylar_desktop/features/e2ee/data/envelope_xml.dart';
 import 'package:skylar_desktop/features/e2ee/data/peer_key_source.dart';
 import 'package:skylar_desktop/features/e2ee/domain/e2ee_content.dart';
 import 'package:skylar_desktop/src/rust/frb_generated.dart';
+
+import 'support/account_fakes.dart' as fakes;
 
 String? _nativeLibrary() {
   final name = Platform.isMacOS
@@ -411,6 +416,40 @@ Future<void> main() async {
       final m3 = await alice.encryptForUser('bob@localhost', text('trusted'));
       expect(m3.recipients, contains(desktop));
       expect(bodyOf(await newBob.decrypt(m3.envelope)), 'trusted');
+    });
+
+    test('a decrypt that used one-time keys refills the pools', () async {
+      // Bob's own key directory reports low pools.
+      final bobDirectory = fakes.FakeKeyDirectory()
+        ..remaining = const KeyPoolRemaining(x25519: 1, mlKem768: 1);
+      final maintainer = DeviceKeyMaintainer(
+        service: bob,
+        directory: bobDirectory,
+      );
+      addTearDown(maintainer.dispose);
+      final used = <void>[];
+      final sub = bob.oneTimeKeysUsed.listen(used.add);
+      addTearDown(sub.cancel);
+
+      final first = await alice.encryptForUser('bob@localhost', text('hi'));
+      expect(bodyOf(await bob.decrypt(first.envelope)), 'hi');
+      await Future<void>.delayed(Duration.zero);
+      await maintainer.settled;
+      expect(used, hasLength(1));
+      expect(bobDirectory.statusChecks, greaterThanOrEqualTo(1));
+      expect(bobDirectory.batches.map((b) => b.kind), [
+        OneTimeKeyKind.x25519,
+        OneTimeKeyKind.mlKem768,
+      ]);
+      expect(bobDirectory.batches.first.count, DeviceKeyMaintainer.batchSize);
+
+      // Later messages in the session use no one-time keys.
+      final next = await alice.encryptForUser('bob@localhost', text('again'));
+      await bob.decrypt(next.envelope);
+      await Future<void>.delayed(Duration.zero);
+      await maintainer.settled;
+      expect(used, hasLength(1));
+      expect(bobDirectory.batches, hasLength(2));
     });
 
     test('no devices, no keys', () async {

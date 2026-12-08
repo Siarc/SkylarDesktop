@@ -40,6 +40,15 @@ abstract interface class KeyDirectory {
     bool claim = true,
   });
 
+  /// `GET /v2/devices/{user}/{device}/self` (section 3.4): how many
+  /// one-time keys of each kind the server still holds for this device.
+  /// Throws a `ServerRequestException` with status 404 when the device has
+  /// neither a bundle nor any batch.
+  Future<KeyPoolRemaining> ownStatus({
+    required String user,
+    required String deviceId,
+  });
+
   /// `DELETE /v2/devices/{user}/{device}`: removes this device's bundle and
   /// one-time keys.
   Future<void> deleteDevice({required String user, required String deviceId});

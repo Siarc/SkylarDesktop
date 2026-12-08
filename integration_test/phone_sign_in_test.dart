@@ -9,7 +9,6 @@
 // SKYLAR_XMPP_HOST; skips itself without them. Each run creates a new
 // account (+88019 and 8 random digits) on the dev server.
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +19,7 @@ import 'package:skylar_desktop/features/account/application/account_controller.d
 import 'package:path_provider/path_provider.dart';
 import 'package:skylar_desktop/features/account/data/session_store.dart';
 import 'package:skylar_desktop/features/account/data/session_store_io.dart';
-import 'package:skylar_desktop/features/e2ee/data/device_keys.dart';
+import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 import 'package:skylar_desktop/src/rust/frb_generated.dart';
 
@@ -44,10 +43,14 @@ void main() {
   test(
     'signs in by phone, publishes keys, goes online, signs out',
     () async {
-      // Never touch the developer's own saved session.
+      // Never touch the developer's own saved session or keys.
       final store = MemorySessionStore();
+      final e2eeStore = MemoryE2eeStore();
       final container = ProviderContainer(
-        overrides: [sessionStoreProvider.overrideWithValue(store)],
+        overrides: [
+          sessionStoreProvider.overrideWithValue(store),
+          e2eeStoreProvider.overrideWithValue(e2eeStore),
+        ],
       );
       addTearDown(container.dispose);
       container.listen(accountControllerProvider, (_, _) {});
@@ -104,8 +107,14 @@ void main() {
         deviceId: deviceId,
         claim: false,
       );
-      final own = await const RustDeviceKeys().bundle(session.deviceKeys);
+      final e2ee = container.read(e2eeServiceProvider)!;
+      expect(e2ee.ownUser, session.jid);
+      expect(e2ee.ownDevice, deviceId);
+      final own = await e2ee.deviceBundle();
       expect(fetched.bundle, own.bundle);
+      // The keys live only in the E2ee store, never in the session.
+      expect(store.session?.legacyDeviceKeys, isNull);
+      expect(await e2eeStore.load(session.jid, deviceId), isNotNull);
       expect(fetched.oneTimeX25519, isNull, reason: 'claim=0 takes nothing');
       expect(fetched.remaining.x25519, 100);
       expect(fetched.remaining.mlKem768, 100);
@@ -139,6 +148,8 @@ void main() {
       );
       expect(container.read(xmppControllerProvider), isA<XmppOffline>());
       expect(store.session, isNull);
+      expect(await e2eeStore.load(session.jid, deviceId), isNull);
+      expect(container.read(e2eeServiceProvider), isNull);
       await expectLater(
         api.devices(token),
         throwsA(isA<UnauthorizedException>()),
@@ -179,7 +190,6 @@ void main() {
         expiresAt: DateTime.utc(2030),
         resource: id,
       ),
-      deviceKeys: Uint8List.fromList([1, 2, 3]),
     );
     await store.save(session);
 
@@ -188,7 +198,7 @@ void main() {
     expect(await again.deviceId(), id);
     final loaded = await again.load();
     expect(loaded?.sessionToken, 'test-token');
-    expect(loaded?.deviceKeys, [1, 2, 3]);
+    expect(loaded?.legacyDeviceKeys, isNull, reason: 'keys are never saved');
     await again.clear();
     expect(await FileSessionStore(directory: () async => dir).load(), isNull);
     expect(await FileSessionStore(directory: () async => dir).deviceId(), id);

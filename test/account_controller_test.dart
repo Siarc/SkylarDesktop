@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skylar_desktop/features/account/application/account_controller.dart';
 import 'package:skylar_desktop/features/account/data/phone_number.dart';
 import 'package:skylar_desktop/features/calls/application/call_controller.dart';
+import 'package:skylar_desktop/features/e2ee/data/device_keys.dart';
+import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
 import 'support/account_fakes.dart';
@@ -14,8 +18,17 @@ void main() {
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
 
-  Future<void> start({AccountSession? saved}) async {
-    rig = AccountTestRig(saved: saved);
+  /// Starts the app. [keys] are stored in the E2ee store first (an earlier
+  /// sign-in); [prepare] adjusts the rig before the controller starts.
+  Future<void> start({
+    AccountSession? saved,
+    Uint8List? keys,
+    MemoryE2eeStore? e2eeStore,
+    void Function(AccountTestRig rig)? prepare,
+  }) async {
+    rig = AccountTestRig(saved: saved, e2eeStore: e2eeStore);
+    if (keys != null) await rig.storeKeys(keys);
+    prepare?.call(rig);
     container = ProviderContainer(overrides: rig.overrides);
     addTearDown(container.dispose);
     container.listen(accountControllerProvider, (_, _) {});
@@ -88,14 +101,22 @@ void main() {
       );
       expect(signedIn.otherDevices.single.deviceId, 'android-1');
 
-      // The newest blob is kept; the ones it replaced are wiped.
+      // The E2ee store holds the newest blob; the ones it replaced are
+      // wiped, and the session store never sees a key.
       final made = rig.keys.made;
       expect(made, hasLength(3));
-      expect(signedIn.session.deviceKeys, same(made.last));
+      expect(await rig.storedKeys(), made.last);
       expect(made[0], everyElement(0));
       expect(made[1], everyElement(0));
       expect(rig.store.session!.sessionToken, 'session-1');
-      expect(rig.store.session!.deviceKeys, same(made.last));
+      expect(rig.store.session!.legacyDeviceKeys, isNull);
+      expect(rig.store.session!.toJson(), isNot(contains('deviceKeys')));
+
+      // One service for the account, as this device.
+      final e2ee = container.read(e2eeServiceProvider)!;
+      expect(e2ee.ownUser, testJid);
+      expect(e2ee.ownDevice, testDeviceId);
+      expect(await e2ee.hasDeviceKeys, isTrue);
 
       await settle();
       final config = rig.clients.single.config;
@@ -160,13 +181,15 @@ void main() {
     expect((state() as AccountSignedOut).error, isA<ServerRequestException>());
     expect(rig.api.calls, contains('remove $testDeviceId'));
     expect(rig.store.session, isNull);
+    expect(await rig.e2eeStore.load(testJid, testDeviceId), isNull);
+    expect(container.read(e2eeServiceProvider), isNull);
     for (final blob in rig.keys.made) {
       expect(blob, everyElement(0));
     }
   });
 
   test('restores a saved session without a code and connects', () async {
-    await start(saved: savedSession());
+    await start(saved: savedSession(), keys: Uint8List.fromList([7, 7, 7]));
     expect(state(), isA<AccountSignedIn>());
     await settle();
     expect(rig.api.calls, isNot(contains(startsWith('verify'))));
@@ -174,6 +197,11 @@ void main() {
     expect(xmpp(), isA<XmppOnline>());
     expect(rig.api.calls, contains('devices'));
     expect((state() as AccountSignedIn).devices, hasLength(2));
+    // The stored keys are used as they are: nothing created or uploaded.
+    expect(rig.keys.creates, 0);
+    expect(rig.api.directory.calls, isEmpty);
+    expect(rig.api.directory.statusChecks, 1);
+    expect(container.read(e2eeServiceProvider)!.ownUser, testJid);
   });
 
   test('an expired saved session is dropped', () async {
@@ -182,11 +210,11 @@ void main() {
         const Duration(minutes: 1),
       ),
     );
-    await start(saved: saved);
+    await start(saved: saved, keys: Uint8List.fromList([7, 7, 7]));
     expect(state(), isA<AccountSignedOut>());
     expect((state() as AccountSignedOut).error, isA<SessionEndedException>());
     expect(rig.store.session, isNull);
-    expect(saved.deviceKeys, everyElement(0));
+    expect(await rig.e2eeStore.load(testJid, testDeviceId), isNull);
   });
 
   test('refreshes the XMPP token when it expires within a day', () async {
@@ -247,30 +275,112 @@ void main() {
   });
 
   test('removing this device signs out and wipes the keys', () async {
-    final saved = savedSession();
-    await start(saved: saved);
+    final keys = Uint8List.fromList([7, 7, 7]);
+    await start(saved: savedSession(), keys: keys);
     await settle();
+    final held = (await rig.e2eeStore.load(testJid, testDeviceId))!;
+    expect(held.deviceKeys, [7, 7, 7]);
     await account().removeDevice(testDeviceId);
     expect(rig.api.calls, contains('remove $testDeviceId'));
     expect(state(), isA<AccountSignedOut>());
     expect((state() as AccountSignedOut).error, isNull);
     expect(rig.store.session, isNull);
-    expect(saved.deviceKeys, everyElement(0));
+    // The E2ee store is cleared and the service's keys wiped.
+    expect(await rig.e2eeStore.load(testJid, testDeviceId), isNull);
+    expect(container.read(e2eeServiceProvider), isNull);
     expect(xmpp(), isA<XmppOffline>());
     // The device id survives sign-out.
     expect(await rig.store.deviceId(), testDeviceId);
   });
 
   test('republishes the bundle when maintenance rotates it', () async {
-    rig = AccountTestRig(saved: savedSession());
-    rig.keys.bundleChangesOnMaintain = true;
-    container = ProviderContainer(overrides: rig.overrides);
-    addTearDown(container.dispose);
-    container.listen(accountControllerProvider, (_, _) {});
-    container.listen(xmppControllerProvider, (_, _) {});
+    final old = Uint8List.fromList([7, 7, 7]);
+    await start(
+      saved: savedSession(),
+      keys: old,
+      prepare: (rig) => rig.keys.bundleChangesOnMaintain = true,
+    );
     await settle();
     expect(rig.api.directory.calls, ['bundle $testJid/$testDeviceId']);
-    expect(rig.store.session!.deviceKeys, same(rig.keys.made.single));
+    expect(await rig.storedKeys(), rig.keys.made.single);
+  });
+
+  group('the E2ee store owns the device keys', () {
+    test('keys are created once, and a restart reuses them', () async {
+      final e2eeStore = MemoryE2eeStore();
+      await start(e2eeStore: e2eeStore);
+      await account().requestCode(testPhone);
+      await account().verifyCode('123456');
+      await settle();
+      expect(rig.keys.creates, 1);
+      final blob = await rig.storedKeys();
+      final session = rig.store.session!;
+      container.dispose();
+
+      // Restart with the same stores.
+      await start(saved: session, e2eeStore: e2eeStore);
+      await settle();
+      expect(state(), isA<AccountSignedIn>());
+      expect(rig.keys.creates, 0);
+      expect(rig.api.directory.calls, isEmpty);
+      expect(await rig.storedKeys(), blob);
+    });
+
+    test('a session file blob moves into the E2ee store once', () async {
+      await start(
+        saved: savedSession(legacyDeviceKeys: Uint8List.fromList([5, 5, 5])),
+      );
+      await settle();
+      expect(state(), isA<AccountSignedIn>());
+      expect(await rig.storedKeys(), [5, 5, 5]);
+      expect(rig.store.session!.legacyDeviceKeys, isNull);
+      expect(rig.store.session!.toJson(), isNot(contains('deviceKeys')));
+      expect(rig.keys.creates, 0);
+      expect(rig.api.directory.calls, isEmpty);
+    });
+
+    test('keys already in the E2ee store win over the session file', () async {
+      final legacy = Uint8List.fromList([5, 5, 5]);
+      await start(
+        saved: savedSession(legacyDeviceKeys: legacy),
+        keys: Uint8List.fromList([7, 7, 7]),
+      );
+      await settle();
+      expect(await rig.storedKeys(), [7, 7, 7]);
+      expect(legacy, everyElement(0));
+      expect(rig.store.session!.legacyDeviceKeys, isNull);
+    });
+
+    test('a device whose keys were lost publishes new ones', () async {
+      await start(saved: savedSession());
+      await settle();
+      expect(state(), isA<AccountSignedIn>());
+      expect(rig.keys.creates, 1);
+      expect(rig.api.directory.calls, [
+        'delete $testJid/$testDeviceId',
+        'bundle $testJid/$testDeviceId',
+        'batch $testJid/$testDeviceId x25519 100',
+        'batch $testJid/$testDeviceId ml-kem-768 100',
+      ]);
+      expect(await rig.storedKeys(), rig.keys.made.last);
+    });
+
+    test('start-up refills a pool that runs low', () async {
+      await start(
+        saved: savedSession(),
+        keys: Uint8List.fromList([7, 7, 7]),
+        prepare: (rig) => rig.api.directory.remaining = const KeyPoolRemaining(
+          x25519: 19,
+          mlKem768: 20,
+        ),
+      );
+      await settle();
+      expect(rig.api.directory.calls, [
+        'batch $testJid/$testDeviceId x25519 100',
+      ]);
+      expect(rig.api.directory.batches.single.kind, OneTimeKeyKind.x25519);
+      expect(await rig.storedKeys(), rig.keys.made.single);
+    });
   });
 
   test(

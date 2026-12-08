@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:skylar_desktop/features/account/application/account_controller.dart';
 import 'package:skylar_desktop/features/account/data/session_store.dart';
 import 'package:skylar_desktop/features/e2ee/data/device_keys.dart';
+import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
 import 'package:skylar_desktop/features/xmpp/outbox_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/src/rust/api/xmpp.dart' as rust;
@@ -51,10 +52,13 @@ XmppLogin xmppLogin({
   resource: resource,
 );
 
+/// A saved session. [legacyDeviceKeys] makes it one saved before the E2ee
+/// store owned the keys.
 AccountSession savedSession({
   DateTime? sessionExpiresAt,
   XmppLogin? xmpp,
   String token = 'session-1',
+  Uint8List? legacyDeviceKeys,
 }) => AccountSession(
   deviceId: testDeviceId,
   sessionToken: token,
@@ -62,7 +66,7 @@ AccountSession savedSession({
   jid: testJid,
   phone: testPhone,
   xmpp: xmpp ?? xmppLogin(),
-  deviceKeys: Uint8List.fromList([7, 7, 7]),
+  legacyDeviceKeys: legacyDeviceKeys,
 );
 
 /// Records key directory calls.
@@ -71,6 +75,16 @@ class FakeKeyDirectory implements KeyDirectory {
   final batches = <OneTimeKeyBatch>[];
   Uint8List? bundle;
   Object? failUploads;
+
+  /// What [ownStatus] reports.
+  KeyPoolRemaining remaining = const KeyPoolRemaining(
+    x25519: 100,
+    mlKem768: 100,
+  );
+  int statusChecks = 0;
+
+  /// Completes [ownStatus] when set (tests hold a refill open).
+  Completer<void>? holdStatus;
 
   @override
   Future<KeyPoolRemaining> publishBundle({
@@ -110,6 +124,16 @@ class FakeKeyDirectory implements KeyDirectory {
     oneTimeMlKem768: null,
     remaining: const KeyPoolRemaining(x25519: 0, mlKem768: 0),
   );
+
+  @override
+  Future<KeyPoolRemaining> ownStatus({
+    required String user,
+    required String deviceId,
+  }) async {
+    statusChecks++;
+    if (holdStatus case final hold?) await hold.future;
+    return remaining;
+  }
 
   @override
   Future<void> deleteDevice({
@@ -226,6 +250,7 @@ class FakeAccountApi implements AccountApi {
 class FakeDeviceKeys implements DeviceKeys {
   int _next = 0;
   int _batch = 0;
+  int creates = 0;
   bool bundleChangesOnMaintain = false;
   final made = <Uint8List>[];
 
@@ -240,11 +265,14 @@ class FakeDeviceKeys implements DeviceKeys {
     required String user,
     required String deviceId,
     DateTime? now,
-  }) async => CreatedDeviceKeys(
-    deviceKeys: _blob(),
-    bundle: Uint8List.fromList([0xB0, 0x0D]),
-    bundleExpires: inDays(30),
-  );
+  }) async {
+    creates++;
+    return CreatedDeviceKeys(
+      deviceKeys: _blob(),
+      bundle: Uint8List.fromList([0xB0, 0x0D]),
+      bundleExpires: inDays(30),
+    );
+  }
 
   @override
   Future<DeviceBundle> bundle(Uint8List deviceKeys) async =>
@@ -369,18 +397,31 @@ class FakeXmppClient implements XmppClient {
 
 /// Everything the account controller talks to, faked.
 class AccountTestRig {
-  AccountTestRig({AccountSession? saved})
-    : store = MemorySessionStore(deviceId: testDeviceId, session: saved);
+  AccountTestRig({AccountSession? saved, MemoryE2eeStore? e2eeStore})
+    : store = MemorySessionStore(deviceId: testDeviceId, session: saved),
+      e2eeStore = e2eeStore ?? MemoryE2eeStore();
 
   final api = FakeAccountApi();
   final keys = FakeDeviceKeys();
   final MemorySessionStore store;
+  final MemoryE2eeStore e2eeStore;
+
+  /// Stores [blob] as this device's keys in the E2ee store, as an earlier
+  /// sign-in would have.
+  Future<void> storeKeys(Uint8List blob) => e2eeStore.save(
+    E2eeState(user: testJid, device: testDeviceId, deviceKeys: blob),
+  );
+
+  /// The DeviceKeys blob in the E2ee store, or null.
+  Future<Uint8List?> storedKeys() async =>
+      (await e2eeStore.load(testJid, testDeviceId))?.deviceKeys;
   final rejectedTokens = <String>{};
   final clients = <FakeXmppClient>[];
 
   List<Override> get overrides => [
     accountApiProvider.overrideWithValue(api),
     sessionStoreProvider.overrideWithValue(store),
+    e2eeStoreProvider.overrideWithValue(e2eeStore),
     accountDeviceKeysProvider.overrideWithValue(keys),
     thisDeviceProvider.overrideWithValue(
       (id) => DeviceInfo(

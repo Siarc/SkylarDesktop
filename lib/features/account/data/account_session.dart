@@ -6,8 +6,9 @@ import '../../../core/server/server_models.dart';
 /// A signed-in device: what it needs to talk to the server, XMPP and the
 /// key directory without asking for a code again.
 ///
-/// Holds secrets ([sessionToken], the XMPP token, [deviceKeys]). See
-/// `SessionStore` for where it is kept.
+/// Holds secrets ([sessionToken], the XMPP token). See `SessionStore` for
+/// where it is kept. The device's encryption keys are not part of it: the
+/// `E2eeService` store owns them.
 class AccountSession {
   const AccountSession({
     required this.deviceId,
@@ -16,7 +17,7 @@ class AccountSession {
     required this.jid,
     required this.phone,
     required this.xmpp,
-    required this.deviceKeys,
+    this.legacyDeviceKeys,
   });
 
   final String deviceId;
@@ -34,22 +35,24 @@ class AccountSession {
   /// This device's XMPP login (token secret).
   final XmppLogin xmpp;
 
-  /// The DeviceKeys blob: every private key of this device. Secret.
-  final Uint8List deviceKeys;
+  /// A DeviceKeys blob read from a session saved before the E2ee store
+  /// owned it (debug session files only). The account controller moves it
+  /// into the E2ee store once and saves the session without it; it is never
+  /// written. Secret.
+  final Uint8List? legacyDeviceKeys;
 
   bool isExpired([DateTime? now]) =>
       !(now ?? DateTime.now()).toUtc().isBefore(sessionExpiresAt);
 
-  AccountSession copyWith({XmppLogin? xmpp, Uint8List? deviceKeys}) =>
-      AccountSession(
-        deviceId: deviceId,
-        sessionToken: sessionToken,
-        sessionExpiresAt: sessionExpiresAt,
-        jid: jid,
-        phone: phone,
-        xmpp: xmpp ?? this.xmpp,
-        deviceKeys: deviceKeys ?? this.deviceKeys,
-      );
+  /// A copy; it never carries [legacyDeviceKeys] over.
+  AccountSession copyWith({XmppLogin? xmpp}) => AccountSession(
+    deviceId: deviceId,
+    sessionToken: sessionToken,
+    sessionExpiresAt: sessionExpiresAt,
+    jid: jid,
+    phone: phone,
+    xmpp: xmpp ?? this.xmpp,
+  );
 
   Map<String, Object?> toJson() => {
     'deviceId': deviceId,
@@ -58,7 +61,6 @@ class AccountSession {
     'jid': jid,
     'phone': phone,
     'xmpp': xmpp.toJson(),
-    'deviceKeys': base64.encode(deviceKeys),
   };
 
   factory AccountSession.fromJson(Map<String, dynamic> json) => AccountSession(
@@ -68,6 +70,9 @@ class AccountSession {
     jid: json['jid'] as String,
     phone: json['phone'] as String,
     xmpp: XmppLogin.fromJson(json['xmpp'] as Map<String, dynamic>),
-    deviceKeys: base64.decode(json['deviceKeys'] as String),
+    legacyDeviceKeys: switch (json['deviceKeys']) {
+      final String keys => base64.decode(keys),
+      _ => null,
+    },
   );
 }

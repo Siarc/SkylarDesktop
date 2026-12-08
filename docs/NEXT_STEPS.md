@@ -73,7 +73,7 @@ The crypto side is done (2026-12-08, design in `docs/E2EE_ENVELOPE.md`): the env
 
 7. ~~Send and receive custom payloads in general~~ Done (2026-12-08): `send_payload` sends one namespaced XML element (parsed and checked, core namespaces refused, 60 kB limit) to a bare or full JID with optional XEP-0334 store hints; payloads in registered namespaces arrive as `Payload` events. Call signals now go through it. Still to wire: send `<skylar-enc xmlns="urn:skylar:e2ee:0">` (base64, plus the EME, store hint and fallback body, design section 2). Outgoing: `E2eeService.encryptForUser(jid, content)` then send `EncryptedMessage.xml` to `jid`. Incoming: `E2eeService.decrypt(envelope, from: stanza from)`.
 8. Move receipts, typing, corrections and replies into the envelope (the content types exist: `receipt`, `displayed`, `typing`, `correction`, `text.replyTo`, `reaction`, `call`).
-   - Also: the keydir client implements `PeerKeySource` (device list, bundle with `claim=1` / `claim=0`) and publishes through `E2eeService.createDeviceKeys` / `updateDeviceKeys`, so the service stays the only owner of the DeviceKeys blob.
+   - ~~The keydir client as `PeerKeySource`; `E2eeService` the only owner of the DeviceKeys blob~~ Done (2026-12-08): `KeyDirectoryPeerKeySource`, `DeviceKeyMaintainer` (publish, rotate, refill one-time keys below 20 with batches of 100), `e2eeServiceProvider` (one service per signed-in account; sign-out clears its store). `integration_test/e2ee_keydir_test.dart` proves two real accounts exchanging envelopes through the real key directory. Left: sending them over XMPP from the chat repository.
 
 **3c. Contacts and presence**
 

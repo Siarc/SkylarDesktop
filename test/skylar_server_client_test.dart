@@ -403,5 +403,24 @@ void main() {
       await dir.fetchBundle(user: 'bob@localhost', deviceId: 'a-1');
       expect(requests[2].url.queryParameters['claim'], '1');
     });
+
+    test('reads this device\'s own pool counts', () async {
+      final c = client(
+        (_) => json({
+          'remaining': {'x25519': 18, 'mlKem768': 42},
+          'bundleExpiresAt': 1767225600,
+          'batches': [],
+        }),
+      );
+      final remaining = await c
+          .keyDirectory('s1')
+          .ownStatus(user: 'bob@localhost', deviceId: 'desktop-1');
+      expect(remaining.x25519, 18);
+      expect(remaining.mlKem768, 42);
+      final r = requests.single;
+      expect(r.method, 'GET');
+      expect(r.url.path, '/v2/devices/bob%40localhost/desktop-1/self');
+      expect(r.headers['X-Account-Authorization'], 'Token s1');
+    });
   });
 }

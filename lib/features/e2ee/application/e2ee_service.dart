@@ -165,6 +165,12 @@ class E2eeService {
 
   E2eeState? _state;
   Future<void> _queue = Future.value();
+  final _oneTimeKeysUsed = StreamController<void>.broadcast();
+
+  /// Fires after a decrypt that started a session and so used up this
+  /// device's one-time keys (the new blob is already stored). The key
+  /// maintenance refills the server's pools when they run low.
+  Stream<void> get oneTimeKeysUsed => _oneTimeKeysUsed.stream;
 
   DeviceAddress get self => DeviceAddress(ownUser, ownDevice);
 
@@ -224,15 +230,23 @@ class E2eeService {
 
   /// Changes the DeviceKeys blob: [change] gets the current blob and
   /// returns the new one plus a result (for example a one-time key batch
-  /// to upload). The new blob is stored before the result is returned.
+  /// to upload). The new blob is stored before the result is returned, and
+  /// the replaced one is wiped: [change] must not keep it.
   Future<T> updateDeviceKeys<T>(
     Future<(Uint8List, T)> Function(Uint8List current) change,
   ) => _serial(() async {
-    final (next, result) = await change(await _deviceKeys());
+    final current = await _deviceKeys();
+    final (next, result) = await change(current);
     _state!.deviceKeys = next;
     await _save();
+    if (!identical(next, current)) wipe(current);
     return result;
   });
+
+  /// This device's newest bundle (public), from the held DeviceKeys blob.
+  Future<DeviceBundle> deviceBundle({
+    DeviceKeys deviceKeys = const RustDeviceKeys(),
+  }) => _serial(() async => deviceKeys.bundle(await _deviceKeys()));
 
   /// Accepts a peer device's new signing key after a "safety number
   /// changed" warning: the next session with it pins the new key.
@@ -252,6 +266,10 @@ class E2eeService {
   /// Forgets the cached device list of [user] (for example when a device
   /// list change is announced), so the next message fetches it again.
   void refreshDevices(String user) => _deviceLists.remove(user);
+
+  /// Stops [oneTimeKeysUsed]. Call when the account signs out, after
+  /// [clear].
+  void dispose() => unawaited(_oneTimeKeysUsed.close());
 
   /// Forgets everything (sign-out).
   Future<void> clear() => _serial(() async {
@@ -452,6 +470,7 @@ class E2eeService {
           throw _failure(e, sender);
         }
 
+        final usedOneTimeKeys = opened.deviceKeys != null;
         if (opened.deviceKeys case final keys?) state.deviceKeys = keys;
         if (opened.senderSigningKey case final key?) state.pins[sender] = key;
         state.records[sender] = opened.sessionRecord;
@@ -464,6 +483,10 @@ class E2eeService {
           }
         }
         await _save();
+        if (usedOneTimeKeys) {
+          wipe(deviceKeys);
+          if (!_oneTimeKeysUsed.isClosed) _oneTimeKeysUsed.add(null);
+        }
 
         final E2eeContent content;
         try {

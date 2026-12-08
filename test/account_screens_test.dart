@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +28,8 @@ void main() {
     addTearDown(tester.view.reset);
 
     rig = AccountTestRig(saved: saved);
+    // A saved session comes with the keys its sign-in stored.
+    if (saved != null) await rig.storeKeys(Uint8List.fromList([7, 7, 7]));
     setUp?.call(rig);
     linking = FakeLinkingService(approvalDelay: Duration.zero);
     container = ProviderContainer(
