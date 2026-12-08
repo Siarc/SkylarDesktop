@@ -107,5 +107,112 @@
   "callNoAnswer": "No answer",
   "callBusy": "Busy",
   "callCancelled": "Cancelled",
-  "callFailed": "Failed"
+  "callFailed": "Failed",
+  "phoneTitle": "Sign in with your phone number",
+  "phoneSubtitle": "We'll send a 6-digit code by SMS to confirm it's you.",
+  "phoneCountryCode": "Code",
+  "phoneNumberLabel": "Phone number",
+  "phoneSendCode": "Send code",
+  "phoneInvalid": "Enter a valid phone number.",
+  "codeTitle": "Enter the code",
+  "codeSentTo": "We sent a 6-digit code to {phone}.",
+  "@codeSentTo": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "codeLabel": "6-digit code",
+  "codeSignIn": "Sign in",
+  "codeResendIn": "Resend code in {seconds} s",
+  "@codeResendIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "codeResend": "Resend code",
+  "codeChangeNumber": "Change number",
+  "codeResent": "A new code is on its way.",
+  "codeWrong": "{count, plural, =0{Wrong code. No attempts left: request a new code.} =1{Wrong code. 1 attempt left.} other{Wrong code. {count} attempts left.}}",
+  "@codeWrong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "codeWrongNoCount": "Wrong code. Try again.",
+  "codeExpired": "This code has expired or can no longer be used. Request a new code.",
+  "signInSettingUp": "Setting up this computer…",
+  "signInSettingUpHint": "Creating its encryption keys. They never leave this device.",
+  "errorRateLimited": "Too many attempts. Try again in {seconds} s.",
+  "@errorRateLimited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errorRateLimitedLater": "Too many attempts. Try again later.",
+  "errorAccountExists": "This number is already used by another account. Contact support.",
+  "errorXmppUnavailable": "The messaging server can't be reached right now. Try again in a moment.",
+  "errorSmsUnavailable": "The code could not be sent. Try again later.",
+  "errorBadPhone": "This is not a valid phone number.",
+  "errorUnreachable": "Can't reach Skylar. Check your connection and try again.",
+  "errorSessionEnded": "You were signed out. Sign in again to continue.",
+  "errorGeneric": "Something went wrong. Try again.",
+  "devicesReviewTitle": "Your other devices",
+  "devicesReviewBody": "These devices are signed in to your account. Remove any you don't recognise.",
+  "devicesKeep": "Keep",
+  "devicesKept": "Kept",
+  "devicesRemove": "Remove",
+  "devicesContinue": "Continue",
+  "devicesTitle": "Devices",
+  "devicesSubtitle": "Devices signed in to your account",
+  "devicesThisDevice": "This device",
+  "devicesNoOthers": "No other devices are signed in.",
+  "devicesLocalNetwork": "Local network",
+  "devicesUnknownLocation": "Unknown location",
+  "devicesActiveNow": "Active now",
+  "devicesLastActive": "Last active {time}",
+  "@devicesLastActive": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesAppVersion": "Skylar {version}",
+  "@devicesAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesLoadFailed": "Couldn't load your devices.",
+  "devicesRemoveTitle": "Remove this device?",
+  "devicesRemoveBody": "{name} will be signed out and its encryption keys deleted.",
+  "@devicesRemoveBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRemoveSelfBody": "This signs you out of this computer and deletes its encryption keys.",
+  "devicesSignOut": "Sign out",
+  "devicesSignOutTitle": "Sign out of this computer?",
+  "settingsSignedInAs": "Signed in as {phone}",
+  "@settingsSignedInAs": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "linkOtherWays": "Or link with your phone"
 }
