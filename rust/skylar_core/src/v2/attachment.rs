@@ -359,6 +359,26 @@ pub fn decrypt_stream(
     Ok(dec.header().size)
 }
 
+/// SHA-256 of everything `reader` holds, read in chunks: lets a caller
+/// check a downloaded file's digest before decrypting any of it.
+pub fn digest_stream(reader: &mut dyn Read) -> Result<[u8; DIGEST_SIZE]> {
+    let mut hash = Sha256::new();
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => return Ok(hash.finalize().into()),
+            Ok(n) => hash.update(&buf[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(io(e)),
+        }
+    }
+}
+
+/// Compares two digests in constant time.
+pub fn digests_equal(a: &[u8; DIGEST_SIZE], b: &[u8; DIGEST_SIZE]) -> bool {
+    constant_time_eq(a, b)
+}
+
 fn constant_time_eq(a: &[u8; 32], b: &[u8; 32]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }

@@ -4,7 +4,7 @@
 use skylar_core::primitives::sha256;
 use skylar_core::rng::OsRandom;
 use skylar_core::v2::attachment::{
-    decrypt, decrypt_stream, encrypt, encrypt_stream, encrypted_size, Decryptor, Encryptor, FileKey, Header, CHUNK_SIZE,
+    decrypt, decrypt_stream, digest_stream, digests_equal, encrypt, encrypt_stream, encrypted_size, Decryptor, Encryptor, FileKey, Header, CHUNK_SIZE,
     HEADER_SIZE,
 };
 use skylar_core::Error;
@@ -236,4 +236,16 @@ fn large_file_streams() {
 fn key_sizes() {
     assert_eq!(FileKey::from_bytes(&[0; 31]).err(), Some(Error::InvalidLength));
     assert!(FileKey::from_bytes(&[0; 32]).is_ok());
+}
+
+#[test]
+fn digest_stream_matches() {
+    let k = key();
+    let mut file = Vec::new();
+    let done = encrypt_stream(&k, 200_000, &mut &data(200_000)[..], &mut file).unwrap();
+    let digest = digest_stream(&mut Trickle(&file)).unwrap();
+    assert_eq!(digest, done.digest);
+    assert!(digests_equal(&digest, &done.digest));
+    file[5] ^= 1;
+    assert!(!digests_equal(&digest_stream(&mut &file[..]).unwrap(), &done.digest));
 }
