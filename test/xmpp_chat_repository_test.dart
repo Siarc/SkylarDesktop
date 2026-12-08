@@ -228,4 +228,117 @@ void main() {
     expect(await r.watchMessages('bob@localhost').first, isEmpty);
     expect(await r.watchMessages('tonmoy@localhost').first, hasLength(1));
   });
+
+  group('our other devices and the archive', () {
+    XmppEvent ours(
+      XmppEventKind kind, {
+      String? id,
+      String? text,
+      int? atMs,
+      String? stanzaId,
+      bool carbon = true,
+    }) => XmppEvent(
+      kind: kind,
+      jid: 'alice@localhost/phone',
+      to: 'bob@localhost',
+      id: id,
+      originId: id,
+      text: text,
+      stanzaId: stanzaId,
+      carbon: carbon,
+      outgoing: true,
+      timestampMs: atMs == null ? null : BigInt.from(atMs),
+      resumed: false,
+      available: false,
+    );
+
+    test('a sent carbon shows as ours in the chat with the recipient, '
+        'once', () async {
+      final at = DateTime(2026, 12, 8, 9, 30);
+      transport.controller.add(
+        ours(
+          XmppEventKind.message,
+          id: 'p1',
+          text: 'from my phone',
+          atMs: at.millisecondsSinceEpoch,
+        ),
+      );
+      // The same message again from the archive after a fresh session.
+      transport.controller.add(
+        ours(
+          XmppEventKind.message,
+          id: 'p1',
+          text: 'from my phone',
+          stanzaId: 'a1',
+          carbon: false,
+        ),
+      );
+      await tick();
+      final msgs = await repo.watchMessages('bob@localhost').first;
+      expect(msgs, hasLength(1));
+      expect(msgs.single.outgoing, isTrue);
+      expect(msgs.single.senderJid, 'alice@localhost');
+      expect(msgs.single.text, 'from my phone');
+      expect(msgs.single.sentAt, at);
+      expect(msgs.single.status, MessageStatus.sent);
+      expect(await repo.watchMessages('alice@localhost').first, isEmpty);
+      final bob = (await repo.watchChats().first).first;
+      expect(bob.id, 'bob@localhost');
+      expect(bob.unreadCount, 0, reason: 'our own message is not unread');
+    });
+
+    test(
+      'an incoming message caught up from the archive is shown once',
+      () async {
+        transport.emit(
+          XmppEventKind.message,
+          jid: 'bob@localhost/x',
+          id: 'b1',
+          text: 'live',
+        );
+        transport.controller.add(
+          XmppEvent(
+            kind: XmppEventKind.message,
+            jid: 'bob@localhost/x',
+            id: 'b1',
+            originId: 'b1',
+            stanzaId: 'a1',
+            text: 'live',
+            timestampMs: BigInt.from(1),
+            resumed: false,
+            available: false,
+          ),
+        );
+        await tick();
+        expect(await repo.watchMessages('bob@localhost').first, hasLength(1));
+      },
+    );
+
+    test('receipts, read markers and typing of our other devices are not '
+        "the contact's", () async {
+      await repo.sendText('bob@localhost', 'hi bob');
+      transport.emit(
+        XmppEventKind.message,
+        jid: 'bob@localhost/x',
+        id: 'b1',
+        text: 'hi alice',
+      );
+      await tick();
+
+      // Our phone confirms and reads Bob's message, and types to him.
+      transport.controller
+        ..add(ours(XmppEventKind.delivered, id: 'm1'))
+        ..add(ours(XmppEventKind.displayed, id: 'm1'))
+        ..add(ours(XmppEventKind.chatState, text: 'composing'));
+      await tick();
+      final msgs = await repo.watchMessages('bob@localhost').first;
+      expect(msgs.first.status, MessageStatus.sending, reason: 'not Bob');
+      final bob = (await repo.watchChats().first).firstWhere(
+        (c) => c.id == 'bob@localhost',
+      );
+      expect(bob.unreadCount, 0, reason: 'read on the phone');
+      expect(bob.typing, isFalse);
+      expect(transport.displayed, isEmpty);
+    });
+  });
 }

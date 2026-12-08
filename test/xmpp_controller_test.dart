@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:skylar_desktop/features/xmpp/archive_cursor_store.dart';
 import 'package:skylar_desktop/features/xmpp/outbox_store.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
@@ -33,6 +34,39 @@ class FakeXmppClient with XmppFeatureStubs implements XmppClient {
       namespace: null,
     ),
   );
+
+  /// Archive requests: `catchUp` after-ids, and `mamQuery` queries.
+  final catchUps = <String?>[];
+  final mamQueries = <MamQuery>[];
+
+  /// Pages the archive answers with, in order (then empty and complete).
+  final archivePages = <MamPage>[];
+
+  /// While set, archive requests wait for it.
+  Completer<void>? archiveGate;
+
+  /// Set: archive requests fail with it.
+  Object? archiveError;
+
+  Future<MamPage> _nextPage() async {
+    await archiveGate?.future;
+    if (archiveError case final e?) throw e;
+    return archivePages.isEmpty
+        ? const MamPage(queryId: 'q', complete: true, messages: [])
+        : archivePages.removeAt(0);
+  }
+
+  @override
+  Future<MamPage> catchUp({String? afterId, int limit = 0}) {
+    catchUps.add(afterId);
+    return _nextPage();
+  }
+
+  @override
+  Future<MamPage> mamQuery(MamQuery query) {
+    mamQueries.add(query);
+    return _nextPage();
+  }
 
   @override
   Stream<XmppEvent> events() => events$.stream;
@@ -97,10 +131,12 @@ void main() {
   late FakeXmppClient client;
   late ProviderContainer container;
   late MemoryOutboxStore store;
+  late MemoryArchiveCursorStore cursors;
   late StreamController<Object?> network;
 
   setUp(() {
     store = MemoryOutboxStore();
+    cursors = MemoryArchiveCursorStore();
     network = StreamController<Object?>.broadcast();
     container = ProviderContainer(
       overrides: [
@@ -113,6 +149,7 @@ void main() {
           pins: const [],
         )),
         outboxStoreProvider.overrideWithValue(store),
+        archiveCursorStoreProvider.overrideWithValue(cursors),
         networkChangesProvider.overrideWithValue(network.stream),
         xmppClientFactoryProvider.overrideWithValue(
           (config) => client = FakeXmppClient(config),
@@ -455,5 +492,165 @@ void main() {
         'bob@localhost asks to see our presence',
       ]),
     );
+  });
+
+  group('catch-up from the archive', () {
+    XmppEvent online({bool resumed = false}) => XmppEvent(
+      kind: XmppEventKind.online,
+      jid: 'alice@localhost/abc',
+      resumed: resumed,
+      available: false,
+    );
+
+    XmppEvent chat(String id, {String? archiveId, bool outgoing = false}) =>
+        XmppEvent(
+          kind: XmppEventKind.message,
+          jid: outgoing ? 'alice@localhost/phone' : 'bob@localhost/x',
+          to: outgoing ? 'bob@localhost' : 'alice@localhost',
+          id: id,
+          originId: id,
+          stanzaId: archiveId,
+          outgoing: outgoing,
+          text: 'text $id',
+          resumed: false,
+          available: false,
+        );
+
+    MamPage page(List<XmppEvent> messages, {bool complete = true}) => MamPage(
+      queryId: 'q',
+      complete: complete,
+      last: messages.isEmpty ? null : messages.last.stanzaId,
+      messages: messages,
+    );
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    Future<void> signedIn() async {
+      final result = controller().signIn(username: 'alice', password: 'pw');
+      client.events$.add(online());
+      await result;
+      await settle();
+    }
+
+    Future<void> reconnect({bool resumed = false}) async {
+      client.emit(XmppEventKind.connecting);
+      client.events$.add(online(resumed: resumed));
+      await settle();
+      await settle();
+    }
+
+    test('nothing to catch up on the very first session', () async {
+      await signedIn();
+      expect(client.catchUps, isEmpty);
+      expect(client.mamQueries, isEmpty);
+    });
+
+    test('a fresh session catches up from the last archive id seen, a '
+        'resumed one does not', () async {
+      await signedIn();
+      client.events$.add(chat('m1', archiveId: 'a1'));
+      await settle();
+      expect(await cursors.load('alice@localhost'), 'a1');
+
+      await reconnect(resumed: true);
+      expect(client.catchUps, isEmpty, reason: 'a resumed stream lost nothing');
+
+      final seen = <XmppEvent>[];
+      final sub = controller().events.listen(seen.add);
+      addTearDown(sub.cancel);
+      client.archivePages.add(
+        page([
+          chat('m2', archiveId: 'a2'),
+          chat('m3', archiveId: 'a3', outgoing: true),
+          const XmppEvent(
+            kind: XmppEventKind.callSignal,
+            jid: 'bob@localhost/x',
+            id: 'ring',
+            stanzaId: 'a4',
+            resumed: false,
+            available: false,
+          ),
+        ]),
+      );
+      await reconnect();
+      expect(client.catchUps, ['a1']);
+      final archived = seen.where((e) => e.stanzaId != null).toList();
+      expect(archived.map((e) => e.id), ['m1', 'm2', 'm3']);
+      expect(archived.last.outgoing, isTrue);
+      expect(
+        seen.where((e) => e.kind == XmppEventKind.callSignal),
+        isEmpty,
+        reason: 'an old ring is never replayed',
+      );
+      expect(await cursors.load('alice@localhost'), 'a4');
+      expect(
+        container.read(xmppLogProvider).map((e) => e.text),
+        contains('Caught up 2 message(s) from the archive'),
+      );
+
+      // Late listeners (the chat screen) get the caught-up messages too.
+      final late = <String?>[];
+      final sub2 = controller().events.listen((e) => late.add(e.id));
+      addTearDown(sub2.cancel);
+      await settle();
+      expect(late, containsAllInOrder(['m1', 'm2', 'm3']));
+    });
+
+    test('pages until the archive is complete', () async {
+      await cursors.save('alice@localhost', 'a0');
+      final result = controller().signIn(username: 'alice', password: 'pw');
+      client.archivePages
+        ..add(page([chat('m1', archiveId: 'a1')], complete: false))
+        ..add(page([chat('m2', archiveId: 'a2')]));
+      client.events$.add(online());
+      await result;
+      await settle();
+      expect(client.catchUps, ['a0', 'a1'], reason: 'stored id after restart');
+      expect(await cursors.load('alice@localhost'), 'a2');
+    });
+
+    test(
+      'without any archive id, a later session catches up by time',
+      () async {
+        await signedIn();
+        client.archivePages.add(page([chat('m1', archiveId: 'a1')]));
+        await reconnect();
+        expect(client.catchUps, isEmpty);
+        final query = client.mamQueries.single;
+        expect(query.startMs, isNotNull);
+        expect(query.after, isNull);
+        expect(await cursors.load('alice@localhost'), 'a1');
+      },
+    );
+
+    test('a live message newer than the archive keeps its id', () async {
+      await signedIn();
+      client.events$.add(chat('m1', archiveId: 'a1'));
+      await settle();
+      client.archiveGate = Completer<void>();
+      client.archivePages.add(page([chat('m2', archiveId: 'a2')]));
+      await reconnect();
+      // While the archive answers, a new message arrives live.
+      client.events$.add(chat('m3', archiveId: 'a3'));
+      await settle();
+      client.archiveGate!.complete();
+      await settle();
+      await settle();
+      expect(await cursors.load('alice@localhost'), 'a3');
+    });
+
+    test('a failed catch-up is logged and keeps the old id', () async {
+      await signedIn();
+      client.events$.add(chat('m1', archiveId: 'a1'));
+      await settle();
+      client.archiveError = StateError('iq');
+      await reconnect();
+      await settle();
+      expect(await cursors.load('alice@localhost'), 'a1');
+      expect(
+        container.read(xmppLogProvider).map((e) => e.text),
+        contains(startsWith('Catch-up from the archive failed')),
+      );
+    });
   });
 }

@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/dev_config.dart';
+import 'archive_cursor_store.dart';
 import 'outbox_store.dart';
 import 'xmpp_client.dart';
 
@@ -210,6 +211,35 @@ class XmppController extends Notifier<XmppState>
   /// ejabberd has already sent offline messages and contact presence.
   final List<XmppEvent> _sessionEvents = [];
   static const _maxSessionEvents = 2000;
+
+  // --- Catch-up from the archive (XEP-0313) after a fresh session --------
+
+  /// Archive id of the newest message seen (live or caught up): where the
+  /// next catch-up starts. Persisted per account ([ArchiveCursorStore]).
+  String? _archiveCursor;
+  Future<void> _archiveCursorLoad = Future.value();
+
+  /// When the previous fresh session of this sign-in came online (local
+  /// clock), for a catch-up by time when no archive id is known yet.
+  DateTime? _sessionStart;
+
+  /// Bumped for every catch-up and on teardown; a run that finds it
+  /// changed stops.
+  int _catchUpRun = 0;
+  bool _catchingUp = false;
+
+  /// The newest live archive id that arrived while a catch-up ran.
+  String? _liveDuringCatchUp;
+
+  /// Messages per archive request, and how many requests one catch-up
+  /// makes at most.
+  static const catchUpPageSize = 100;
+  static const catchUpMaxPages = 50;
+
+  /// How far before the previous session's start a catch-up by time
+  /// reaches back (clock differences with the server). Overlaps are
+  /// dropped by the message ids.
+  static const catchUpMargin = Duration(minutes: 2);
 
   @override
   XmppState build() {
@@ -441,6 +471,16 @@ class XmppController extends Notifier<XmppState>
 
     final first = _pendingSignIn = Completer<String>();
     final store = ref.read(outboxStoreProvider);
+    _archiveCursor = null;
+    _sessionStart = null;
+    // Read while the session connects; the first catch-up waits for it.
+    final cursorLoad = _archiveCursorLoad = ref
+        .read(archiveCursorStoreProvider)
+        .load(account)
+        .then((id) {
+          if (identical(_client, client)) _archiveCursor ??= id;
+        }, onError: (Object _) {});
+    unawaited(cursorLoad);
     final saved = await store.load(account);
     if (!identical(_client, client)) return first.future; // superseded
     if (saved.isNotEmpty) {
@@ -522,12 +562,22 @@ class XmppController extends Notifier<XmppState>
     _log.add('→ $to: $body');
   }
 
-  void _onEvent(String account, XmppEvent e, Completer<String> first) {
+  /// Hands [e] to every listener and keeps it for late ones.
+  void _publish(XmppEvent e) {
     _sessionEvents.add(e);
     if (_sessionEvents.length > _maxSessionEvents) {
       _sessionEvents.removeRange(0, _sessionEvents.length - _maxSessionEvents);
     }
     if (!_events.isClosed) _events.add(e);
+  }
+
+  void _onEvent(String account, XmppEvent e, Completer<String> first) {
+    _publish(e);
+    final archiveId = e.stanzaId;
+    if (archiveId != null) {
+      if (_catchingUp) _liveDuringCatchUp = archiveId;
+      _setArchiveCursor(account, archiveId);
+    }
     switch (e.kind) {
       case XmppEventKind.connecting:
         final current = state;
@@ -547,6 +597,8 @@ class XmppController extends Notifier<XmppState>
         _log.add(e.resumed ? 'Resumed session $jid' : 'Online as $jid');
         state = XmppOnline(account: account, boundJid: jid);
         if (!first.isCompleted) first.complete(jid);
+        // A resumed stream lost nothing; a fresh one may have.
+        if (!e.resumed) _startCatchUp(account);
       case XmppEventKind.connectFailed:
         final message = e.text ?? 'Sign-in failed';
         _log.add(message);
@@ -634,7 +686,114 @@ class XmppController extends Notifier<XmppState>
     }
   }
 
+  void _setArchiveCursor(String account, String archiveId) {
+    if (_archiveCursor == archiveId) return;
+    _archiveCursor = archiveId;
+    unawaited(ref.read(archiveCursorStoreProvider).save(account, archiveId));
+  }
+
+  /// After a fresh session (not a resumed one): fetches from the archive
+  /// what arrived since the last archive id seen, and hands it to the
+  /// listeners like live events (with `stanzaId` and `timestampMs` set).
+  /// They drop what they already have by message id (origin id), so the
+  /// overlap with offline messages delivered at the same time is harmless.
+  ///
+  /// Without an archive id, the first session of a sign-in fetches nothing
+  /// (what was read before is unknown); later ones fetch by time from the
+  /// previous session's start.
+  void _startCatchUp(String account) {
+    final client = _client;
+    if (client == null) return;
+    final previousStart = _sessionStart;
+    _sessionStart = DateTime.now();
+    final run = ++_catchUpRun;
+    _catchingUp = true;
+    _liveDuringCatchUp = null;
+    unawaited(
+      _archiveCursorLoad.then((_) async {
+        if (run != _catchUpRun || !identical(_client, client)) return;
+        final after = _archiveCursor;
+        if (after == null && previousStart == null) {
+          _catchingUp = false;
+          return;
+        }
+        return _catchUp(
+          account,
+          client,
+          run,
+          after: after,
+          since: after == null ? previousStart!.subtract(catchUpMargin) : null,
+        );
+      }),
+    );
+  }
+
+  Future<void> _catchUp(
+    String account,
+    XmppClient client,
+    int run, {
+    String? after,
+    DateTime? since,
+  }) async {
+    bool stale() => run != _catchUpRun || !identical(_client, client);
+    final archived = <String>{};
+    var count = 0;
+    var cursor = after;
+    void deliver(MamPage page) {
+      for (final e in page.messages) {
+        if (e.stanzaId case final id?) archived.add(id);
+        // A call signal from the archive is long over: never ring for it.
+        if (e.kind == XmppEventKind.callSignal) continue;
+        _publish(e);
+        count++;
+      }
+      cursor = page.last ?? cursor;
+    }
+
+    try {
+      var done = false;
+      if (cursor == null && since != null) {
+        final page = await client.mamQuery(
+          MamQuery(
+            startMs: BigInt.from(since.toUtc().millisecondsSinceEpoch),
+            max: catchUpPageSize,
+          ),
+        );
+        if (stale()) return;
+        deliver(page);
+        done = page.complete || page.messages.isEmpty || cursor == null;
+      }
+      for (var i = 0; !done && i < catchUpMaxPages; i++) {
+        final page = await client.catchUp(
+          afterId: cursor,
+          limit: catchUpPageSize,
+        );
+        if (stale()) return;
+        deliver(page);
+        done = page.complete || page.messages.isEmpty;
+      }
+      if (count > 0) _log.add('Caught up $count message(s) from the archive');
+    } catch (e) {
+      if (!stale()) _log.add('Catch-up from the archive failed: $e');
+    } finally {
+      if (run == _catchUpRun) {
+        _catchingUp = false;
+        // A live message newer than the archive pages wins; otherwise the
+        // last page's end is the newest point seen.
+        final live = _liveDuringCatchUp;
+        final end = cursor;
+        if (!stale() &&
+            end != null &&
+            (live == null || archived.contains(live))) {
+          _setArchiveCursor(account, end);
+        }
+      }
+    }
+  }
+
   void _teardown() {
+    _catchUpRun++;
+    _catchingUp = false;
     _sub?.cancel();
     _sub = null;
     _network?.cancel();
