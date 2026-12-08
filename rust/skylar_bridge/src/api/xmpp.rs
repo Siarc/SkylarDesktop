@@ -14,6 +14,7 @@
 
 use std::time::Duration;
 
+use flutter_rust_bridge::frb;
 use skylar_xmpp_core as core;
 
 use crate::frb_generated::StreamSink;
@@ -124,6 +125,40 @@ pub enum XmppEventKind {
     Payload,
     /// The outbox changed; read `outbox()` to persist it.
     OutboxChanged,
+    /// The roster was fetched after a fresh sign-in; read it with
+    /// `roster()`. `text` is the roster version, if the server versions
+    /// rosters.
+    RosterLoaded,
+    /// One roster item was added, changed or removed (roster push). `jid` is
+    /// the contact, `text` its name, `subscription` `none`/`to`/`from`/
+    /// `both`, or `remove` when it was removed, `pending` our subscription
+    /// request is unanswered, `items` its groups.
+    RosterItem,
+    /// `jid` asks to see our presence; answer with `approve_subscription`
+    /// or `deny_subscription`. `text` is the request's status message.
+    SubscriptionRequest,
+    /// `jid` approved our subscription request.
+    Subscribed,
+    /// `jid` denied our subscription request or cancelled our subscription.
+    Unsubscribed,
+    /// `jid` stopped seeing our presence.
+    Unsubscribe,
+    /// The avatar of `jid` (bare) changed (XEP-0153): `text` is the new
+    /// SHA-1 of the photo in hex, or empty when it was removed. Fetch it
+    /// with `get_vcard`.
+    AvatarChanged,
+    /// Our blocklist gained `items` (also from our other devices).
+    Blocked,
+    /// `items` left our blocklist; empty `items` means everyone.
+    Unblocked,
+    /// A message was corrected (XEP-0308): `ref_id` is the id of the
+    /// message replaced, `text` the new body, `id` this message's id.
+    Correction,
+    /// A message was retracted (XEP-0424): `ref_id` is its id.
+    Retraction,
+    /// The sender's reactions to message `ref_id` (XEP-0444): `items` holds
+    /// all of them (an empty list removes their reactions).
+    Reaction,
 }
 
 impl From<core::XmppEventKind> for XmppEventKind {
@@ -147,12 +182,25 @@ impl From<core::XmppEventKind> for XmppEventKind {
             K::Stable => Self::Stable,
             K::Payload => Self::Payload,
             K::OutboxChanged => Self::OutboxChanged,
+            K::RosterLoaded => Self::RosterLoaded,
+            K::RosterItem => Self::RosterItem,
+            K::SubscriptionRequest => Self::SubscriptionRequest,
+            K::Subscribed => Self::Subscribed,
+            K::Unsubscribed => Self::Unsubscribed,
+            K::Unsubscribe => Self::Unsubscribe,
+            K::AvatarChanged => Self::AvatarChanged,
+            K::Blocked => Self::Blocked,
+            K::Unblocked => Self::Unblocked,
+            K::Correction => Self::Correction,
+            K::Retraction => Self::Retraction,
+            K::Reaction => Self::Reaction,
         }
     }
 }
 
 /// Flat event struct (rather than an enum with data) so the Dart side needs
 /// no code generation beyond flutter_rust_bridge.
+#[frb]
 #[derive(Debug, Clone)]
 pub struct XmppEvent {
     pub kind: XmppEventKind,
@@ -163,6 +211,42 @@ pub struct XmppEvent {
     pub available: bool,
     /// The payload namespace (`Payload` events only).
     pub namespace: Option<String>,
+    /// The message's recipient: for our own messages (`outgoing`), the
+    /// contact it went to.
+    pub to: Option<String>,
+    /// XEP-0359 stanza id assigned by our own server (the archive id); use
+    /// it to deduplicate and as the catch-up point for `catch_up`.
+    pub stanza_id: Option<String>,
+    /// XEP-0359 origin id: the sender's own id for the message.
+    pub origin_id: Option<String>,
+    /// A copy from another of our devices (XEP-0280 carbon).
+    #[frb(default = false)]
+    pub carbon: bool,
+    /// Sent by our own account (a sent carbon, or our message in the
+    /// archive) rather than received.
+    #[frb(default = false)]
+    pub outgoing: bool,
+    /// When a delayed message (offline storage, archive, carbon) was
+    /// originally sent, in Unix milliseconds (XEP-0203).
+    pub timestamp_ms: Option<u64>,
+    /// The message this one refers to: corrected, retracted, reacted to or
+    /// replied to.
+    pub ref_id: Option<String>,
+    /// The author of the message replied to (XEP-0461), when given.
+    pub ref_jid: Option<String>,
+    /// Reaction emojis, roster groups or blocked JIDs, by kind.
+    #[frb(default = "const []")]
+    pub items: Vec<String>,
+    /// Presence `show`: `chat`, `away`, `dnd` or `xa`.
+    pub show: Option<String>,
+    /// Presence priority.
+    #[frb(default = 0)]
+    pub priority: i32,
+    /// Roster subscription: `none`, `to`, `from`, `both` or `remove`.
+    pub subscription: Option<String>,
+    /// Roster: our subscription request to this contact is pending.
+    #[frb(default = false)]
+    pub pending: bool,
 }
 
 impl From<core::XmppEvent> for XmppEvent {
@@ -175,6 +259,287 @@ impl From<core::XmppEvent> for XmppEvent {
             resumed: e.resumed,
             available: e.available,
             namespace: e.namespace,
+            to: e.to,
+            stanza_id: e.stanza_id,
+            origin_id: e.origin_id,
+            carbon: e.carbon,
+            outgoing: e.outgoing,
+            timestamp_ms: e.timestamp_ms,
+            ref_id: e.ref_id,
+            ref_jid: e.ref_jid,
+            items: e.items,
+            show: e.show,
+            priority: e.priority,
+            subscription: e.subscription,
+            pending: e.pending,
+        }
+    }
+}
+
+/// One roster contact (RFC 6121).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RosterItem {
+    /// The contact's bare JID.
+    pub jid: String,
+    pub name: Option<String>,
+    /// `none`, `to` (we see them), `from` (they see us) or `both`.
+    pub subscription: String,
+    /// Our subscription request is unanswered.
+    pub pending: bool,
+    pub groups: Vec<String>,
+    /// Pre-approved: they may subscribe without asking.
+    pub approved: bool,
+}
+
+impl From<core::RosterItem> for RosterItem {
+    fn from(i: core::RosterItem) -> Self {
+        RosterItem {
+            jid: i.jid,
+            name: i.name,
+            subscription: i.subscription,
+            pending: i.pending,
+            groups: i.groups,
+            approved: i.approved,
+        }
+    }
+}
+
+/// Our availability, as contacts see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PresenceShow {
+    Available,
+    /// Free to chat.
+    Chat,
+    Away,
+    /// Do not disturb.
+    Dnd,
+    /// Away for a long time.
+    Xa,
+    /// Offline for contacts while still signed in.
+    Unavailable,
+}
+
+impl From<PresenceShow> for core::PresenceShow {
+    fn from(s: PresenceShow) -> Self {
+        match s {
+            PresenceShow::Available => core::PresenceShow::Available,
+            PresenceShow::Chat => core::PresenceShow::Chat,
+            PresenceShow::Away => core::PresenceShow::Away,
+            PresenceShow::Dnd => core::PresenceShow::Dnd,
+            PresenceShow::Xa => core::PresenceShow::Xa,
+            PresenceShow::Unavailable => core::PresenceShow::Unavailable,
+        }
+    }
+}
+
+/// XEP-0012 answer: seconds since the contact went offline (bare JID) or
+/// the device's idle time (full JID), with the last status message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastActivity {
+    pub seconds: u64,
+    pub status: Option<String>,
+}
+
+impl From<core::LastActivity> for LastActivity {
+    fn from(l: core::LastActivity) -> Self {
+        LastActivity {
+            seconds: l.seconds,
+            status: l.status,
+        }
+    }
+}
+
+/// The vCard-temp fields Skylar uses (XEP-0054); others are kept on update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VCard {
+    pub full_name: Option<String>,
+    pub nickname: Option<String>,
+    /// MIME type of `photo`, e.g. `image/jpeg`.
+    pub photo_type: Option<String>,
+    /// The avatar image (at most 48 KiB); empty or null removes it.
+    pub photo: Option<Vec<u8>>,
+}
+
+impl From<core::VCard> for VCard {
+    fn from(c: core::VCard) -> Self {
+        VCard {
+            full_name: c.full_name,
+            nickname: c.nickname,
+            photo_type: c.photo_type,
+            photo: c.photo,
+        }
+    }
+}
+
+impl From<VCard> for core::VCard {
+    fn from(c: VCard) -> Self {
+        core::VCard {
+            full_name: c.full_name,
+            nickname: c.nickname,
+            photo_type: c.photo_type,
+            photo: c.photo,
+        }
+    }
+}
+
+/// One archive (XEP-0313) query; RSM paging with `after`/`before`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MamQuery {
+    /// Only messages with this contact (bare JID); null for everything.
+    pub with: Option<String>,
+    /// Only messages from this time on (Unix milliseconds).
+    pub start_ms: Option<u64>,
+    /// Only messages up to this time (Unix milliseconds).
+    pub end_ms: Option<u64>,
+    /// The page after this archive id (the previous page's `last`).
+    pub after: Option<String>,
+    /// The page before this archive id; an empty string asks for the
+    /// newest page.
+    pub before: Option<String>,
+    /// Page size; 0 means 50, at most 250.
+    pub max: u32,
+}
+
+impl From<MamQuery> for core::MamQuery {
+    fn from(q: MamQuery) -> Self {
+        core::MamQuery {
+            with: q.with,
+            start_ms: q.start_ms,
+            end_ms: q.end_ms,
+            after: q.after,
+            before: q.before,
+            max: q.max,
+        }
+    }
+}
+
+/// One page of archived messages, oldest first. The messages are ordinary
+/// events (`Message`, `Payload`, `Correction`, ...) with `stanza_id` and
+/// `timestamp_ms` set.
+#[derive(Debug, Clone)]
+pub struct MamPage {
+    pub query_id: String,
+    /// The archive has nothing more in this direction.
+    pub complete: bool,
+    /// Archive id of the first and last result, for the next page.
+    pub first: Option<String>,
+    pub last: Option<String>,
+    /// Total number of matching messages, when the server says.
+    pub count: Option<u32>,
+    pub messages: Vec<XmppEvent>,
+}
+
+impl From<core::MamPage> for MamPage {
+    fn from(p: core::MamPage) -> Self {
+        MamPage {
+            query_id: p.query_id,
+            complete: p.complete,
+            first: p.first,
+            last: p.last,
+            count: p.count,
+            messages: p.messages.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// One disco#info identity, e.g. `server`/`im` or `store`/`file`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoIdentity {
+    pub category: String,
+    pub kind: String,
+    pub name: Option<String>,
+}
+
+/// What an entity is and supports (XEP-0030).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoInfo {
+    pub identities: Vec<DiscoIdentity>,
+    pub features: Vec<String>,
+    /// Data form fields (XEP-0128) as `FORM_TYPE#var=value`.
+    pub extensions: Vec<String>,
+}
+
+impl From<core::DiscoInfo> for DiscoInfo {
+    fn from(i: core::DiscoInfo) -> Self {
+        DiscoInfo {
+            identities: i
+                .identities
+                .into_iter()
+                .map(|d| DiscoIdentity {
+                    category: d.category,
+                    kind: d.kind,
+                    name: d.name,
+                })
+                .collect(),
+            features: i.features,
+            extensions: i.extensions,
+        }
+    }
+}
+
+/// One disco#items entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoItem {
+    pub jid: String,
+    pub node: Option<String>,
+    pub name: Option<String>,
+}
+
+impl From<core::DiscoItem> for DiscoItem {
+    fn from(i: core::DiscoItem) -> Self {
+        DiscoItem {
+            jid: i.jid,
+            node: i.node,
+            name: i.name,
+        }
+    }
+}
+
+/// The server's HTTP upload service (XEP-0363).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UploadService {
+    pub jid: String,
+    /// Largest file it accepts, in bytes, when it says.
+    pub max_file_size: Option<u64>,
+}
+
+impl From<core::UploadService> for UploadService {
+    fn from(s: core::UploadService) -> Self {
+        UploadService {
+            jid: s.jid,
+            max_file_size: s.max_file_size,
+        }
+    }
+}
+
+/// A header to send with the upload PUT.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UploadHeader {
+    pub name: String,
+    pub value: String,
+}
+
+/// Where to PUT a file and where it can be fetched afterwards.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UploadSlot {
+    pub put_url: String,
+    pub headers: Vec<UploadHeader>,
+    pub get_url: String,
+}
+
+impl From<core::UploadSlot> for UploadSlot {
+    fn from(s: core::UploadSlot) -> Self {
+        UploadSlot {
+            put_url: s.put_url,
+            headers: s
+                .headers
+                .into_iter()
+                .map(|h| UploadHeader {
+                    name: h.name,
+                    value: h.value,
+                })
+                .collect(),
+            get_url: s.get_url,
         }
     }
 }
@@ -386,6 +751,183 @@ impl XmppSession {
             .restore_outbox(entries.into_iter().map(Into::into).collect())
     }
 
+    // --- Roster and subscriptions -------------------------------------------
+
+    /// The roster as last fetched (after `RosterLoaded`) and updated by
+    /// pushes.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn roster(&self) -> Vec<RosterItem> {
+        self.inner.roster().into_iter().map(Into::into).collect()
+    }
+
+    /// Adds `jid` to the roster or updates its name and groups.
+    pub async fn set_roster_item(&self, jid: String, name: Option<String>, groups: Vec<String>) -> anyhow::Result<()> {
+        Ok(self.inner.set_roster_item(&jid, name.as_deref(), &groups).await?)
+    }
+
+    /// Removes `jid` from the roster, cancelling both subscriptions.
+    pub async fn remove_roster_item(&self, jid: String) -> anyhow::Result<()> {
+        Ok(self.inner.remove_roster_item(&jid).await?)
+    }
+
+    /// Asks to see `jid`'s presence.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn subscribe(&self, jid: String) -> anyhow::Result<()> {
+        self.inner.subscribe(&jid)
+    }
+
+    /// Stops seeing `jid`'s presence.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn unsubscribe(&self, jid: String) -> anyhow::Result<()> {
+        self.inner.unsubscribe(&jid)
+    }
+
+    /// Lets `jid` see our presence (answers a `SubscriptionRequest`).
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn approve_subscription(&self, jid: String) -> anyhow::Result<()> {
+        self.inner.approve_subscription(&jid)
+    }
+
+    /// Refuses a `SubscriptionRequest`, or stops `jid` seeing our presence.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn deny_subscription(&self, jid: String) -> anyhow::Result<()> {
+        self.inner.deny_subscription(&jid)
+    }
+
+    // --- Presence -------------------------------------------------------------
+
+    /// Our presence: `show`, a status message and the priority (-128..127).
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn set_presence(&self, show: PresenceShow, status: Option<String>, priority: i32) -> anyhow::Result<()> {
+        self.inner.set_presence(show.into(), status.as_deref(), priority)
+    }
+
+    /// XEP-0352: whether the app is in use (false when backgrounded or the
+    /// window is hidden).
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn set_client_active(&self, active: bool) -> anyhow::Result<()> {
+        self.inner.set_client_active(active)
+    }
+
+    /// XEP-0012 last activity of `jid`.
+    pub async fn last_activity(&self, jid: String) -> anyhow::Result<LastActivity> {
+        Ok(self.inner.last_activity(&jid).await?.into())
+    }
+
+    // --- Profiles -------------------------------------------------------------
+
+    /// The vCard of `jid` (bare), or ours with null.
+    pub async fn get_vcard(&self, jid: Option<String>) -> anyhow::Result<VCard> {
+        Ok(self.inner.get_vcard(jid.as_deref()).await?.into())
+    }
+
+    /// Updates our name, nickname and avatar; other vCard fields are kept.
+    pub async fn set_vcard(&self, card: VCard) -> anyhow::Result<()> {
+        Ok(self.inner.set_vcard(card.into()).await?)
+    }
+
+    // --- Blocking -------------------------------------------------------------
+
+    pub async fn blocklist(&self) -> anyhow::Result<Vec<String>> {
+        Ok(self.inner.blocklist().await?)
+    }
+
+    pub async fn block(&self, jids: Vec<String>) -> anyhow::Result<()> {
+        Ok(self.inner.block(&jids).await?)
+    }
+
+    /// Unblocks `jids`; an empty list unblocks everyone.
+    pub async fn unblock(&self, jids: Vec<String>) -> anyhow::Result<()> {
+        Ok(self.inner.unblock(&jids).await?)
+    }
+
+    // --- Archive ----------------------------------------------------------------
+
+    /// One page of our message archive.
+    pub async fn mam_query(&self, query: MamQuery) -> anyhow::Result<MamPage> {
+        Ok(self.inner.mam_query(query.into()).await?.into())
+    }
+
+    /// Every archived message after `after_id` (the last stored
+    /// `stanza_id`), up to `limit` (0: 1,000); without `after_id`, the
+    /// newest `limit`. `complete` is false when the limit cut it short.
+    pub async fn catch_up(&self, after_id: Option<String>, limit: u32) -> anyhow::Result<MamPage> {
+        Ok(self.inner.catch_up(after_id.as_deref(), limit).await?.into())
+    }
+
+    // --- Corrections, retractions, replies, reactions --------------------------
+
+    /// XEP-0308: replaces the text of our message `replaces`. Returns the
+    /// correction's id.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn send_correction(&self, to: String, replaces: String, body: String) -> anyhow::Result<String> {
+        self.inner.send_correction(&to, &replaces, &body)
+    }
+
+    /// XEP-0424: retracts our message `target`.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn send_retraction(&self, to: String, target: String) -> anyhow::Result<String> {
+        self.inner.send_retraction(&to, &target)
+    }
+
+    /// XEP-0461: a message replying to `reply_to`, written by
+    /// `reply_to_jid` when known.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn send_reply(
+        &self,
+        to: String,
+        body: String,
+        reply_to: String,
+        reply_to_jid: Option<String>,
+    ) -> anyhow::Result<String> {
+        self.inner.send_reply(&to, &body, &reply_to, reply_to_jid.as_deref())
+    }
+
+    /// XEP-0444: our complete set of reactions to `target` (empty removes
+    /// them).
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn send_reaction(&self, to: String, target: String, emojis: Vec<String>) -> anyhow::Result<String> {
+        self.inner.send_reaction(&to, &target, &emojis)
+    }
+
+    // --- Discovery and upload ------------------------------------------------------
+
+    /// What `jid` (our server with null) is and supports.
+    pub async fn disco_info(&self, jid: Option<String>, node: Option<String>) -> anyhow::Result<DiscoInfo> {
+        Ok(self.inner.disco_info(jid.as_deref(), node.as_deref()).await?.into())
+    }
+
+    /// The items of `jid` (our server with null).
+    pub async fn disco_items(&self, jid: Option<String>, node: Option<String>) -> anyhow::Result<Vec<DiscoItem>> {
+        Ok(self
+            .inner
+            .disco_items(jid.as_deref(), node.as_deref())
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// The server's HTTP upload service, or null.
+    pub async fn upload_service(&self) -> anyhow::Result<Option<UploadService>> {
+        Ok(self.inner.upload_service().await?.map(Into::into))
+    }
+
+    /// Requests an upload slot; the app then PUTs the (encrypted) file to
+    /// `put_url` with the slot's headers and shares `get_url`.
+    pub async fn request_upload_slot(
+        &self,
+        filename: String,
+        size: u64,
+        content_type: Option<String>,
+    ) -> anyhow::Result<UploadSlot> {
+        Ok(self
+            .inner
+            .request_upload_slot(&filename, size, content_type.as_deref())
+            .await?
+            .into())
+    }
+
     /// Sends unavailable presence, closes the stream and ends the session.
     #[flutter_rust_bridge::frb(sync)]
     pub fn close(&self) {
@@ -462,6 +1004,136 @@ mod tests {
         ] {
             assert_eq!(XmppEventKind::from(core_kind), kind);
         }
+    }
+
+    #[test]
+    fn new_event_fields_and_kinds_map() {
+        let mut e = core::XmppEvent::new(core::XmppEventKind::Reaction);
+        e.to = Some("bob@localhost".into());
+        e.stanza_id = Some("sid".into());
+        e.origin_id = Some("oid".into());
+        e.carbon = true;
+        e.outgoing = true;
+        e.timestamp_ms = Some(7);
+        e.ref_id = Some("m0".into());
+        e.ref_jid = Some("bob@localhost".into());
+        e.items = vec!["👍".into()];
+        e.show = Some("away".into());
+        e.priority = -1;
+        e.subscription = Some("both".into());
+        e.pending = true;
+        let d: XmppEvent = e.into();
+        assert_eq!(d.kind, XmppEventKind::Reaction);
+        assert_eq!(d.to.as_deref(), Some("bob@localhost"));
+        assert_eq!((d.stanza_id.as_deref(), d.origin_id.as_deref()), (Some("sid"), Some("oid")));
+        assert!(d.carbon && d.outgoing && d.pending);
+        assert_eq!(d.timestamp_ms, Some(7));
+        assert_eq!((d.ref_id.as_deref(), d.ref_jid.as_deref()), (Some("m0"), Some("bob@localhost")));
+        assert_eq!(d.items, ["👍"]);
+        assert_eq!((d.show.as_deref(), d.priority), (Some("away"), -1));
+        assert_eq!(d.subscription.as_deref(), Some("both"));
+        for (core_kind, kind) in [
+            (core::XmppEventKind::RosterLoaded, XmppEventKind::RosterLoaded),
+            (core::XmppEventKind::RosterItem, XmppEventKind::RosterItem),
+            (core::XmppEventKind::SubscriptionRequest, XmppEventKind::SubscriptionRequest),
+            (core::XmppEventKind::Subscribed, XmppEventKind::Subscribed),
+            (core::XmppEventKind::Unsubscribed, XmppEventKind::Unsubscribed),
+            (core::XmppEventKind::Unsubscribe, XmppEventKind::Unsubscribe),
+            (core::XmppEventKind::AvatarChanged, XmppEventKind::AvatarChanged),
+            (core::XmppEventKind::Blocked, XmppEventKind::Blocked),
+            (core::XmppEventKind::Unblocked, XmppEventKind::Unblocked),
+            (core::XmppEventKind::Correction, XmppEventKind::Correction),
+            (core::XmppEventKind::Retraction, XmppEventKind::Retraction),
+        ] {
+            assert_eq!(XmppEventKind::from(core_kind), kind);
+        }
+    }
+
+    #[test]
+    fn feature_types_map_field_for_field() {
+        let item: RosterItem = core::RosterItem {
+            jid: "bob@localhost".into(),
+            name: Some("Bob".into()),
+            subscription: "to".into(),
+            pending: true,
+            groups: vec!["Friends".into()],
+            approved: false,
+        }
+        .into();
+        assert_eq!(item.jid, "bob@localhost");
+        assert_eq!(item.name.as_deref(), Some("Bob"));
+        assert_eq!((item.subscription.as_str(), item.pending, item.approved), ("to", true, false));
+        assert_eq!(item.groups, ["Friends"]);
+
+        assert_eq!(core::PresenceShow::from(PresenceShow::Dnd), core::PresenceShow::Dnd);
+        assert_eq!(core::PresenceShow::from(PresenceShow::Unavailable), core::PresenceShow::Unavailable);
+
+        let card = VCard {
+            full_name: Some("Alice".into()),
+            nickname: None,
+            photo_type: Some("image/png".into()),
+            photo: Some(vec![1, 2, 3]),
+        };
+        let back: VCard = core::VCard::from(card.clone()).into();
+        assert_eq!(back, card);
+
+        let q: core::MamQuery = MamQuery {
+            with: Some("bob@localhost".into()),
+            start_ms: Some(1),
+            end_ms: Some(2),
+            after: Some("a".into()),
+            before: None,
+            max: 10,
+        }
+        .into();
+        assert_eq!(q.with.as_deref(), Some("bob@localhost"));
+        assert_eq!((q.start_ms, q.end_ms, q.max), (Some(1), Some(2), 10));
+        assert_eq!((q.after.as_deref(), q.before), (Some("a"), None));
+
+        let page: MamPage = core::MamPage {
+            query_id: "q".into(),
+            complete: true,
+            first: Some("f".into()),
+            last: Some("l".into()),
+            count: Some(3),
+            messages: vec![core::XmppEvent::new(core::XmppEventKind::Message)],
+        }
+        .into();
+        assert_eq!((page.query_id.as_str(), page.complete, page.count), ("q", true, Some(3)));
+        assert_eq!((page.first.as_deref(), page.last.as_deref()), (Some("f"), Some("l")));
+        assert_eq!(page.messages[0].kind, XmppEventKind::Message);
+
+        let info: DiscoInfo = core::DiscoInfo {
+            identities: vec![core::DiscoIdentity {
+                category: "store".into(),
+                kind: "file".into(),
+                name: Some("Upload".into()),
+            }],
+            features: vec!["urn:xmpp:http:upload:0".into()],
+            extensions: vec!["urn:xmpp:http:upload:0#max-file-size=10".into()],
+        }
+        .into();
+        assert_eq!(info.identities[0].kind, "file");
+        assert_eq!(info.features, ["urn:xmpp:http:upload:0"]);
+        assert_eq!(info.extensions.len(), 1);
+
+        let slot: UploadSlot = core::UploadSlot {
+            put_url: "https://up/put".into(),
+            headers: vec![core::UploadHeader {
+                name: "Expires".into(),
+                value: "x".into(),
+            }],
+            get_url: "https://up/get".into(),
+        }
+        .into();
+        assert_eq!(slot.headers[0].name, "Expires");
+        assert_eq!((slot.put_url.as_str(), slot.get_url.as_str()), ("https://up/put", "https://up/get"));
+        let service: UploadService = core::UploadService {
+            jid: "upload.localhost".into(),
+            max_file_size: Some(5),
+        }
+        .into();
+        assert_eq!(service.max_file_size, Some(5));
     }
 
     #[test]
