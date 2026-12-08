@@ -517,3 +517,22 @@ fn padding() {
         }
     }
 }
+
+#[test]
+fn attachments() {
+    use skylar_core::v2::attachment::{decrypt, encrypt, FileKey};
+    let mut checked = 0;
+    for (name, c) in load("files.txt") {
+        if !name.starts_with("attachment.") {
+            continue;
+        }
+        let mut rng = Replay::new(&c["draws"]);
+        let key = FileKey::generate(&mut rng).unwrap();
+        assert!(rng.done(), "{name} draws");
+        let encrypted = encrypt(&key, &c["plaintext"]).unwrap();
+        assert_eq!(encrypted, c["encrypted"], "{name} bytes");
+        assert_eq!(&*decrypt(&key, &c["encrypted"]).unwrap(), &c["plaintext"], "{name} round trip");
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+}

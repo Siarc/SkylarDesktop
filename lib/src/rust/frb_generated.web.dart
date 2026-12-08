@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/attachment.dart';
 import 'api/call_crypto.dart';
 import 'api/core.dart';
 import 'api/e2ee.dart';
@@ -58,6 +59,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AttachmentError dco_decode_attachment_error(dynamic raw);
+
+  @protected
+  AttachmentErrorKind dco_decode_attachment_error_kind(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -107,6 +114,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   E2eeErrorKind dco_decode_e_2_ee_error_kind(dynamic raw);
+
+  @protected
+  EncryptedAttachment dco_decode_encrypted_attachment(dynamic raw);
 
   @protected
   EnvelopeInfo dco_decode_envelope_info(dynamic raw);
@@ -297,6 +307,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AttachmentError sse_decode_attachment_error(SseDeserializer deserializer);
+
+  @protected
+  AttachmentErrorKind sse_decode_attachment_error_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -352,6 +370,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   E2eeErrorKind sse_decode_e_2_ee_error_kind(SseDeserializer deserializer);
+
+  @protected
+  EncryptedAttachment sse_decode_encrypted_attachment(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EnvelopeInfo sse_decode_envelope_info(SseDeserializer deserializer);
@@ -563,6 +586,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_attachment_error(
+    AttachmentError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_attachment_error_kind(
+    AttachmentErrorKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -628,6 +663,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_e_2_ee_error_kind(
     E2eeErrorKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_encrypted_attachment(
+    EncryptedAttachment self,
     SseSerializer serializer,
   );
 

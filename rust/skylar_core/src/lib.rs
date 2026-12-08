@@ -7,12 +7,12 @@
 //!
 //! - [`v2`]: message encryption (device keys, bundles, PQXDH, Double Ratchet
 //!   with post-quantum steps). Apps use [`v2::Device`] and [`v2::Session`],
-//!   and [`v2::envelope`] to send one message to many devices.
+//!   and [`v2::envelope`] to send one message to many devices;
+//!   [`v2::attachment`] encrypts files (chunked, streaming).
 //! - [`call`]: call media keys for LiveKit.
 //! - [`primitives`], [`pq`]: the cryptographic building blocks.
 //!
-//! Still to come: sealed sender, groups, attachments, archives, local
-//! storage encryption.
+//! Still to come: sealed sender, archives, local storage encryption.
 
 pub mod call;
 pub mod error;

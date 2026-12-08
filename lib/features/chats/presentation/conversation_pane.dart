@@ -1,15 +1,19 @@
 import 'dart:async';
 
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../attachments/presentation/attachment_view.dart';
 import '../../calls/application/call_controller.dart';
 import '../../contacts/application/contacts_controller.dart';
 import '../../contacts/presentation/contact_actions.dart';
 import '../application/chat_providers.dart';
+import '../../attachments/domain/attachment.dart';
 import '../domain/models.dart';
 import 'widgets.dart';
 
@@ -43,6 +47,20 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     contacts.requestLastSeen(widget.chatId);
   });
 
+  bool _dragging = false;
+
+  void _sendFiles(Iterable<String> paths) {
+    final repo = ref.read(chatRepositoryProvider);
+    for (final path in paths) {
+      unawaited(repo.sendFile(widget.chatId, path));
+    }
+  }
+
+  Future<void> _pickFiles() async {
+    final files = await openFiles();
+    _sendFiles(files.map((f) => f.path));
+  }
+
   @override
   Widget build(BuildContext context) {
     final chat = ref.watch(chatProvider(widget.chatId));
@@ -57,7 +75,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    return ColoredBox(
+    final pane = ColoredBox(
       color: context.surfaces.canvas,
       child: Column(
         children: [
@@ -72,6 +90,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
           if (chat.safetyNumberChanged) _SafetyNumberBanner(chat: chat),
           _Composer(
             key: ValueKey(widget.chatId),
+            onAttach: _pickFiles,
             onSend: (text) =>
                 ref.read(chatRepositoryProvider).sendText(widget.chatId, text),
             onTyping: (typing) => ref
@@ -79,6 +98,64 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 .setTyping(widget.chatId, typing),
           ),
         ],
+      ),
+    );
+
+    // Files dropped anywhere on the conversation are sent.
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dragging = true),
+      onDragExited: (_) => setState(() => _dragging = false),
+      onDragDone: (details) {
+        setState(() => _dragging = false);
+        _sendFiles([
+          for (final f in details.files)
+            if (f is! DropItemDirectory && f.path.isNotEmpty) f.path,
+        ]);
+      },
+      child: Stack(
+        children: [
+          pane,
+          if (_dragging) const Positioned.fill(child: _DropOverlay()),
+        ],
+      ),
+    );
+  }
+}
+
+class _DropOverlay extends StatelessWidget {
+  const _DropOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IgnorePointer(
+      child: Container(
+        key: const ValueKey('drop-overlay'),
+        margin: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(SkylarRadius.xl),
+          border: Border.all(color: theme.colorScheme.primary, width: 2),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.upload_file_rounded,
+                size: 48,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                AppLocalizations.of(context).attachmentDropHere,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -492,31 +569,46 @@ class MessageBubble extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // Time sits on the last line when it fits, like most
-                  // messengers: reserve its width with an invisible copy.
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    spacing: 10,
-                    children: [
-                      Text(
-                        message.undecryptable
-                            ? l10n.messageUndecryptable
-                            : message.text,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: fg,
-                          fontSize: 14.5,
-                          height: 1.35,
-                          fontStyle: message.undecryptable
-                              ? FontStyle.italic
-                              : null,
+                  if (message.attachment != null) ...[
+                    AttachmentView(
+                      message: message,
+                      foreground: fg,
+                      muted: metaColor,
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: meta,
+                    ),
+                  ] else
+                    // Time sits on the last line when it fits, like most
+                    // messengers: reserve its width with an invisible copy.
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 10,
+                      children: [
+                        Text(
+                          message.undecryptable
+                              ? l10n.messageUndecryptable
+                              : message.text,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: fg,
+                            fontSize: 14.5,
+                            height: 1.35,
+                            fontStyle: message.undecryptable
+                                ? FontStyle.italic
+                                : null,
+                          ),
                         ),
-                      ),
-                      meta,
-                    ],
-                  ),
+                        meta,
+                      ],
+                    ),
+                  // A failed upload or download says why on the file row.
                   if (message.status == MessageStatus.failed &&
-                      message.error != null)
+                      message.error != null &&
+                      (message.attachment == null ||
+                          message.attachment!.failure ==
+                              AttachmentFailure.notSent))
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
@@ -540,9 +632,15 @@ class MessageBubble extends StatelessWidget {
 /// Enter sends, Shift+Enter inserts a new line (desktop convention). Sends
 /// typing notifications while the user types.
 class _Composer extends StatefulWidget {
-  const _Composer({super.key, required this.onSend, required this.onTyping});
+  const _Composer({
+    super.key,
+    required this.onSend,
+    required this.onTyping,
+    this.onAttach,
+  });
 
   final ValueChanged<String> onSend;
+  final VoidCallback? onAttach;
   final ValueChanged<bool> onTyping;
 
   @override
@@ -638,8 +736,9 @@ class _ComposerState extends State<_Composer> {
           children: [
             IconButton(
               tooltip: l10n.composerAttach,
+              key: const ValueKey('composer-attach'),
               icon: const Icon(Icons.add_circle_outline_rounded),
-              onPressed: null,
+              onPressed: widget.onAttach,
             ),
             Expanded(
               child: TextField(

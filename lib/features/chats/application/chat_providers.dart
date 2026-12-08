@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/dev_config.dart';
 import '../../contacts/application/contacts_controller.dart';
+import '../../attachments/application/attachment_service.dart';
+import '../../attachments/application/xmpp_upload_slots.dart';
+import '../../attachments/data/image_preview.dart';
 import '../../e2ee/application/e2ee_messenger.dart';
 import '../../xmpp/xmpp_controller.dart';
 import '../data/chat_repository.dart';
@@ -53,12 +56,25 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
           isBlocked: (jid) =>
               ref.mounted &&
               ref.read(contactsControllerProvider).isBlocked(jid),
+          attachments: e2ee == null
+              ? null
+              : ref.watch(attachmentServiceProvider),
+          imagePreview: readImagePreview,
           log: (line) {
             if (ref.mounted) ref.read(xmppLogProvider.notifier).add(line);
           },
         );
   ref.onDispose(repo.dispose);
   return repo;
+});
+
+/// Encrypted file transfers over the signed-in XMPP connection.
+final attachmentServiceProvider = Provider<AttachmentService>((ref) {
+  final service = AttachmentService(
+    slots: XmppUploadSlots(ref.read(xmppControllerProvider.notifier)),
+  );
+  ref.onDispose(service.http.close);
+  return service;
 });
 
 /// The chats, with each direct chat's title, photo, presence and "last

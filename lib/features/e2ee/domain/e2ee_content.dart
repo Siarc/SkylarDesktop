@@ -92,13 +92,15 @@ sealed class E2eeContent {
       TypingContent.typeName => TypingContent(
         id: id,
         sentAt: sentAt,
-        state: TypingState.values.asNameMap()[str('state')] ?? TypingState.active,
+        state:
+            TypingState.values.asNameMap()[str('state')] ?? TypingState.active,
       ),
       CallSignalContent.typeName => CallSignalContent(
         id: id,
         sentAt: sentAt,
         signal: need('signal'),
       ),
+      FileContent.typeName => FileContent.fromJson(id, sentAt, json),
       _ => UnknownContent(id: id, sentAt: sentAt, type: type, json: json),
     };
   }
@@ -246,6 +248,123 @@ final class CallSignalContent extends E2eeContent {
 
   @override
   Map<String, Object?> _fields() => {'signal': signal};
+}
+
+/// A file (docs/E2EE_ATTACHMENTS.md): the encrypted file is on the
+/// server's HTTP upload service at [url]; [key] opens it and [digest] is
+/// the SHA-256 of the encrypted file. [name], [mime], [size] and the small
+/// image preview travel only here, inside the envelope.
+final class FileContent extends E2eeContent {
+  FileContent({
+    required super.id,
+    required super.sentAt,
+    required this.url,
+    required this.key,
+    required this.digest,
+    required this.size,
+    required this.name,
+    this.mime,
+    this.thumbnail,
+    this.width,
+    this.height,
+  }) {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        !(uri.isScheme('https') || uri.isScheme('http')) ||
+        uri.host.isEmpty) {
+      throw const FormatException('file content: url is not http(s)');
+    }
+    if (key.length != 32 || digest.length != 32) {
+      throw const FormatException('file content: key or digest size');
+    }
+    if (size < 0 || size > maxSize) {
+      throw const FormatException('file content: size out of range');
+    }
+    if ((width ?? 0) < 0 || (height ?? 0) < 0) {
+      throw const FormatException('file content: negative dimensions');
+    }
+  }
+
+  static const typeName = 'file';
+
+  /// Largest file this app accepts (well above any upload limit).
+  static const maxSize = 4 * 1024 * 1024 * 1024;
+
+  /// Largest preview kept inside the envelope (keeps the stanza small).
+  static const maxThumbnailBytes = 8 * 1024;
+
+  final String url;
+
+  /// The file key (32 bytes, secret).
+  final Uint8List key;
+
+  /// SHA-256 of the encrypted file (32 bytes).
+  final Uint8List digest;
+
+  /// Plaintext size in bytes.
+  final int size;
+  final String name;
+  final String? mime;
+
+  /// A small PNG preview for images.
+  final Uint8List? thumbnail;
+
+  /// Image dimensions in pixels.
+  final int? width;
+  final int? height;
+
+  bool get isImage => mime?.startsWith('image/') ?? false;
+
+  static FileContent fromJson(
+    String id,
+    DateTime sentAt,
+    Map<String, Object?> json,
+  ) {
+    String need(String k) => json[k] is String
+        ? json[k] as String
+        : throw FormatException('file content lacks $k');
+    int? integer(String k) => json[k] is int ? json[k] as int : null;
+    Uint8List bytes(String k) {
+      try {
+        return base64.decode(need(k));
+      } on FormatException {
+        throw FormatException('file content: $k is not base64');
+      }
+    }
+
+    final thumb = json['thumb'] is String ? bytes('thumb') : null;
+    return FileContent(
+      id: id,
+      sentAt: sentAt,
+      url: need('url'),
+      key: bytes('key'),
+      digest: bytes('digest'),
+      size: integer('size') ?? (throw const FormatException('no size')),
+      name: need('name'),
+      mime: json['mime'] is String ? json['mime'] as String : null,
+      thumbnail: thumb != null && thumb.length <= maxThumbnailBytes
+          ? thumb
+          : null,
+      width: integer('width'),
+      height: integer('height'),
+    );
+  }
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> _fields() => {
+    'url': url,
+    'key': base64.encode(key),
+    'digest': base64.encode(digest),
+    'size': size,
+    'name': name,
+    'mime': mime,
+    'thumb': thumbnail == null ? null : base64.encode(thumbnail!),
+    'width': width,
+    'height': height,
+  };
 }
 
 /// A type this app doesn't know yet; [json] holds every field.

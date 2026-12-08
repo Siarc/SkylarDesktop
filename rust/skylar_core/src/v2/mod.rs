@@ -9,6 +9,7 @@
 //! Apps use [`Device`] and [`Session`], and [`envelope`] to send one
 //! message to many devices; the other modules are the layers underneath.
 
+pub mod attachment;
 pub mod device;
 pub mod encoding;
 pub mod envelope;

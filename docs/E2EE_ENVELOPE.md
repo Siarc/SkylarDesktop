@@ -38,7 +38,7 @@ How each content type is sent (`E2eeDelivery` in `lib/features/e2ee/application/
 
 | Content | Hint (XEP-0334) | Fallback body | Outbox (re-sent until acked) |
 |---|---|---|---|
-| `text`, `correction`, `reaction` | `<store/>` | yes | yes |
+| `text`, `file`, `correction`, `reaction` | `<store/>` | yes | yes |
 | `receipt`, `displayed` | `<no-permanent-store/>` (offline delivery, not archived) | no | yes |
 | `typing` | `<no-store/>` | no | no |
 | `call` | none (the server's rules: stored offline, shown as a missed call later) | no | no |
@@ -121,6 +121,7 @@ Common fields: `v` format version (1), `type`, `id` (message id that receipts, c
 | `displayed` | `upTo` | Read up to and including that message |
 | `typing` | `state` (`active`, `composing`, `paused`, `inactive`, `gone`) | Chat state |
 | `call` | `signal` | A call signal (invite, accept, key rotation…), the call feature's JSON unchanged |
+| `file` | `url`, `key`, `digest`, `size`, `name`, `mime`?, `thumb`?, `width`?, `height`? | An encrypted attachment on the HTTP upload service; see [E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md) |
 
 Dart: `E2eeContent` (sealed) in `lib/features/e2ee/domain/e2ee_content.dart`.
 
@@ -176,6 +177,7 @@ Sealed sender (planned) would hide the sender from the server.
 | Bridge | `rust/skylar_bridge/src/api/e2ee.rs` | `start_session`, `encrypt_envelope`, `envelope_info`, `decrypt_envelope`, `verify_peer_bundle`, `session_record_info` |
 | App | `lib/features/e2ee/application/e2ee_service.dart` | `E2eeService.encryptForUser`, `decrypt`, `trustNewIdentity`, `resetSession`, `updateDeviceKeys` |
 | App | `lib/features/e2ee/data/peer_key_source.dart` | `PeerKeySource` (implemented by the keydir client) |
+| Attachments | `rust/skylar_core/src/v2/attachment.rs`, `lib/features/attachments/` | see [E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md) |
 | App | `lib/features/e2ee/data/e2ee_store.dart` | `E2eeStore.forBuild()`: a file in debug builds, memory in release until phase 4 |
 
 ## 10. Open items

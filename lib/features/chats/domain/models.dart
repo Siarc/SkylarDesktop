@@ -3,6 +3,7 @@
 library;
 
 import 'dart:typed_data';
+import '../../attachments/domain/attachment.dart';
 
 enum ChatKind { direct, group }
 
@@ -45,6 +46,7 @@ class Message {
     this.error,
     this.undecryptable = false,
     this.edited = false,
+    this.attachment,
   });
 
   final String id;
@@ -68,11 +70,16 @@ class Message {
   /// The sender corrected the text.
   final bool edited;
 
+  /// A file sent with this message; [text] then holds its name.
+  final Attachment? attachment;
+
   Message copyWith({
     MessageStatus? status,
     String? text,
     String? error,
+    bool clearError = false,
     bool? edited,
+    Attachment? attachment,
   }) => Message(
     id: id,
     chatId: chatId,
@@ -82,9 +89,10 @@ class Message {
     outgoing: outgoing,
     status: status ?? this.status,
     replyTo: replyTo,
-    error: error ?? this.error,
+    error: clearError ? null : error ?? this.error,
     undecryptable: undecryptable,
     edited: edited ?? this.edited,
+    attachment: attachment ?? this.attachment,
   );
 }
 
