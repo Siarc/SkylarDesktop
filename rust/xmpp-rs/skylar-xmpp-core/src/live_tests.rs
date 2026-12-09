@@ -12,11 +12,11 @@ use crate::{
     XmppSession,
 };
 
-fn host() -> String {
+pub(crate) fn host() -> String {
     std::env::var("SKYLAR_XMPP_HOST").unwrap_or_else(|_| "127.0.0.1".into())
 }
 
-fn config(jid: &str, resource: Option<String>) -> XmppConfig {
+pub(crate) fn config(jid: &str, resource: Option<String>) -> XmppConfig {
     XmppConfig {
         jid: jid.into(),
         password: "pass1234".into(),
@@ -29,10 +29,10 @@ fn config(jid: &str, resource: Option<String>) -> XmppConfig {
     }
 }
 
-struct Client {
-    session: XmppSession,
-    events: mpsc::UnboundedReceiver<XmppEvent>,
-    jid: String,
+pub(crate) struct Client {
+    pub(crate) session: XmppSession,
+    pub(crate) events: mpsc::UnboundedReceiver<XmppEvent>,
+    pub(crate) jid: String,
 }
 
 impl Drop for Client {
@@ -41,7 +41,7 @@ impl Drop for Client {
     }
 }
 
-async fn connect(cfg: XmppConfig) -> Client {
+pub(crate) async fn connect(cfg: XmppConfig) -> Client {
     let session = XmppSession::new(cfg);
     let (tx, mut events) = mpsc::unbounded_channel();
     session
@@ -59,14 +59,14 @@ async fn connect(cfg: XmppConfig) -> Client {
 
 /// Waits for the first event matching `want`, dropping the others
 /// (`SKYLAR_TEST_TRACE=1` prints every event).
-async fn wait(events: &mut mpsc::UnboundedReceiver<XmppEvent>, want: impl Fn(&XmppEvent) -> bool) -> XmppEvent {
+pub(crate) async fn wait(events: &mut mpsc::UnboundedReceiver<XmppEvent>, want: impl Fn(&XmppEvent) -> bool) -> XmppEvent {
     wait_all(events, &[&want]).await.remove(0)
 }
 
-type Want<'a> = &'a dyn Fn(&XmppEvent) -> bool;
+pub(crate) type Want<'a> = &'a dyn Fn(&XmppEvent) -> bool;
 
 /// Waits until each of `wants` matched an event, in any order.
-async fn wait_all(events: &mut mpsc::UnboundedReceiver<XmppEvent>, wants: &[Want<'_>]) -> Vec<XmppEvent> {
+pub(crate) async fn wait_all(events: &mut mpsc::UnboundedReceiver<XmppEvent>, wants: &[Want<'_>]) -> Vec<XmppEvent> {
     let mut found: Vec<Option<XmppEvent>> = vec![None; wants.len()];
     tokio::time::timeout(Duration::from_secs(15), async {
         while found.iter().any(Option::is_none) {
@@ -84,7 +84,7 @@ async fn wait_all(events: &mut mpsc::UnboundedReceiver<XmppEvent>, wants: &[Want
     found.into_iter().map(Option::unwrap).collect()
 }
 
-fn tag() -> String {
+pub(crate) fn tag() -> String {
     format!(
         "{}-{}",
         std::process::id(),
@@ -96,7 +96,7 @@ fn tag() -> String {
     )
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -507,10 +507,10 @@ async fn live_message_features() {
 
 /// Destroys a test room when dropped, so a failing test leaves nothing
 /// behind on the shared server.
-struct RoomGuard {
-    owner: XmppConfig,
-    room: String,
-    destroyed: bool,
+pub(crate) struct RoomGuard {
+    pub(crate) owner: XmppConfig,
+    pub(crate) room: String,
+    pub(crate) destroyed: bool,
 }
 
 impl Drop for RoomGuard {
@@ -791,4 +791,115 @@ async fn live_bookmarks() {
     })
     .await;
     assert_eq!(desk.session.bookmarks().await.unwrap().len(), before.len());
+}
+
+/// A fresh Skylar-style room owned by `owner` with `members` made members
+/// and joined (nick = local part). Destroyed when the guard drops.
+pub(crate) async fn live_group(
+    owner: &mut Client,
+    owner_cfg: &XmppConfig,
+    members: &mut [&mut Client],
+    name: &str,
+) -> (String, RoomGuard) {
+    let service = owner.session.muc_service().await.unwrap().expect("a MUC service");
+    let room = format!("skylar-{name}-{}@{service}", tag());
+    let guard = RoomGuard {
+        owner: owner_cfg.clone(),
+        room: room.clone(),
+        destroyed: false,
+    };
+    owner
+        .session
+        .create_room(&room, local(&owner.jid), RoomConfig::skylar_group(Some(name.into())))
+        .await
+        .unwrap();
+    for m in members.iter_mut() {
+        owner
+            .session
+            .set_room_affiliation(&room, bare(&m.jid), "member", None)
+            .await
+            .unwrap();
+        m.session.join_room(&room, local(&m.jid), None).await.unwrap();
+    }
+    // The owner sees each member arrive.
+    for m in members.iter() {
+        let nick = local(&m.jid);
+        wait(&mut owner.events, |e| {
+            e.kind == XmppEventKind::Occupant && e.nick.as_deref() == Some(nick) && e.available
+        })
+        .await;
+    }
+    (room, guard)
+}
+
+pub(crate) fn local(jid: &str) -> &str {
+    jid.split('@').next().unwrap()
+}
+
+pub(crate) fn bare(jid: &str) -> &str {
+    jid.split('/').next().unwrap()
+}
+
+/// A sender cannot claim another member's real JID: a groupchat message
+/// carrying a forged `<x muc#user><item jid=…/>` is attributed to whoever
+/// the room says sent it, live and in the room's archive. Leave
+/// announcements and encrypted group senders rely on this.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_group_sender_claim_is_not_trusted() {
+    use tokio_xmpp::jid::Jid;
+    use tokio_xmpp::minidom::Element;
+    use tokio_xmpp::parsers::message::{Message, MessageType};
+
+    let t = tag();
+    let alice_cfg = config("alice@localhost", Some(format!("claim-{t}")));
+    let mut alice = connect(alice_cfg.clone()).await;
+    let mut bob = connect(config("bob@localhost", Some(format!("claim-{t}")))).await;
+    let (room, mut guard) = live_group(&mut alice, &alice_cfg, &mut [&mut bob], "claim").await;
+
+    let text = format!("forged {t}");
+    let m = Message::new_with_type(MessageType::Groupchat, Some(Jid::new(&room).unwrap()));
+    let mut m = m.with_body(tokio_xmpp::parsers::message::Lang(String::new()), text.clone());
+    m.payloads.push(
+        Element::builder("x", crate::muc::MUC_USER)
+            .append(
+                Element::builder("item", crate::muc::MUC_USER)
+                    .attr(tokio_xmpp::minidom::rxml::NcName::try_from("jid").unwrap(), "alice@localhost")
+                    .build(),
+            )
+            .build(),
+    );
+    bob.session.send_raw_message(m).unwrap();
+    let got = wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::Message && e.text.as_deref() == Some(text.as_str())
+    })
+    .await;
+    println!("live: {got:?}");
+    assert_eq!(got.nick.as_deref(), Some("bob"));
+    assert_eq!(got.real_jid.as_deref(), Some("bob@localhost"), "live claim trusted");
+    assert!(!got.outgoing);
+
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let page = alice
+        .session
+        .room_mam_query(
+            &room,
+            MamQuery {
+                before: Some(String::new()),
+                max: 20,
+                ..MamQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+    let archived = page
+        .messages
+        .iter()
+        .find(|m| m.text.as_deref() == Some(text.as_str()))
+        .expect("archived");
+    println!("archived: {archived:?}");
+    assert_eq!(archived.real_jid.as_deref(), Some("bob@localhost"), "archived claim trusted");
+    assert!(!archived.outgoing);
+    alice.session.destroy_room(&room, None).await.unwrap();
+    guard.destroyed = true;
 }

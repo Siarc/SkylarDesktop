@@ -100,6 +100,19 @@ impl XmppSession {
         Ok(())
     }
 
+    /// Tests only: sends a prebuilt message as is (to probe how the server
+    /// treats stanzas our API never builds, e.g. a forged sender claim).
+    #[cfg(test)]
+    pub(crate) fn send_raw_message(&self, message: tokio_xmpp::parsers::message::Message) -> anyhow::Result<String> {
+        let id = new_message_id();
+        self.send(Command::Outgoing {
+            id: id.clone(),
+            message,
+            outbox: false,
+        })?;
+        Ok(id)
+    }
+
     fn send(&self, command: Command) -> anyhow::Result<()> {
         self.tx.send(command).map_err(|_| anyhow!("session is closed"))
     }
