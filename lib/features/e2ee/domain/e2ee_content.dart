@@ -106,6 +106,7 @@ sealed class E2eeContent {
         signal: need('signal'),
       ),
       FileContent.typeName => FileContent.fromJson(id, sentAt, json),
+      GroupLeaveContent.typeName => GroupLeaveContent(id: id, sentAt: sentAt),
       _ => UnknownContent(id: id, sentAt: sentAt, type: type, json: json),
     };
   }
@@ -273,6 +274,22 @@ final class CallSignalContent extends E2eeContent {
 
   @override
   Map<String, Object?> _fields() => {'signal': signal};
+}
+
+/// Group chats only: the sender is leaving the group (docs/E2EE_ENVELOPE.md,
+/// section 8b). Sent into the room just before the sender leaves it; an
+/// owner's or admin's device that sees it removes the sender's membership,
+/// and everyone stops encrypting to them.
+final class GroupLeaveContent extends E2eeContent {
+  const GroupLeaveContent({required super.id, required super.sentAt});
+
+  static const typeName = 'group_leave';
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> _fields() => const {};
 }
 
 /// A file (docs/E2EE_ATTACHMENTS.md): the encrypted file is on the

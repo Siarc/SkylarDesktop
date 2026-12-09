@@ -177,6 +177,15 @@ class _ChatTile extends ConsumerWidget {
             child: Text(
               last.deleted
                   ? l10n.messageDeleted
+                  : last.groupEvent != null
+                  ? groupEventText(
+                      last,
+                      groupSenderName(
+                        last,
+                        ref.watch(contactsControllerProvider),
+                      ),
+                      l10n,
+                    )
                   : chat.kind == ChatKind.group && !last.outgoing
                   ? '${groupSenderName(last, ref.watch(contactsControllerProvider))}: ${last.text}'
                   : last.text,

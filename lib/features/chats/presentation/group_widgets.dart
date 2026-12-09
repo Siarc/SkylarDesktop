@@ -34,6 +34,14 @@ String groupSenderName(Message m, ContactsState contacts) {
   return local.isEmpty ? jid : local[0].toUpperCase() + local.substring(1);
 }
 
+/// The line shown for a group event ([Message.groupEvent]); [name] is the
+/// member it is about.
+String groupEventText(Message m, String name, AppLocalizations l10n) =>
+    switch (m.groupEvent) {
+      GroupEvent.memberLeft => l10n.groupMemberLeft(name),
+      null => m.text,
+    };
+
 void _showError(BuildContext context, String text) =>
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(text), duration: const Duration(seconds: 4)),

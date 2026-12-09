@@ -6,6 +6,7 @@
 // cargo built in rust/skylar_bridge; skips itself otherwise (see
 // support/rust_e2ee.dart).
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skylar_desktop/features/chats/data/xmpp_chat_repository.dart';
@@ -72,9 +73,12 @@ class GroupServer {
       );
       return toAccount(s.to, event);
     }
+    // Like ejabberd, the room refuses messages from non-occupants.
     final nick = room.occupants.entries
-        .firstWhere((e) => identical(e.value, s.from))
-        .key;
+        .where((e) => identical(e.value, s.from))
+        .firstOrNull
+        ?.key;
+    if (nick == null) return;
     for (final d in room.occupants.values.toSet()) {
       d.add(groupPayload(s.to, nick, s.from.user, s.id, s.xml, d));
     }
@@ -115,6 +119,9 @@ class GroupTransport
   final GroupServer server;
   final String user;
   final String device;
+
+  /// Affiliation changes this device made: "user: jid affiliation".
+  final affiliationChanges = <String>[];
   final _events = StreamController<XmppEvent>.broadcast();
   final plain = <String>[];
   static int _n = 0;
@@ -136,6 +143,17 @@ class GroupTransport
     final sent = Sent(this, to, '$device-s${++_n}', xml, storeHint);
     server.stanzas.add(sent);
     Timer.run(() => server.deliver(sent));
+    // The server's ack (XEP-0198).
+    Timer.run(
+      () => add(
+        XmppEvent(
+          kind: XmppEventKind.acked,
+          id: sent.id,
+          resumed: false,
+          available: false,
+        ),
+      ),
+    );
     return sent.id;
   }
 
@@ -238,7 +256,30 @@ class GroupTransport
 
   @override
   Future<void> leaveRoom(String room) async {
-    server.rooms[room]?.occupants.removeWhere((_, d) => identical(d, this));
+    final r = server.rooms[room];
+    if (r == null) return;
+    final mine = [
+      for (final e in r.occupants.entries)
+        if (identical(e.value, this)) e.key,
+    ];
+    r.occupants.removeWhere((_, d) => identical(d, this));
+    for (final nick in mine) {
+      for (final d in r.occupants.values.toSet()) {
+        d.add(
+          XmppEvent(
+            kind: XmppEventKind.occupant,
+            jid: '$room/$nick',
+            room: room,
+            nick: nick,
+            realJid: user,
+            affiliation: r.affiliations[user],
+            role: 'none',
+            resumed: false,
+            available: false,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -284,6 +325,12 @@ class GroupTransport
     String? reason,
   }) async {
     final r = server.rooms[room]!;
+    // As in ejabberd: only owners and admins change affiliations (a member
+    // can't even give up their own).
+    if (!const {'owner', 'admin'}.contains(r.affiliations[user])) {
+      throw Exception('not-allowed (cancel)');
+    }
+    affiliationChanges.add('$user: $jid $affiliation');
     if (affiliation == 'none') {
       r.affiliations.remove(jid);
       final gone = r.occupants.entries
@@ -420,6 +467,7 @@ class Device {
       selfJid: user,
       e2ee: messenger,
       groups: transport,
+      leaveGrace: const Duration(milliseconds: 300),
       // Everyone here is everyone's contact: invitations are accepted.
       isContact: (_) => true,
       log: log.add,
@@ -574,10 +622,14 @@ Future<void> main() async {
       await until(
         () async => (await a.messages(room)).first.reactions[carol] != null,
       );
+      await until(
+        () async => (await b.messages(room)).first.reactionCounts.isNotEmpty,
+      );
       expect((await b.messages(room)).first.reactionCounts.single.count, 1);
 
       await a.repo.editMessage(room, id, 'first (edited)');
       await until(() async => (await b.messages(room)).first.edited);
+      await until(() async => (await c.messages(room)).first.edited);
       expect((await c.messages(room)).first.text, 'first (edited)');
 
       // Bob can't edit or delete Alice's message: his client won't, and a
@@ -739,8 +791,195 @@ Future<void> main() async {
         await b.repo.leaveGroup(room);
         expect(await b.chat(room), isNull);
         await until(() async => await b2.chat(room) == null);
-        expect(server.rooms[room]!.affiliations.containsKey(bob), isFalse);
+        // Bob can't give up his membership himself: Alice's device (owner)
+        // does it when it sees his leave announcement.
+        await until(
+          () async => !server.rooms[room]!.affiliations.containsKey(bob),
+          reason: 'bob removed by the owner',
+        );
+        expect(b.transport.affiliationChanges, isEmpty);
+        expect(a.transport.affiliationChanges, contains('$alice: $bob none'));
       },
     );
+
+    test(
+      'four members: everyone gets everyone else\'s messages once',
+      () async {
+        final d = await Device.create(server, dir, 'dave@localhost', 'desk');
+        extra.add(d);
+        final room = await a.repo.createGroup('Four', [
+          bob,
+          carol,
+          'dave@localhost',
+        ]);
+        await until(
+          () async =>
+              (await b.group(room))?.joined == true &&
+              (await c.group(room))?.joined == true &&
+              (await d.group(room))?.joined == true &&
+              (await a2.group(room))?.joined == true,
+          reason: 'everyone in the room',
+        );
+        // Everyone knows everyone (members and occupants).
+        for (final x in [a, b, c, d]) {
+          await until(
+            () async =>
+                (await x.group(room))!.members.length == 4 &&
+                (await x.chat(room))!.memberCount == 4,
+            reason: '${x.transport.user} sees four members',
+          );
+        }
+        final senders = {alice: a, bob: b, carol: c, 'dave@localhost': d};
+        server.stanzas.clear();
+        for (final e in senders.entries) {
+          for (var i = 0; i < 3; i++) {
+            await e.value.repo.sendText(room, '${e.key} #$i');
+          }
+        }
+        // One stanza per message, whatever the number of member devices.
+        expect(server.stanzas, hasLength(12));
+        for (final x in [a, a2, b, c, d]) {
+          await until(
+            () async => (await x.messages(room)).length == 12,
+            reason: '${x.transport.user}/${x.transport.device} has all 12',
+          );
+        }
+        await settle();
+        for (final x in [a, a2, b, c, d]) {
+          final list = await x.messages(room);
+          expect(list, hasLength(12), reason: 'no duplicates');
+          for (final m in list) {
+            // Correct sender, and ours shown as ours.
+            expect(m.text, startsWith('${m.senderJid} #'));
+            expect(m.outgoing, m.senderJid == x.transport.user);
+          }
+          // Per-sender order kept.
+          for (final user in senders.keys) {
+            expect(
+              [
+                for (final m in list)
+                  if (m.senderJid == user) m.text,
+              ],
+              ['$user #0', '$user #1', '$user #2'],
+            );
+          }
+        }
+      },
+    );
+
+    test(
+      'leaving: announcement, a line for everyone, removal, no more copies',
+      () async {
+        final room = await createGroup();
+        await c.repo.sendText(room, 'bye all');
+        await until(() async => (await b.messages(room)).isNotEmpty);
+
+        server.stanzas.clear();
+        await c.repo.leaveGroup(room);
+        expect(await c.chat(room), isNull);
+        // One announcement, encrypted, archived (store hint).
+        final announcement = server.stanzas.single;
+        expect(announcement.to, room);
+        expect(announcement.storeHint, StoreHint.store);
+        expect(announcement.xml, isNot(contains('leave')));
+
+        for (final x in [a, a2, b]) {
+          await until(
+            () async =>
+                (await x.messages(room))
+                    .any((m) => m.groupEvent == GroupEvent.memberLeft),
+            reason: '${x.transport.user} shows that carol left',
+          );
+          final line = (await x.messages(room)).last;
+          expect(line.senderJid, carol);
+          expect(line.text, endsWith('left the group'));
+          // Not unread, and carol gone from the member list.
+          expect([
+            for (final m in (await x.group(room))!.members) m.jid,
+          ], isNot(contains(carol)));
+        }
+        expect((await b.chat(room))!.unreadCount, 1); // just "bye all"
+        // Removed by the owner (Alice), not by herself.
+        await until(
+          () async => !server.rooms[room]!.affiliations.containsKey(carol),
+          reason: 'carol removed',
+        );
+        expect(c.transport.affiliationChanges, isEmpty);
+
+        // Messages after that are not encrypted for Carol's devices.
+        server.stanzas.clear();
+        await b.repo.sendText(room, 'after carol left');
+        await until(
+          () async =>
+              (await a.messages(room)).any((m) => m.text == 'after carol left'),
+        );
+        final s = server.stanzas.single;
+        // Even if the room sent it to her: nothing in it for her device.
+        expect(
+          await c.service
+              .decrypt(envelopeOf(s.xml), from: bob, room: room)
+              .then((_) => 'opened', onError: (Object e) => '$e'),
+          isNot('opened'),
+        );
+      },
+    );
+
+    test('a member who announced leaving gets no copies at once', () async {
+      final room = await createGroup();
+      // Carol's announcement reaches Bob before any owner removes her.
+      await c.messenger.sendToRoom(room, [
+        alice,
+        bob,
+      ], GroupLeaveContent(id: 'bye-1', sentAt: DateTime.now().toUtc()));
+      // She is still in the room: Bob waits for her to go...
+      await settle();
+      expect(
+        (await b.messages(room)).where((m) => m.groupEvent != null),
+        isEmpty,
+      );
+      // ...and when she stays, the announcement is dropped (an old one from
+      // the archive, say, after she came back).
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await c.transport.leaveRoom(room);
+      await settle();
+      expect(
+        (await b.messages(room)).where((m) => m.groupEvent != null),
+        isEmpty,
+      );
+
+      // A fresh announcement while she is out of the room counts at once,
+      // for fan-out too, before any owner acts.
+      await c.messenger.sendToRoom(room, [
+        alice,
+        bob,
+      ], GroupLeaveContent(id: 'bye-2', sentAt: DateTime.now().toUtc()));
+      // (Out of the room, the fake doesn't route her stanza: hand it over.)
+      final s = server.stanzas.last;
+      b.transport.add(
+        GroupServer.groupPayload(
+          room,
+          'carol',
+          carol,
+          s.id,
+          s.xml,
+          b.transport,
+        ),
+      );
+      await until(
+        () async => (await b.messages(room)).any((m) => m.groupEvent != null),
+        reason: 'the line at bob',
+      );
+      server.stanzas.clear();
+      await b.repo.sendText(room, 'without carol');
+      final env = envelopeOf(server.stanzas.single.xml);
+      final opened = await c.service
+          .decrypt(env, from: bob, room: room)
+          .then((_) => true, onError: (Object _) => false);
+      expect(opened, isFalse);
+    });
   });
 }
+
+/// The envelope bytes inside a `<skylar-enc>` element.
+Uint8List envelopeOf(String xml) =>
+    EnvelopeXml.fromText(xml.replaceAll(RegExp(r'<[^>]*>'), ''))!;

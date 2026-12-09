@@ -52,6 +52,7 @@ class Message {
     this.reactions = const {},
     this.myReactions = const [],
     this.senderName,
+    this.groupEvent,
   });
 
   final String id;
@@ -92,8 +93,14 @@ class Message {
   /// [senderJid] alone doesn't say it.
   final String? senderName;
 
+  /// Not a message but a line about the group, e.g. "[senderJid] left the
+  /// group"; shown centred, without actions. [text] holds an English
+  /// fallback.
+  final GroupEvent? groupEvent;
+
   /// A plain text message (no file, not deleted, decrypted).
-  bool get isText => attachment == null && !deleted && !undecryptable;
+  bool get isText =>
+      attachment == null && !deleted && !undecryptable && groupEvent == null;
 
   /// Each emoji with how many people chose it and whether we did, in the
   /// order they were first used (ours first).
@@ -152,7 +159,14 @@ class Message {
     reactions: reactions ?? this.reactions,
     myReactions: myReactions ?? this.myReactions,
     senderName: senderName,
+    groupEvent: groupEvent,
   );
+}
+
+/// Group events shown as a line in the conversation ([Message.groupEvent]).
+enum GroupEvent {
+  /// The sender left the group.
+  memberLeft,
 }
 
 /// One reaction chip: [emoji] chosen by [count] people, [mine] when we are

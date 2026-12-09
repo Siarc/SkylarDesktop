@@ -38,7 +38,7 @@ How each content type is sent (`E2eeDelivery` in `lib/features/e2ee/application/
 
 | Content | Hint (XEP-0334) | Fallback body | Outbox (re-sent until acked) |
 |---|---|---|---|
-| `text`, `file`, `correction`, `retraction`, `reaction` | `<store/>` | yes | yes |
+| `text`, `file`, `correction`, `retraction`, `reaction`, `group_leave` | `<store/>` | yes | yes |
 | `receipt`, `displayed` | `<no-permanent-store/>` (offline delivery, not archived) | no | yes |
 | `typing` | `<no-store/>` | no | no |
 | `call` | none (the server's rules: stored offline, shown as a missed call later) | no | no |
@@ -123,6 +123,7 @@ Common fields: `v` format version (1), `type`, `id` (message id that receipts, c
 | `typing` | `state` (`active`, `composing`, `paused`, `inactive`, `gone`) | Chat state |
 | `call` | `signal` | A call signal (invite, accept, key rotation…), the call feature's JSON unchanged |
 | `file` | `url`, `key`, `digest`, `size`, `name`, `mime`?, `thumb`?, `width`?, `height`? | An encrypted attachment on the HTTP upload service; see [E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md) |
+| `group_leave` | none | Groups only: the sender is leaving the group (section 8b) |
 
 Dart: `E2eeContent` (sealed) in `lib/features/e2ee/domain/e2ee_content.dart`.
 
@@ -184,12 +185,19 @@ A group is a members-only, non-anonymous XEP-0045 room. A group message is one `
 
 - **Recipients (fan-out):** every device of every member, by real bare JID, plus the sender's own other devices. Members are the room's affiliation list (owners, admins, members, kept current by occupant and affiliation events) plus anyone in the room. The same 1:1 sessions are used as in direct chats. Devices whose key changed or that can't be reached are left out and reported (logged), as are members whose device list can't be fetched; the message still goes to the rest. Sending fails (`noRecipients`) only when no other member has a device that can receive. `E2eeService.encryptForGroup`, `E2eeMessenger.sendToRoom`.
 - **Binding:** the envelope's conversation is the room's bare JID, part of the header AD, so the per-device key payloads can't be moved to another chat. A receiver checks it before opening (unauthenticated header) and again after (authenticated): a group stanza must name its room, and a direct stanza from another account must name our own account. Anything else is `wrongConversation` and dropped silently, so a direct envelope can't be replayed into a group, nor a group's into a direct chat or another group.
-- **Sender:** the room reports the sender's real JID (non-anonymous rooms); the receiver passes it as `from`, so the envelope's sender account must match it (`wrongSender` otherwise). A group message without a real JID is dropped.
+- **Sender:** the room reports the sender's real JID (non-anonymous rooms); the receiver passes it as `from`, so the envelope's sender account must match it (`wrongSender` otherwise). A group message without a real JID is dropped. Live, `skylar-xmpp-core` takes the real JID only from the occupant's presence: ejabberd passes a sender's own `<x muc#user><item jid=…/>` through unchanged, so a claim inside the message is ignored (verified against the dev ejabberd, `live_group_sender_claim_is_not_trusted`). In the room's archive ejabberd overwrites that element with the real sender, so archived copies use it.
 - **Not addressed to this device: skipped silently** (decided). This happens when a device was added or joined after the sender last fetched our device list, and for history from before we joined. A note for every such message in every group would be noise; the sender's next message, once its device list cache (5 minutes) expires, includes the new device. Messages that are addressed to this device but fail to open still show "couldn't decrypt".
 - **Own reflections:** the room sends every message back to its sender. The sending device remembers its stanza ids and drops its own copies before decrypting; our other devices open them (they are recipients) and show them as ours.
 - **Content:** the same types as 1:1 (section 5). No `receipt` or `displayed` in groups (no per-member delivery or read state); `typing` is sent like in 1:1. Corrections and retractions are accepted only for the sender's own messages. Delivery hints are the same as in the table in section 2.
 - **Size:** each message costs about 200 bytes per recipient device in steady state and about 5.8 KB per device with a new session, so a first message in a large new group may pass the stanza limit (section 10).
-- **Developer sign-in:** plain `groupchat` messages, labelled "Not encrypted".
+- **Leaving (`group_leave`):** XEP-0045 does not let a member give up their own membership (ejabberd answers `not-allowed`, verified), so the leaver sends a `group_leave` envelope into the room (fanned out like a message, `<store/>` so the room archives it), waits up to 3 s for the server's ack, then removes the group's bookmark (their other devices leave too) and leaves the room. Receivers:
+  - take the leaver from the room's report of the sender (the authenticated envelope sender, equal to the real JID), never from a nick or the content;
+  - if the leaver is still in the room, wait up to 5 s for them to go (live they leave right after announcing); if they stay, the announcement is dropped (an old one from the archive, after they came back);
+  - then stop encrypting to them at once (left out of the fan-out and the member list, even before the server's list changes), show "X left the group" (one line per announcement id; not unread), and, on an owner's or admin's device that is in the room, read the room's member list and set the leaver's affiliation to `none` if it is `member` (or `admin`, when the device is an owner's). Several admin devices doing this at once is harmless.
+  - A member who joins the room again, or whom an admin adds again, counts as a member again.
+  - **Owners:** an owner who leaves stays owner (an owner's affiliation is never removed by this). If no other owner is left, the leaving owner's device first makes another member owner (an admin first, then the first member by JID), so the group stays manageable. Alone in the group, the room just stays. Open item: a departed owner gets encrypted copies again once their announcement is out of the members' recent history (each device keeps the "left" mark in memory only).
+  - **Known limit:** a member who is re-added while offline, before every admin device has caught up with the room's archive, can be removed again by their old announcement on an admin device that catches up later; adding them again fixes it.
+- **Developer sign-in:** plain `groupchat` messages, labelled "Not encrypted". Its leave announcement is a plain payload, `<left xmlns="urn:skylar:group:0"/>` with `<store/>`, handled the same way; encrypted accounts ignore it.
 
 ## 9. Code map
 

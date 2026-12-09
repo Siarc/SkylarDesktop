@@ -55,6 +55,7 @@ class XmppChatRepository implements ChatRepository {
     Iterable<String> contacts = const [],
     DateTime Function()? clock,
     this.typingTimeout = const Duration(seconds: 30),
+    this.leaveGrace = const Duration(seconds: 5),
     void Function(String line)? log,
     bool Function(String jid)? isBlocked,
     bool Function(String jid)? isContact,
@@ -68,6 +69,11 @@ class XmppChatRepository implements ChatRepository {
     }
     _sub = transport.events.listen(_onEvent);
     _secureSub = e2ee?.incoming.listen(_onSecure);
+    // Plain leave announcements (developer sign-in; encrypted groups send
+    // them inside the envelope).
+    if (groups != null && e2ee == null) {
+      groups!.registerPayloadNamespace(groupNamespace);
+    }
     // Signed in before this repository existed: bring back the groups.
     if (groups != null) unawaited(_restoreGroups());
   }
@@ -89,6 +95,14 @@ class XmppChatRepository implements ChatRepository {
   /// Size and preview of an image to send; null sends images without one.
   final Future<ImagePreview?> Function(String path)? imagePreview;
   final Duration typingTimeout;
+
+  /// How long a leave announcement from someone still in the room waits
+  /// for them to go (see xmpp_chat_groups.dart, leaving).
+  final Duration leaveGrace;
+
+  /// Namespace of Skylar's plain group payloads (developer sign-in), e.g.
+  /// the leave announcement `<left xmlns="urn:skylar:group:0"/>`.
+  static const groupNamespace = 'urn:skylar:group:0';
   final DateTime Function() _now;
   final void Function(String line) _log;
 
@@ -564,8 +578,15 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.bookmark:
       case XmppEventKind.bookmarkRemoved:
         if (groups != null) _onRoomEvent(e);
+      case XmppEventKind.payload:
+        // Envelopes arrive through [e2ee]; plain group payloads are ours.
+        if (e.groupchat &&
+            e.namespace == groupNamespace &&
+            groups != null &&
+            !encrypted) {
+          _onGroupPayload(e);
+        }
       case XmppEventKind.callSignal: // handled by the call layer
-      case XmppEventKind.payload: // envelopes arrive through [e2ee]
       case XmppEventKind.outboxChanged: // persisted by XmppController
       case XmppEventKind.authFailed:
       case XmppEventKind.replaced:
@@ -740,6 +761,10 @@ class XmppChatRepository implements ChatRepository {
         _onFile(m, content);
       case CallSignalContent():
         break; // the call layer reads these
+      case GroupLeaveContent(:final id, :final sentAt):
+        // Our own other device left: the bookmark's removal handles it.
+        if (!m.group || m.outgoing) return;
+        _onMemberLeft(chatId, m.sender.user, id: id, sentAt: sentAt.toLocal());
       case UnknownContent(:final type):
         _log('E2EE: ignored content of unknown type "$type"');
     }
@@ -867,7 +892,9 @@ class XmppChatRepository implements ChatRepository {
     final chat = _chats[m.chatId]!;
     _chats[m.chatId] = chat.copyWith(
       lastMessage: m,
-      unreadCount: m.outgoing ? chat.unreadCount : chat.unreadCount + 1,
+      unreadCount: m.outgoing || m.groupEvent != null
+          ? chat.unreadCount
+          : chat.unreadCount + 1,
     );
     _notify();
   }
