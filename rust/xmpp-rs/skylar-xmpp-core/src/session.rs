@@ -253,6 +253,13 @@ impl XmppSession {
         self.send(Command::ReconnectNow { force: false })
     }
 
+    /// Tests only: drops the link at once, without the probe
+    /// [`XmppSession::reconnect_now`] makes first.
+    #[cfg(test)]
+    pub(crate) fn force_reconnect(&self) -> anyhow::Result<()> {
+        self.send(Command::ReconnectNow { force: true })
+    }
+
     /// Unacked outgoing messages, to persist and hand back to
     /// [`XmppSession::restore_outbox`] after a restart. Changes are
     /// announced with `OutboxChanged` events.
