@@ -1,4 +1,4 @@
-# Skylar Desktop plan (updated 2026-12-08)
+# Skylar Desktop plan (updated 2026-12-09)
 
 ## Where we are
 - Modern UI shell in light and dark (sidebar, chat list, conversation, call stage, link screen, settings).
@@ -119,12 +119,23 @@ App side (done 2026-12-08): `XmppController` keeps the newest archive id seen pe
 
 Left for 3e: persist edits, deletions and reactions with the local database (phase 4; today they live in memory like the messages); an edit, deletion or reaction that fails to encrypt or send is only logged (no retry or failed marker); a correction or retraction that arrives before its message (out-of-order archive pages) is dropped; per-reaction "who reacted" list; Up arrow to edit the last message; plain-text copies of our own actions from other devices need carbons (3d).
 
-**3f. Group chats (XEP-0045)**
+**3f. Group chats (XEP-0045) (done 2026-12-09, both sign-ins; not yet verified against the dev server)**
 
-17. Join and leave, and rejoin after a reconnect.
-18. Group history through MAM.
-19. Members and admins (`muc#admin`; xmpp-parsers has no types for it yet, so we add them).
-20. Room creation and settings, invites, bookmarks (0402).
+17. ~~Join and leave, and rejoin after a reconnect~~ Done in the core (`src/muc.rs`): join with a nick and `maxstanzas=0`, wait for our self-presence (status 110), nick conflicts and other join errors as `RoomJoinFailed` (and the join call's error); leave; known rooms are rejoined after a fresh session only (a resumed one is still in them). Kicked, banned, removed from a members-only room, room destroyed or shut down become `RoomLeft` with the reason. Occupant events carry nick, real JID (Skylar rooms are non-anonymous), affiliation, role and status codes. Messages to a joined room go out as `groupchat` through the existing send calls (the worker routes them by room JID); group messages carry the room's stanza id, the sender's nick and real JID, and our own reflected messages are marked outgoing by origin id. No receipts or markers in groups.
+18. ~~Group history through MAM~~ Done: `room_mam_query` and `room_catch_up` on the room's archive. The app fetches the newest 50 messages on the first join and catches up from the last room archive id after every join (key `<account>#room:<room>` in `ArchiveCursorStore`); room archive ids never move the account's own cursor.
+19. ~~Members and admins~~ Done: `muc#admin` affiliation lists and changes built in the core (`room_members`, `room_affiliations`, `set_room_affiliation`, `set_room_role`); affiliation changes while not in the room arrive as `RoomAffiliation`.
+20. ~~Room creation and settings, invites, bookmarks (0402)~~ Done: `create_room` (instant or configured; refuses an existing room), `room_config`/`set_room_config` (only fields the server's form offers), `destroy_room`, subject, mediated and direct (XEP-0249) invitations and declines, XEP-0402 bookmarks (`bookmarks`, `set_bookmark`, `remove_bookmark`, `+notify` push events from our own account only).
+
+**3f app (done 2026-12-09)**: `lib/features/chats/data/xmpp_chat_groups.dart`, `lib/features/chats/presentation/group_widgets.dart`.
+- A group is a persistent, members-only, non-anonymous, archived room (random `g-<32 hex>` on the server's MUC service; name in the room config and subject). The chat id is the room JID; the chat list shows groups (Groups filter) with the sender's name in the preview.
+- Create group dialog (name, contacts picker, any account typed in), member panel (rank, presence; owners and admins add and remove members; owners can't be removed), rename, leave. Leaving removes the bookmark (so our other devices leave too), gives up membership unless we own the room, and drops the chat. Removed from a group: the chat stays read-only with a note.
+- Invitations from roster contacts (the developer sign-in: the fixed dev contacts) are accepted on their own; others show above the chat list with Join and Decline.
+- Bookmarks with autojoin keep the group list across sessions and devices: after every fresh sign-in the app joins the bookmarked rooms; a bookmark added on another device joins here.
+- Sender names and avatars on incoming group bubbles (contact name, else nick).
+- Phone sign-in: one groupchat stanza per message with one envelope for every member device plus our own other devices, conversation = room (docs/E2EE_ENVELOPE.md, section 8). Typing, replies, reactions, edits and deletions work (only the sender may edit or delete); no receipts or read markers. Developer sign-in: plain groupchat messages, labelled "Not encrypted".
+- English and Arabic strings. Tests: `test/xmpp_chat_groups_test.dart` (plain), `test/xmpp_chat_group_e2ee_test.dart` (encrypted fan-out with the real Rust core and a fake room service), `test/group_widgets_test.dart` (UI, Arabic RTL), the room catch-up in `test/xmpp_controller_test.dart`; `integration_test/group_chat_test.dart` (dev password accounts) and encrypted group steps in `integration_test/e2ee_chat_test.dart` (phone sign-in, to be run by hand).
+
+Left for 3f: run the live core tests and `integration_test/group_chat_test.dart` against the dev server (it was down while this was built); a member's changed safety number in a group is only logged (their device is left out, no banner); a member whose device list can't be fetched is skipped for that message; group messages from before we joined can't be decrypted (they never included our devices) and are skipped; room archive results without the sender's real JID can't be checked against the envelope and are dropped; persist groups and history (phase 4); admins (promote/demote) in the UI; group avatars.
 
 **3g. Files and discovery (protocol done 2026-12-08)**
 
