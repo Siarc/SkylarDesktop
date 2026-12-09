@@ -218,8 +218,61 @@ abstract interface class XmppPayloadTransport {
   void registerPayloadNamespace(String ns);
 }
 
+/// Group chats: rooms, members, invitations and bookmarks. Messages to a
+/// joined room go through [XmppChatTransport] / [XmppPayloadTransport]
+/// addressed to the room's bare JID.
+abstract interface class XmppGroupTransport {
+  Stream<XmppEvent> get events;
+
+  /// The server's group chat service, or null.
+  Future<String?> mucService();
+
+  Future<JoinedRoom> joinRoom(String room, String nick);
+
+  Future<void> leaveRoom(String room);
+
+  List<JoinedRoom> joinedRooms();
+
+  List<Occupant> roomOccupants(String room);
+
+  Future<JoinedRoom> createRoom(String room, String nick, RoomConfig config);
+
+  Future<void> setRoomConfig(String room, RoomConfig config);
+
+  Future<void> destroyRoom(String room, {String? reason});
+
+  Future<List<RoomMember>> roomMembers(String room);
+
+  Future<void> setRoomAffiliation(
+    String room,
+    String jid,
+    String affiliation, {
+    String? reason,
+  });
+
+  Future<String> setRoomSubject(String room, String subject);
+
+  Future<String> sendDirectInvite(String to, String room, {String? reason});
+
+  Future<void> declineRoomInvite(String room, String inviter, {String? reason});
+
+  Future<List<Bookmark>> bookmarks();
+
+  Future<void> setBookmark(Bookmark bookmark);
+
+  Future<void> removeBookmark(String room);
+
+  /// Our roster contacts' bare JIDs (invitations from them are accepted
+  /// on their own).
+  List<RosterItem> roster();
+}
+
 class XmppController extends Notifier<XmppState>
-    implements XmppChatTransport, XmppCallTransport, XmppPayloadTransport {
+    implements
+        XmppChatTransport,
+        XmppCallTransport,
+        XmppPayloadTransport,
+        XmppGroupTransport {
   XmppClient? _client;
   StreamSubscription<XmppEvent>? _sub;
   StreamSubscription<Object?>? _network;
@@ -245,6 +298,14 @@ class XmppController extends Notifier<XmppState>
   /// When the previous fresh session of this sign-in came online (local
   /// clock), for a catch-up by time when no archive id is known yet.
   DateTime? _sessionStart;
+
+  /// Archive id of the newest message seen per room (key
+  /// `<account>#room:<room>` in [ArchiveCursorStore]).
+  final Map<String, String> _roomCursors = {};
+
+  /// Messages fetched from a room's archive when we know nothing of it yet
+  /// (a new device, or the first join).
+  static const roomHistoryPageSize = 50;
 
   /// Bumped for every catch-up and on teardown; a run that finds it
   /// changed stops.
@@ -340,6 +401,7 @@ class XmppController extends Notifier<XmppState>
   // not connected. Events (roster pushes, subscription requests, avatar
   // changes, blocklist pushes) arrive on [events].
 
+  @override
   List<RosterItem> roster() => _client?.roster() ?? const [];
 
   Future<void> setRosterItem(
@@ -427,6 +489,74 @@ class XmppController extends Notifier<XmppState>
 
   Future<UploadService?> uploadService() => _connected().uploadService();
 
+  // --- Group chats ----------------------------------------------------------
+
+  @override
+  Future<String?> mucService() => _connected().mucService();
+
+  @override
+  Future<JoinedRoom> joinRoom(String room, String nick) =>
+      _connected().joinRoom(room, nick);
+
+  @override
+  Future<void> leaveRoom(String room) => _connected().leaveRoom(room);
+
+  @override
+  List<JoinedRoom> joinedRooms() => _client?.joinedRooms() ?? const [];
+
+  @override
+  List<Occupant> roomOccupants(String room) =>
+      _client?.roomOccupants(room) ?? const [];
+
+  @override
+  Future<JoinedRoom> createRoom(String room, String nick, RoomConfig config) =>
+      _connected().createRoom(room, nick, config);
+
+  @override
+  Future<void> setRoomConfig(String room, RoomConfig config) =>
+      _connected().setRoomConfig(room, config);
+
+  @override
+  Future<void> destroyRoom(String room, {String? reason}) =>
+      _connected().destroyRoom(room, reason: reason);
+
+  @override
+  Future<List<RoomMember>> roomMembers(String room) =>
+      _connected().roomMembers(room);
+
+  @override
+  Future<void> setRoomAffiliation(
+    String room,
+    String jid,
+    String affiliation, {
+    String? reason,
+  }) => _connected().setRoomAffiliation(room, jid, affiliation, reason: reason);
+
+  @override
+  Future<String> setRoomSubject(String room, String subject) =>
+      _connected().setRoomSubject(room, subject);
+
+  @override
+  Future<String> sendDirectInvite(String to, String room, {String? reason}) =>
+      _connected().sendDirectInvite(to, room, reason: reason);
+
+  @override
+  Future<void> declineRoomInvite(
+    String room,
+    String inviter, {
+    String? reason,
+  }) => _connected().declineRoomInvite(room, inviter, reason: reason);
+
+  @override
+  Future<List<Bookmark>> bookmarks() => _connected().bookmarks();
+
+  @override
+  Future<void> setBookmark(Bookmark bookmark) =>
+      _connected().setBookmark(bookmark);
+
+  @override
+  Future<void> removeBookmark(String room) => _connected().removeBookmark(room);
+
   Future<UploadSlot> requestUploadSlot({
     required String filename,
     required int size,
@@ -499,6 +629,7 @@ class XmppController extends Notifier<XmppState>
     final first = _pendingSignIn = Completer<String>();
     final store = ref.read(outboxStoreProvider);
     _archiveCursor = null;
+    _roomCursors.clear();
     _sessionStart = null;
     // Read while the session connects; the first catch-up waits for it.
     final cursorLoad = _archiveCursorLoad = ref
@@ -601,7 +732,13 @@ class XmppController extends Notifier<XmppState>
   void _onEvent(String account, XmppEvent e, Completer<String> first) {
     _publish(e);
     final archiveId = e.stanzaId;
-    if (archiveId != null) {
+    // A group message carries its room's archive id, not ours.
+    if (e.groupchat) {
+      final room = e.room;
+      if (room != null && archiveId != null) {
+        _setRoomCursor(account, room, archiveId);
+      }
+    } else if (archiveId != null) {
       if (_catchingUp) _liveDuringCatchUp = archiveId;
       _setArchiveCursor(account, archiveId);
     }
@@ -698,8 +835,26 @@ class XmppController extends Notifier<XmppState>
               ? 'Unblocked everyone'
               : 'Unblocked ${e.items.join(', ')}',
         );
+      case XmppEventKind.roomJoined:
+        _log.add('Joined ${e.room} as ${e.nick}');
+        // A join (or the rejoin after a fresh session) may have missed
+        // messages: fetch them from the room's archive.
+        if (e.room case final room?) _startRoomCatchUp(account, room);
+      case XmppEventKind.roomJoinFailed:
+        _log.add('Could not join ${e.room}: ${e.text}');
+      case XmppEventKind.roomLeft:
+        _log.add('Left ${e.room} (${e.text})');
+      case XmppEventKind.roomInvite:
+        _log.add('${e.jid} invites us to ${e.room}');
       case XmppEventKind.rosterItem:
       case XmppEventKind.unsubscribe:
+      case XmppEventKind.occupant:
+      case XmppEventKind.roomSubject:
+      case XmppEventKind.roomInviteDeclined:
+      case XmppEventKind.roomConfigChanged:
+      case XmppEventKind.roomAffiliation:
+      case XmppEventKind.bookmark:
+      case XmppEventKind.bookmarkRemoved:
       case XmppEventKind.avatarChanged:
       case XmppEventKind.correction:
       case XmppEventKind.retraction:
@@ -711,6 +866,73 @@ class XmppController extends Notifier<XmppState>
       case XmppEventKind.closed:
         break;
     }
+  }
+
+  static String _roomKey(String account, String room) => '$account#room:$room';
+
+  void _setRoomCursor(String account, String room, String archiveId) {
+    if (_roomCursors[room] == archiveId) return;
+    _roomCursors[room] = archiveId;
+    unawaited(
+      ref
+          .read(archiveCursorStoreProvider)
+          .save(_roomKey(account, room), archiveId),
+    );
+  }
+
+  /// After joining [room]: fetches what its archive holds since the last
+  /// message seen there, or its newest [roomHistoryPageSize] messages when
+  /// nothing is known yet, and hands them to the listeners like live
+  /// events. Listeners drop repeats by message id.
+  void _startRoomCatchUp(String account, String room) {
+    final client = _client;
+    if (client == null) return;
+    final run = _catchUpRun;
+    unawaited(() async {
+      bool stale() => run != _catchUpRun || !identical(_client, client);
+      try {
+        final after =
+            _roomCursors[room] ??
+            await ref
+                .read(archiveCursorStoreProvider)
+                .load(_roomKey(account, room));
+        if (stale()) return;
+        var count = 0;
+        String? cursor = after;
+        void deliver(MamPage page) {
+          for (final e in page.messages) {
+            if (e.kind == XmppEventKind.callSignal) continue;
+            _publish(e);
+            count++;
+          }
+          cursor = page.last ?? cursor;
+        }
+
+        if (after == null) {
+          final page = await client.roomMamQuery(
+            room,
+            const MamQuery(before: '', max: roomHistoryPageSize),
+          );
+          if (stale()) return;
+          deliver(page);
+        } else {
+          for (var i = 0; i < catchUpMaxPages; i++) {
+            final page = await client.roomCatchUp(
+              room,
+              afterId: cursor,
+              limit: catchUpPageSize,
+            );
+            if (stale()) return;
+            deliver(page);
+            if (page.complete || page.messages.isEmpty) break;
+          }
+        }
+        if (cursor case final end?) _setRoomCursor(account, room, end);
+        if (count > 0) _log.add('Fetched $count message(s) of $room');
+      } catch (e) {
+        if (!stale()) _log.add('History of $room failed: $e');
+      }
+    }());
   }
 
   void _setArchiveCursor(String account, String archiveId) {

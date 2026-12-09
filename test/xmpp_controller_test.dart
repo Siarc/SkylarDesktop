@@ -639,6 +639,66 @@ void main() {
       expect(await cursors.load('alice@localhost'), 'a3');
     });
 
+    test('each joined room catches up from its own archive', () async {
+      const room = 'g-1@groups.localhost';
+      XmppEvent groupMessage(String id, String archiveId) => XmppEvent(
+        kind: XmppEventKind.message,
+        jid: '$room/bob',
+        id: id,
+        originId: id,
+        stanzaId: archiveId,
+        text: 'text $id',
+        room: room,
+        nick: 'bob',
+        realJid: 'bob@localhost',
+        groupchat: true,
+        resumed: false,
+        available: false,
+      );
+      XmppEvent joined() => const XmppEvent(
+        kind: XmppEventKind.roomJoined,
+        room: room,
+        nick: 'alice',
+        resumed: false,
+        available: false,
+      );
+
+      await signedIn();
+      client.events$.add(chat('m1', archiveId: 'a1'));
+      await settle();
+      final seen = <String?>[];
+      final sub = controller().events.listen((e) => seen.add(e.id));
+      addTearDown(sub.cancel);
+
+      // First join: nothing known, the newest page of history.
+      client.roomArchive[room] = [
+        groupMessage('g1', 'r1'),
+        groupMessage('g2', 'r2'),
+      ];
+      client.events$.add(joined());
+      await settle();
+      await settle();
+      expect(client.featureCalls, contains('roomMamQuery $room 50'));
+      expect(seen, containsAllInOrder(['g1', 'g2']));
+      expect(await cursors.load('alice@localhost#room:$room'), 'r2');
+      // A room's archive ids never move our own account's cursor.
+      expect(await cursors.load('alice@localhost'), 'a1');
+
+      client.events$.add(groupMessage('g3', 'r3'));
+      await settle();
+      expect(await cursors.load('alice@localhost#room:$room'), 'r3');
+      expect(await cursors.load('alice@localhost'), 'a1');
+
+      // The rejoin after a fresh session: from the last id seen there.
+      client.roomArchive[room] = [groupMessage('g4', 'r4')];
+      client.events$.add(joined());
+      await settle();
+      await settle();
+      expect(client.featureCalls, contains('roomCatchUp $room r3'));
+      expect(seen, contains('g4'));
+      expect(await cursors.load('alice@localhost#room:$room'), 'r4');
+    });
+
     test('a failed catch-up is logged and keeps the old id', () async {
       await signedIn();
       client.events$.add(chat('m1', archiveId: 'a1'));

@@ -113,4 +113,143 @@ mixin XmppFeatureStubs {
     required int size,
     String? contentType,
   }) async => throw StateError('no upload service');
+
+  // --- Group chats -----------------------------------------------------------
+
+  /// Rooms joined, by room JID → our nick.
+  final joined = <String, String>{};
+
+  /// Affiliations per room: JID → affiliation.
+  final affiliations = <String, Map<String, String>>{};
+  final bookmarkList = <Bookmark>[];
+
+  /// Room archive pages handed out by [roomCatchUp], per room.
+  final roomArchive = <String, List<XmppEvent>>{};
+
+  JoinedRoom _room(String room, String nick, {bool created = false}) =>
+      JoinedRoom(
+        room: room,
+        nick: nick,
+        affiliation: affiliations[room]?['self'] ?? 'member',
+        role: 'participant',
+        created: created,
+        joined: true,
+      );
+
+  Future<String?> mucService() async => 'conference.localhost';
+
+  Future<JoinedRoom> joinRoom(String room, String nick) async {
+    featureCalls.add('joinRoom $room $nick');
+    joined[room] = nick;
+    return _room(room, nick);
+  }
+
+  Future<void> leaveRoom(String room) async {
+    featureCalls.add('leaveRoom $room');
+    joined.remove(room);
+  }
+
+  List<JoinedRoom> joinedRooms() => [
+    for (final e in joined.entries) _room(e.key, e.value),
+  ];
+
+  List<Occupant> roomOccupants(String room) => const [];
+
+  Future<JoinedRoom> createRoom(
+    String room,
+    String nick,
+    RoomConfig config,
+  ) async {
+    featureCalls.add('createRoom $room ${config.name}');
+    joined[room] = nick;
+    (affiliations[room] ??= {})['self'] = 'owner';
+    return _room(room, nick, created: true);
+  }
+
+  Future<void> setRoomConfig(String room, RoomConfig config) async =>
+      featureCalls.add('setRoomConfig $room ${config.name}');
+
+  Future<void> destroyRoom(String room, {String? reason}) async =>
+      featureCalls.add('destroyRoom $room');
+
+  Future<List<RoomMember>> roomMembers(String room) async => [
+    for (final e in (affiliations[room] ?? const <String, String>{}).entries)
+      if (e.key != 'self') RoomMember(jid: e.key, affiliation: e.value),
+  ];
+
+  Future<void> setRoomAffiliation(
+    String room,
+    String jid,
+    String affiliation, {
+    String? reason,
+  }) async {
+    featureCalls.add('affiliation $room $jid $affiliation');
+    final map = affiliations[room] ??= {};
+    if (affiliation == 'none') {
+      map.remove(jid);
+    } else {
+      map[jid] = affiliation;
+    }
+  }
+
+  Future<String> setRoomSubject(String room, String subject) async =>
+      _id('subject $room $subject');
+
+  Future<String> inviteToRoom(
+    String room,
+    String jid, {
+    String? reason,
+  }) async => _id('invite $room $jid');
+
+  Future<String> sendDirectInvite(
+    String to,
+    String room, {
+    String? reason,
+  }) async => _id('directInvite $to $room');
+
+  Future<void> declineRoomInvite(
+    String room,
+    String inviter, {
+    String? reason,
+  }) async => featureCalls.add('decline $room $inviter');
+
+  Future<MamPage> roomMamQuery(String room, MamQuery query) async {
+    featureCalls.add('roomMamQuery $room ${query.max}');
+    final messages = roomArchive[room] ?? const <XmppEvent>[];
+    return MamPage(
+      queryId: 'q',
+      complete: true,
+      messages: messages,
+      last: messages.isEmpty ? null : messages.last.stanzaId,
+    );
+  }
+
+  Future<MamPage> roomCatchUp(
+    String room, {
+    String? afterId,
+    int limit = 0,
+  }) async {
+    featureCalls.add('roomCatchUp $room ${afterId ?? '-'}');
+    final messages = roomArchive[room] ?? const <XmppEvent>[];
+    return MamPage(
+      queryId: 'q',
+      complete: true,
+      messages: messages,
+      last: messages.isEmpty ? null : messages.last.stanzaId,
+    );
+  }
+
+  Future<List<Bookmark>> bookmarks() async => List.of(bookmarkList);
+
+  Future<void> setBookmark(Bookmark bookmark) async {
+    featureCalls.add('setBookmark ${bookmark.jid}');
+    bookmarkList
+      ..removeWhere((b) => b.jid == bookmark.jid)
+      ..add(bookmark);
+  }
+
+  Future<void> removeBookmark(String room) async {
+    featureCalls.add('removeBookmark $room');
+    bookmarkList.removeWhere((b) => b.jid == room);
+  }
 }

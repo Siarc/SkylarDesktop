@@ -2,15 +2,20 @@ import '../../src/rust/api/xmpp.dart' as rust;
 
 export '../../src/rust/api/xmpp.dart'
     show
+        Bookmark,
         DiscoIdentity,
         DiscoInfo,
         DiscoItem,
+        JoinedRoom,
         LastActivity,
         MamPage,
         MamQuery,
+        Occupant,
         OutboxEntry,
         PayloadOptions,
         PresenceShow,
+        RoomConfig,
+        RoomMember,
         RosterItem,
         StoreHint,
         UploadHeader,
@@ -186,6 +191,79 @@ abstract interface class XmppClient {
     required int size,
     String? contentType,
   });
+
+  // --- Group chats (XEP-0045, XEP-0249) and bookmarks (XEP-0402) ---
+  // Messages, payloads, corrections, reactions and chat states sent to the
+  // bare JID of a joined room go to the room as `groupchat`.
+
+  /// The server's group chat service, or null.
+  Future<String?> mucService();
+
+  /// Joins [room] as [nick]; completes when the room confirms. Rejoined
+  /// automatically after every fresh session until [leaveRoom].
+  Future<rust.JoinedRoom> joinRoom(String room, String nick);
+
+  /// Leaves [room] (`roomLeft` follows); it is not rejoined.
+  Future<void> leaveRoom(String room);
+
+  /// The rooms we are in or joining.
+  List<rust.JoinedRoom> joinedRooms();
+
+  /// Who is in [room] now, ourselves included.
+  List<rust.Occupant> roomOccupants(String room);
+
+  /// Creates and joins [room], then applies [config]. Throws when the room
+  /// exists already.
+  Future<rust.JoinedRoom> createRoom(
+    String room,
+    String nick,
+    rust.RoomConfig config,
+  );
+
+  /// Changes the settings [config] sets (owners only).
+  Future<void> setRoomConfig(String room, rust.RoomConfig config);
+
+  /// Destroys [room] (owners only).
+  Future<void> destroyRoom(String room, {String? reason});
+
+  /// Owners, admins and members of [room].
+  Future<List<rust.RoomMember>> roomMembers(String room);
+
+  /// `member` adds [jid], `none` removes them, `admin`/`owner` promote.
+  Future<void> setRoomAffiliation(
+    String room,
+    String jid,
+    String affiliation, {
+    String? reason,
+  });
+
+  /// Sets the room's subject. Returns the message id.
+  Future<String> setRoomSubject(String room, String subject);
+
+  /// Invites [jid] through the room (XEP-0045). Returns the message id.
+  Future<String> inviteToRoom(String room, String jid, {String? reason});
+
+  /// Invites [to] directly (XEP-0249), stored if they are offline.
+  Future<String> sendDirectInvite(String to, String room, {String? reason});
+
+  /// Declines a mediated invitation from [inviter].
+  Future<void> declineRoomInvite(String room, String inviter, {String? reason});
+
+  /// One page of [room]'s archive, oldest first.
+  Future<rust.MamPage> roomMamQuery(String room, rust.MamQuery query);
+
+  /// Everything in [room]'s archive after [afterId], like [catchUp].
+  Future<rust.MamPage> roomCatchUp(
+    String room, {
+    String? afterId,
+    int limit = 0,
+  });
+
+  Future<List<rust.Bookmark>> bookmarks();
+
+  Future<void> setBookmark(rust.Bookmark bookmark);
+
+  Future<void> removeBookmark(String room);
 
   void close();
 }
@@ -369,6 +447,97 @@ class RustXmppClient implements XmppClient {
     size: BigInt.from(size),
     contentType: contentType,
   );
+
+  @override
+  Future<String?> mucService() => _session.mucService();
+
+  @override
+  Future<rust.JoinedRoom> joinRoom(String room, String nick) =>
+      _session.joinRoom(room: room, nick: nick);
+
+  @override
+  Future<void> leaveRoom(String room) => _session.leaveRoom(room: room);
+
+  @override
+  List<rust.JoinedRoom> joinedRooms() => _session.joinedRooms();
+
+  @override
+  List<rust.Occupant> roomOccupants(String room) =>
+      _session.roomOccupants(room: room);
+
+  @override
+  Future<rust.JoinedRoom> createRoom(
+    String room,
+    String nick,
+    rust.RoomConfig config,
+  ) => _session.createRoom(room: room, nick: nick, config: config);
+
+  @override
+  Future<void> setRoomConfig(String room, rust.RoomConfig config) =>
+      _session.setRoomConfig(room: room, config: config);
+
+  @override
+  Future<void> destroyRoom(String room, {String? reason}) =>
+      _session.destroyRoom(room: room, reason: reason);
+
+  @override
+  Future<List<rust.RoomMember>> roomMembers(String room) =>
+      _session.roomMembers(room: room);
+
+  @override
+  Future<void> setRoomAffiliation(
+    String room,
+    String jid,
+    String affiliation, {
+    String? reason,
+  }) => _session.setRoomAffiliation(
+    room: room,
+    jid: jid,
+    affiliation: affiliation,
+    reason: reason,
+  );
+
+  @override
+  Future<String> setRoomSubject(String room, String subject) =>
+      _session.setRoomSubject(room: room, subject: subject);
+
+  @override
+  Future<String> inviteToRoom(String room, String jid, {String? reason}) =>
+      _session.inviteToRoom(room: room, jid: jid, reason: reason);
+
+  @override
+  Future<String> sendDirectInvite(String to, String room, {String? reason}) =>
+      _session.sendDirectInvite(to: to, room: room, reason: reason);
+
+  @override
+  Future<void> declineRoomInvite(
+    String room,
+    String inviter, {
+    String? reason,
+  }) =>
+      _session.declineRoomInvite(room: room, inviter: inviter, reason: reason);
+
+  @override
+  Future<rust.MamPage> roomMamQuery(String room, rust.MamQuery query) =>
+      _session.roomMamQuery(room: room, query: query);
+
+  @override
+  Future<rust.MamPage> roomCatchUp(
+    String room, {
+    String? afterId,
+    int limit = 0,
+  }) => _session.roomCatchUp(room: room, afterId: afterId, limit: limit);
+
+  @override
+  Future<List<rust.Bookmark>> bookmarks() => _session.bookmarks();
+
+  @override
+  Future<void> setBookmark(rust.Bookmark bookmark) =>
+      _session.setBookmark(bookmark: bookmark);
+
+  @override
+  Future<void> removeBookmark(String room) =>
+      _session.removeBookmark(room: room);
 
   @override
   void close() => _session.close();

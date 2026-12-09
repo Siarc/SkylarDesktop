@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../application/chat_providers.dart';
+import '../../contacts/application/contacts_controller.dart';
 import '../domain/models.dart';
+import 'group_widgets.dart';
 import 'widgets.dart';
 
 class ChatListPane extends ConsumerWidget {
@@ -69,6 +71,12 @@ class ChatListPane extends ConsumerWidget {
                   ),
                 ),
                 IconButton(
+                  key: const ValueKey('new-group'),
+                  tooltip: l10n.groupNew,
+                  icon: const Icon(Icons.group_add_outlined),
+                  onPressed: () => showCreateGroupDialog(context, ref),
+                ),
+                IconButton(
                   tooltip: l10n.chatsNewChat,
                   icon: const Icon(Icons.edit_square),
                   onPressed: () => _newChat(context, ref),
@@ -105,6 +113,7 @@ class ChatListPane extends ConsumerWidget {
               ],
             ),
           ),
+          const GroupInvitesBanner(),
           Expanded(
             child: chats.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -132,14 +141,14 @@ class ChatListPane extends ConsumerWidget {
   }
 }
 
-class _ChatTile extends StatelessWidget {
+class _ChatTile extends ConsumerWidget {
   const _ChatTile({required this.chat, required this.selected});
 
   final Chat chat;
   final bool selected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -169,7 +178,7 @@ class _ChatTile extends StatelessWidget {
               last.deleted
                   ? l10n.messageDeleted
                   : chat.kind == ChatKind.group && !last.outgoing
-                  ? '${last.senderJid.split('@').first}: ${last.text}'
+                  ? '${groupSenderName(last, ref.watch(contactsControllerProvider))}: ${last.text}'
                   : last.text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

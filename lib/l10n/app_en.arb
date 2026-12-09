@@ -357,5 +357,54 @@
   "attachmentFailedCorrupt": "The file couldn't be decrypted",
   "attachmentFailedFile": "The file couldn't be read or saved",
   "attachmentFailedCancelled": "Cancelled",
-  "attachmentFailedNotSent": "Not sent"
+  "attachmentFailedNotSent": "Not sent",
+  "groupNew": "New group",
+  "groupNameLabel": "Group name",
+  "groupPickMembers": "Members",
+  "groupAddByAccount": "Add by account, e.g. bob@localhost",
+  "groupNoContacts": "No contacts yet. Add members by account.",
+  "groupCreate": "Create",
+  "groupCreateFailed": "The group could not be created.",
+  "groupMenu": "Group options",
+  "groupMembersTitle": "Members",
+  "groupAddMembers": "Add members",
+  "groupAdd": "Add",
+  "groupAddFailed": "Some members could not be added.",
+  "groupRename": "Rename group",
+  "groupRenameSave": "Save",
+  "groupRenameFailed": "The group could not be renamed.",
+  "groupLeave": "Leave group",
+  "groupLeaveConfirm": "Leave {name}? You also leave it on your other devices.",
+  "@groupLeaveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupRemoveMember": "Remove from group",
+  "groupRemoveConfirm": "Remove {name} from the group?",
+  "@groupRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupRemove": "Remove",
+  "groupRemoveFailed": "The member could not be removed.",
+  "groupRoleOwner": "Owner",
+  "groupRoleAdmin": "Admin",
+  "groupRemovedNote": "You are no longer in this group.",
+  "groupConnecting": "Connecting to the group…",
+  "groupInviteFrom": "{name} invited you to a group",
+  "@groupInviteFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupInviteJoin": "Join",
+  "groupInviteDecline": "Decline"
 }

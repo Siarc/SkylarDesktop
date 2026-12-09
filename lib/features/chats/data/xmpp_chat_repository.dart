@@ -15,9 +15,10 @@ import '../domain/models.dart';
 import 'chat_repository.dart';
 
 part 'xmpp_chat_attachments.dart';
+part 'xmpp_chat_groups.dart';
 part 'xmpp_chat_message_actions.dart';
 
-/// Direct chats over the live XMPP connection.
+/// Direct and group chats over the live XMPP connection.
 ///
 /// Two modes:
 /// - **End-to-end encrypted** (phone sign-in, [e2ee] set): every message,
@@ -36,15 +37,19 @@ part 'xmpp_chat_message_actions.dart';
 /// what the archive holds since the last message seen (catch-up); repeats
 /// are dropped by message id.
 ///
-/// Dev stage: no older history (scrolling back through MAM), no group
-/// chats yet. Chats are the known dev contacts plus anyone who writes to
-/// us; the chat id is the contact's bare JID. Ticks are real: server ack
-/// (XEP-0198), delivery and read.
+/// Group chats (XEP-0045 rooms, see xmpp_chat_groups.dart) use the room's
+/// bare JID as chat id; they have no delivery or read ticks.
+///
+/// Dev stage: no older history (scrolling back through MAM). Chats are the
+/// known dev contacts plus anyone who writes to us; a direct chat's id is
+/// the contact's bare JID. Ticks are real: server ack (XEP-0198), delivery
+/// and read.
 class XmppChatRepository implements ChatRepository {
   XmppChatRepository({
     required this.transport,
     required this.selfJid,
     this.e2ee,
+    this.groups,
     this.attachments,
     this.imagePreview,
     Iterable<String> contacts = const [],
@@ -52,15 +57,19 @@ class XmppChatRepository implements ChatRepository {
     this.typingTimeout = const Duration(seconds: 30),
     void Function(String line)? log,
     bool Function(String jid)? isBlocked,
+    bool Function(String jid)? isContact,
   }) : _now = clock ?? DateTime.now,
        _log = log ?? ((_) {}),
-       _isBlocked = isBlocked ?? ((_) => false) {
+       _isBlocked = isBlocked ?? ((_) => false),
+       _isContact = isContact ?? ((_) => false) {
     for (final jid in contacts) {
       final bare = _bare(jid);
       if (bare != selfJid) _ensureChat(bare);
     }
     _sub = transport.events.listen(_onEvent);
     _secureSub = e2ee?.incoming.listen(_onSecure);
+    // Signed in before this repository existed: bring back the groups.
+    if (groups != null) unawaited(_restoreGroups());
   }
 
   final XmppChatTransport transport;
@@ -70,6 +79,9 @@ class XmppChatRepository implements ChatRepository {
 
   /// The encrypted envelope; null for the plain-text developer sign-in.
   final E2eeMessenger? e2ee;
+
+  /// Group chats; null leaves them out.
+  final XmppGroupTransport? groups;
 
   /// Encrypted files (encrypted mode only).
   final AttachmentService? attachments;
@@ -83,6 +95,9 @@ class XmppChatRepository implements ChatRepository {
   /// Messages from contacts we blocked are dropped (the server should
   /// already refuse them; XEP-0191).
   final bool Function(String jid) _isBlocked;
+
+  /// Group invitations from roster contacts are accepted on their own.
+  final bool Function(String jid) _isContact;
 
   /// Shown instead of a message that could not be decrypted.
   static const undecryptableText = "Couldn't decrypt this message";
@@ -111,6 +126,10 @@ class XmppChatRepository implements ChatRepository {
 
   /// When each (message, sender) reaction set was last applied.
   final Map<String, DateTime> _reactionAt = {};
+
+  /// Group chats by room JID, and invitations waiting for an answer.
+  final Map<String, _Group> _groups = {};
+  final Map<String, GroupInvite> _invites = {};
 
   final _changes = StreamController<void>.broadcast();
   late final StreamSubscription<XmppEvent> _sub;
@@ -150,7 +169,9 @@ class XmppChatRepository implements ChatRepository {
 
     String id;
     var status = MessageStatus.sending;
+    final blocked = _cannotSend(chatId);
     try {
+      if (blocked != null) throw StateError(blocked);
       if (replyTo == null) {
         id = transport.sendChatMessage(to: chatId, body: body);
       } else {
@@ -178,6 +199,7 @@ class XmppChatRepository implements ChatRepository {
         outgoing: true,
         status: status,
         replyTo: replyTo,
+        error: status == MessageStatus.failed ? blocked : null,
       ),
     );
   }
@@ -206,8 +228,10 @@ class XmppChatRepository implements ChatRepository {
         'The safety number changed. Accept it to keep sending.',
       );
     }
+    final blocked = _cannotSend(chatId);
+    if (blocked != null) return _failMessage(chatId, message.id, blocked);
     try {
-      final sent = await e2ee!.send(
+      final sent = await _seal(
         chatId,
         TextContent(
           id: message.id,
@@ -215,6 +239,7 @@ class XmppChatRepository implements ChatRepository {
           body: body,
           replyTo: replyTo,
         ),
+        E2eeDelivery.message,
       );
       _stanzaToMessage[sent.stanzaId] = message.id;
       _noteChangedIdentities(chatId, sent.message.safetyNumberChanged);
@@ -230,7 +255,25 @@ class XmppChatRepository implements ChatRepository {
     }
   }
 
+  /// Encrypts [content] for chat [chatId] and sends it: to the peer in a
+  /// direct chat, as one groupchat message to every member's devices in a
+  /// group.
+  Future<E2eeSent> _seal(String chatId, E2eeContent content, E2eeDelivery how) {
+    final messenger = e2ee!;
+    final group = _groups[chatId];
+    if (group == null) return messenger.send(chatId, content, delivery: how);
+    return messenger.sendToRoom(
+      chatId,
+      _recipientsOf(group),
+      content,
+      delivery: how,
+    );
+  }
+
   static String _reason(E2eeException e) => switch (e.failure) {
+    E2eeFailure.noRecipients when e.message.contains('group') =>
+      'Not sent: no member of the group has a device that can receive '
+          'encrypted messages.',
     E2eeFailure.noRecipients =>
       'Not sent: the recipient has no device that can receive encrypted '
           'messages.',
@@ -244,17 +287,19 @@ class XmppChatRepository implements ChatRepository {
   /// Sends [content] to [chatId] inside the envelope, ignoring failures
   /// (receipts, markers, typing: best effort, logged).
   void _sendControl(String chatId, E2eeContent content, E2eeDelivery how) {
-    final messenger = e2ee;
-    if (messenger == null) return;
+    if (e2ee == null) return;
     if (_chats[chatId]?.safetyNumberChanged ?? false) return;
+    if (_groups.containsKey(chatId)) {
+      // No per-member delivery receipts or read markers in groups.
+      if (content is ReceiptContent || content is DisplayedContent) return;
+      if (_cannotSend(chatId) != null) return;
+    }
     unawaited(
-      messenger
-          .send(chatId, content, delivery: how)
-          .then<void>(
-            (_) {},
-            onError: (Object e) =>
-                _log('E2EE: ${content.type} to $chatId not sent: $e'),
-          ),
+      _seal(chatId, content, how).then<void>(
+        (_) {},
+        onError: (Object e) =>
+            _log('E2EE: ${content.type} to $chatId not sent: $e'),
+      ),
     );
   }
 
@@ -312,6 +357,8 @@ class XmppChatRepository implements ChatRepository {
       orElse: () => _none,
     );
     if (lastIncoming == null || identical(lastIncoming, _none)) return;
+    // No read markers in groups.
+    if (_groups.containsKey(chatId)) return;
     if (_lastDisplayedSent[chatId] == lastIncoming.id) return;
     _lastDisplayedSent[chatId] = lastIncoming.id;
     if (encrypted) {
@@ -336,6 +383,7 @@ class XmppChatRepository implements ChatRepository {
         ? _typingSent.add(chatId)
         : _typingSent.remove(chatId);
     if (!changed) return;
+    if (_cannotSend(chatId) != null) return;
     if (encrypted) {
       return _sendControl(
         chatId,
@@ -354,6 +402,38 @@ class XmppChatRepository implements ChatRepository {
       );
     } catch (_) {}
   }
+
+  @override
+  Stream<GroupDetails?> watchGroup(String chatId) =>
+      _watch(() => _details(chatId));
+
+  @override
+  Stream<List<GroupInvite>> watchGroupInvites() =>
+      _watch(() => List.unmodifiable(_invites.values));
+
+  @override
+  Future<String> createGroup(String name, List<String> members) =>
+      _createGroup(name, members);
+
+  @override
+  Future<void> addGroupMembers(String chatId, List<String> jids) =>
+      _addMembers(chatId, jids);
+
+  @override
+  Future<void> removeGroupMember(String chatId, String jid) =>
+      _removeMember(chatId, jid);
+
+  @override
+  Future<void> leaveGroup(String chatId) => _leave(chatId);
+
+  @override
+  Future<void> renameGroup(String chatId, String name) => _rename(chatId, name);
+
+  @override
+  Future<void> acceptGroupInvite(String room) => _acceptInvite(room);
+
+  @override
+  Future<void> declineGroupInvite(String room) => _declineInvite(room);
 
   @override
   Future<void> acceptSafetyNumberChange(String chatId) async {
@@ -393,6 +473,9 @@ class XmppChatRepository implements ChatRepository {
     // Sent by our own account: a carbon of what another of our devices
     // sent, or our own message from the archive. Its chat is the recipient.
     final ours = e.outgoing || from == selfJid;
+    if (e.groupchat && e.kind != XmppEventKind.payload) {
+      return _onGroupMessage(e);
+    }
     switch (e.kind) {
       case XmppEventKind.message:
         if (from == null) return;
@@ -466,6 +549,21 @@ class XmppChatRepository implements ChatRepository {
           ),
         );
         _notify();
+      case XmppEventKind.online:
+        // A resumed session is still in its rooms.
+        if (!e.resumed) unawaited(_restoreGroups());
+      case XmppEventKind.roomJoined:
+      case XmppEventKind.roomJoinFailed:
+      case XmppEventKind.roomLeft:
+      case XmppEventKind.occupant:
+      case XmppEventKind.roomSubject:
+      case XmppEventKind.roomInvite:
+      case XmppEventKind.roomInviteDeclined:
+      case XmppEventKind.roomConfigChanged:
+      case XmppEventKind.roomAffiliation:
+      case XmppEventKind.bookmark:
+      case XmppEventKind.bookmarkRemoved:
+        if (groups != null) _onRoomEvent(e);
       case XmppEventKind.callSignal: // handled by the call layer
       case XmppEventKind.payload: // envelopes arrive through [e2ee]
       case XmppEventKind.outboxChanged: // persisted by XmppController
@@ -474,7 +572,6 @@ class XmppChatRepository implements ChatRepository {
       case XmppEventKind.unstable:
       case XmppEventKind.stable:
       case XmppEventKind.connecting:
-      case XmppEventKind.online:
       case XmppEventKind.connectFailed:
       case XmppEventKind.closed:
       // Not shown in chats yet (phase 3c/3e UI).
@@ -546,16 +643,18 @@ class XmppChatRepository implements ChatRepository {
         final from = incoming.fromUser;
         // Our own other device's copy: we can't tell which chat it was.
         if (from == selfJid) return;
-        _ensureChat(from);
+        final chatId = incoming.room ?? from;
+        if (incoming.room != null && !_groups.containsKey(chatId)) return;
+        _ensureChat(chatId);
         if (failure == E2eeFailure.safetyNumberChanged && device != null) {
-          _noteChangedIdentities(from, [device]);
+          _noteChangedIdentities(chatId, [device]);
         }
         final id = 'undecryptable-${incoming.stanzaId ?? _newId()}';
-        if (_messages[from]?.any((m) => m.id == id) ?? false) return;
+        if (_messages[chatId]?.any((m) => m.id == id) ?? false) return;
         _append(
           Message(
             id: id,
-            chatId: from,
+            chatId: chatId,
             senderJid: from,
             text: undecryptableText,
             sentAt: _now(),
@@ -569,9 +668,14 @@ class XmppChatRepository implements ChatRepository {
   void _onDecrypted(DecryptedMessage m) {
     final chatId = m.chatJid;
     final content = m.content;
+    // A group we don't know (left, or never joined): nothing to show it in.
+    if (m.group && !_groups.containsKey(chatId)) return;
+    final senderName = m.group && !m.outgoing
+        ? _groups[chatId]?.nickOf(m.sender.user)
+        : null;
     switch (content) {
       case TextContent(:final id, :final body, :final replyTo):
-        if (!m.outgoing && _isBlocked(chatId)) return;
+        if (!m.outgoing && _isBlocked(m.sender.user)) return;
         // Same envelope seen again (MAM overlap, a re-sent copy).
         if (_messages[chatId]?.any((x) => x.id == id) ?? false) return;
         _ensureChat(chatId);
@@ -581,6 +685,7 @@ class XmppChatRepository implements ChatRepository {
             id: id,
             chatId: chatId,
             senderJid: m.sender.user,
+            senderName: senderName,
             text: body,
             sentAt: content.sentAt.toLocal(),
             outgoing: m.outgoing,
@@ -596,13 +701,13 @@ class XmppChatRepository implements ChatRepository {
         }
       case ReceiptContent(:final of):
         // Our other device confirming its own receipt says nothing here.
-        if (m.outgoing) return;
+        if (m.outgoing || m.group) return;
         for (final id in of) {
           _advance(id, MessageStatus.delivered, from: chatId);
         }
       case DisplayedContent(:final upTo):
         if (m.outgoing) return _clearUnread(chatId); // read on another device
-        _markReadUpTo(chatId, upTo);
+        if (!m.group) _markReadUpTo(chatId, upTo);
       case TypingContent(:final state):
         if (m.outgoing || !_chats.containsKey(chatId)) return;
         _setTyping(chatId, state == TypingState.composing);
@@ -622,7 +727,7 @@ class XmppChatRepository implements ChatRepository {
           sender: m.sender.user,
         );
       case ReactionContent(:final to, :final reactions):
-        if (!m.outgoing && _isBlocked(chatId)) return;
+        if (!m.outgoing && _isBlocked(m.sender.user)) return;
         _applyReaction(
           chatId,
           to,
@@ -743,6 +848,7 @@ class XmppChatRepository implements ChatRepository {
   );
 
   void _ensureChat(String jid) {
+    if (_groups.containsKey(jid)) return _ensureGroupChat(jid);
     _chats.putIfAbsent(
       jid,
       () => Chat(

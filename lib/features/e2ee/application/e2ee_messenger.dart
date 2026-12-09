@@ -50,13 +50,17 @@ class E2eeSent {
 
 /// One incoming envelope, after decrypting it (or failing to).
 sealed class E2eeIncoming {
-  const E2eeIncoming({required this.from, required this.stanzaId});
+  const E2eeIncoming({required this.from, required this.stanzaId, this.room});
 
-  /// The stanza's sender (full JID as received).
+  /// The sender (full JID as received; in a group chat, the sender's real
+  /// JID as the room reported it).
   final String from;
 
   /// The stanza id, when it had one.
   final String? stanzaId;
+
+  /// The group chat it arrived in, or null for a direct message.
+  final String? room;
 
   /// [from] without the resource.
   String get fromUser => from.split('/').first;
@@ -68,6 +72,7 @@ class E2eeReceived extends E2eeIncoming {
     required super.from,
     required super.stanzaId,
     required this.message,
+    super.room,
   });
 
   final DecryptedMessage message;
@@ -82,6 +87,7 @@ class E2eeUndecryptable extends E2eeIncoming {
     required super.stanzaId,
     required this.failure,
     this.device,
+    super.room,
   });
 
   final E2eeFailure failure;
@@ -182,6 +188,35 @@ class E2eeMessenger {
     return E2eeSent(stanzaId: stanzaId, message: encrypted);
   }
 
+  /// Encrypts [content] once for every device of [members] (the room's
+  /// members by real bare JID) and this account's other devices, and sends
+  /// it to [room] as one group chat message (docs/E2EE_ENVELOPE.md,
+  /// section 8). Throws like [send].
+  Future<E2eeSent> sendToRoom(
+    String room,
+    Iterable<String> members,
+    E2eeContent content, {
+    E2eeDelivery delivery = E2eeDelivery.message,
+  }) async {
+    final encrypted = await service.encryptForGroup(room, members, content);
+    final stanzaId = transport.sendPayload(
+      to: room,
+      xml: encrypted.xml,
+      storeHint: delivery.storeHint,
+      outbox: delivery.outbox,
+      fallbackBody: delivery.fallbackBody ? EnvelopeXml.fallbackBody : null,
+      encryptionName: encryptionName,
+    );
+    // The room reflects it back to us: nothing in it for this device.
+    _remember('$room\u0002$ownUser\u0000$stanzaId');
+    final left =
+        encrypted.safetyNumberChanged.length + encrypted.unavailable.length;
+    if (left > 0) {
+      _log('E2EE: left out $left device(s) of $room\'s members');
+    }
+    return E2eeSent(stanzaId: stanzaId, message: encrypted);
+  }
+
   void dispose() {
     _disposed = true;
     _sub.cancel();
@@ -191,8 +226,16 @@ class E2eeMessenger {
   // --- incoming -------------------------------------------------------------
 
   void _onPayload(XmppEvent e) {
-    final from = e.jid;
-    if (from == null) return;
+    // A group message: the sender is who the room says sent it (real JID;
+    // Skylar rooms are non-anonymous). Without it the envelope can't be
+    // checked against its sender, so it is dropped.
+    final room = e.groupchat ? e.room : null;
+    if (e.groupchat && room == null) return;
+    final from = room == null ? e.jid : e.realJid;
+    if (from == null) {
+      if (room != null) _log('E2EE: dropped a message in $room with no sender');
+      return;
+    }
     // Our own envelope coming back (this device's message in the archive,
     // or a copy reflected to us): it holds nothing for this device.
     if (e.outgoing && from == '$ownUser/${service.ownDevice}') return;
@@ -205,9 +248,11 @@ class E2eeMessenger {
     // sender's own id (origin id, else the stanza's id) per sender
     // account, and our server's archive id.
     final senderId = e.originId ?? id;
+    // A room's archive ids are its own, not our account's.
+    final scope = room == null ? '' : '$room\u0002';
     final keys = [
-      if (senderId != null) '${from.split('/').first}\u0000$senderId',
-      if (e.stanzaId case final archiveId?) '\u0001$archiveId',
+      if (senderId != null) '$scope${from.split('/').first}\u0000$senderId',
+      if (e.stanzaId case final archiveId?) '\u0001$scope$archiveId',
     ];
     if (keys.any(_seen.contains)) {
       // Remember the other key too, for a later copy that only has it.
@@ -216,7 +261,7 @@ class E2eeMessenger {
     }
     keys.forEach(_remember);
     // One at a time, in arrival order.
-    _chain = _chain.then((_) => _open(from, id, e.text ?? ''));
+    _chain = _chain.then((_) => _open(from, id, e.text ?? '', room));
   }
 
   void _remember(String key) {
@@ -227,7 +272,7 @@ class E2eeMessenger {
     }
   }
 
-  Future<void> _open(String from, String? id, String xml) async {
+  Future<void> _open(String from, String? id, String xml, String? room) async {
     if (_disposed) return;
     final bytes = _envelopeOf(xml);
     if (bytes == null) {
@@ -237,13 +282,16 @@ class E2eeMessenger {
           from: from,
           stanzaId: id,
           failure: E2eeFailure.failed,
+          room: room,
         ),
       );
     }
     try {
-      final message = await service.decrypt(bytes, from: from);
+      final message = await service.decrypt(bytes, from: from, room: room);
       if (_disposed) return;
-      _emit(E2eeReceived(from: from, stanzaId: id, message: message));
+      _emit(
+        E2eeReceived(from: from, stanzaId: id, message: message, room: room),
+      );
     } on E2eeException catch (e) {
       if (_disposed) return;
       // Only the kind and the device: never content or keys.
@@ -252,9 +300,16 @@ class E2eeMessenger {
         '${e.failure.name}${e.device == null ? '' : ' (${e.device})'}',
       );
       switch (e.failure) {
+        // An envelope not addressed to this device is dropped silently, in
+        // groups too: the sender didn't know this device yet (it joined or
+        // was added after they last fetched our device list), and a note
+        // in every group for every such message would be noise. The
+        // sender's next message, after its device list cache expires,
+        // includes us (docs/E2EE_ENVELOPE.md, section 8).
         case E2eeFailure.duplicate ||
             E2eeFailure.notForThisDevice ||
             E2eeFailure.wrongSender ||
+            E2eeFailure.wrongConversation ||
             E2eeFailure.notReady:
           return;
         case E2eeFailure.undecryptable ||
@@ -269,6 +324,7 @@ class E2eeMessenger {
               stanzaId: id,
               failure: e.failure,
               device: e.device,
+              room: room,
             ),
           );
       }
@@ -280,6 +336,7 @@ class E2eeMessenger {
           from: from,
           stanzaId: id,
           failure: E2eeFailure.failed,
+          room: room,
         ),
       );
     }
