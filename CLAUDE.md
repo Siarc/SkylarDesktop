@@ -47,7 +47,7 @@ Taking a newer upstream xmpp-rs (`tokio-xmpp` + `xmpp-parsers`) follows `rust/xm
   - the UI that shows connection state (Settings dev panel, sidebar).
 - **Fakes:** update the test fakes that implement those interfaces (`test/xmpp_controller_test.dart`, `test/xmpp_chat_repository_test.dart`).
 - **Verify against the dev server, not only unit tests:**
-  - `cargo test -p skylar-xmpp-core -- --ignored` in `rust/xmpp-rs` (with `SKYLAR_XMPP_HOST` set);
+  - `cargo test -p skylar-xmpp-core -- --ignored` in `rust/xmpp-rs` (with `SKYLAR_XMPP_HOST` and `SKYLAR_XMPP_PASSWORD` set);
   - `flutter test`;
   - `integration_test/dev_server_test.dart` and `integration_test/app_e2e_test.dart` on macOS.
 - **Other platforms:** check that the native build still works on Windows and Linux, since earlier xmpp-rs releases broke the Windows build.
