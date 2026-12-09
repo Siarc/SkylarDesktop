@@ -3,7 +3,7 @@
 //! Slow, so they run only when asked:
 //!
 //! ```bash
-//! SKYLAR_XMPP_HOST=192.168.60.184 SKYLAR_STRESS_TESTS=1 \
+//! SKYLAR_XMPP_HOST=<dev host> SKYLAR_XMPP_PASSWORD=<dev password> SKYLAR_STRESS_TESTS=1 \
 //!   cargo test -p skylar-xmpp-core live_stress -- --ignored --nocapture --test-threads=1
 //! ```
 //!

@@ -29,7 +29,8 @@ cd rust/xmpp-rs
 cargo test -p skylar-xmpp-core
 # Against the local dev server (comm-sdk docker ejabberd). The token test
 # needs a fresh token; never write one into a file:
-export SKYLAR_XMPP_HOST=<server ip> SKYLAR_TEST_OAUTH_USER=alice@localhost
+export SKYLAR_XMPP_HOST=<server ip> SKYLAR_XMPP_PASSWORD=<dev password>
+export SKYLAR_TEST_OAUTH_USER=alice@localhost
 export SKYLAR_TEST_OAUTH_TOKEN=$(docker exec commsdk-xmpp-1 \
     ejabberdctl oauth_issue_token alice@localhost 600 sasl_auth | cut -f1)
 cargo test -p skylar-xmpp-core -- --ignored

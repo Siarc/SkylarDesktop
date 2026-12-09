@@ -1095,7 +1095,7 @@ pub(crate) async fn run(
 #[cfg(test)]
 mod tests {
     //! Unit tests, plus live tests against the dev server (docker ejabberd):
-    //!   SKYLAR_XMPP_HOST=192.168.60.52 cargo test -p skylar-xmpp-core -- --ignored --nocapture
+    //!   SKYLAR_XMPP_HOST=<dev host> SKYLAR_XMPP_PASSWORD=<dev password> cargo test -p skylar-xmpp-core -- --ignored --nocapture
     use super::*;
 
     fn host() -> String {
@@ -1446,7 +1446,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn wrong_token_is_reported_as_auth_failed() {
-        let mut cfg = config("alice@localhost", "pass1234");
+        let mut cfg = config("alice@localhost", &crate::live_tests::dev_password());
         cfg.token = Some("not-a-real-token".into());
         let (_tx, mut events, _) = start(cfg);
         let failed = wait_for_in(&mut events, XmppEventKind::AuthFailed, Duration::from_secs(5)).await;
@@ -1481,7 +1481,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn credentials_rejected_on_a_later_reconnect_stop_the_session() {
-        let (tx, mut events, _) = start(config("alice@localhost", "pass1234"));
+        let (tx, mut events, _) = start(config("alice@localhost", &crate::live_tests::dev_password()));
         wait_for(&mut events, XmppEventKind::Online).await;
         tx.send(Command::SetSecret(SaslSecret::password_plain("revoked"))).unwrap();
         tx.send(Command::ReconnectNow { force: true }).unwrap();
@@ -1494,8 +1494,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn signs_in_pings_and_exchanges_a_message() {
-        let (alice, mut alice_events, _) = start(config("alice@localhost", "pass1234"));
-        let (bob, mut bob_events, _) = start(config("bob@localhost", "pass1234"));
+        let (alice, mut alice_events, _) = start(config("alice@localhost", &crate::live_tests::dev_password()));
+        let (bob, mut bob_events, _) = start(config("bob@localhost", &crate::live_tests::dev_password()));
 
         let online = wait_for(&mut alice_events, XmppEventKind::Online).await;
         println!("alice online as {:?}", online.jid);
@@ -1566,9 +1566,9 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn custom_payload_reaches_a_registered_namespace() {
-        let mut bob_cfg = config("bob@localhost", "pass1234");
+        let mut bob_cfg = config("bob@localhost", &crate::live_tests::dev_password());
         bob_cfg.payload_namespaces = vec!["urn:skylar:test:0".into()];
-        let (alice, mut alice_events, _) = start(config("alice@localhost", "pass1234"));
+        let (alice, mut alice_events, _) = start(config("alice@localhost", &crate::live_tests::dev_password()));
         let (bob, mut bob_events, _) = start(bob_cfg);
         wait_for(&mut alice_events, XmppEventKind::Online).await;
         wait_for(&mut bob_events, XmppEventKind::Online).await;
@@ -1607,9 +1607,9 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn answers_disco_info_and_unknown_requests() {
-        let mut bob_cfg = config("bob@localhost", "pass1234");
+        let mut bob_cfg = config("bob@localhost", &crate::live_tests::dev_password());
         bob_cfg.resource = Some(format!("disco-{}", std::process::id()));
-        let (alice, mut alice_events, _) = start(config("alice@localhost", "pass1234"));
+        let (alice, mut alice_events, _) = start(config("alice@localhost", &crate::live_tests::dev_password()));
         let (bob, mut bob_events, _) = start(bob_cfg);
         wait_for(&mut alice_events, XmppEventKind::Online).await;
         let bob_jid = wait_for(&mut bob_events, XmppEventKind::Online).await.jid.unwrap();
@@ -1644,7 +1644,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn iq_to_a_missing_entity_is_a_typed_error() {
-        let (tx, mut events, _) = start(config("alice@localhost", "pass1234"));
+        let (tx, mut events, _) = start(config("alice@localhost", &crate::live_tests::dev_password()));
         wait_for(&mut events, XmppEventKind::Online).await;
         let err = iq(&tx, Some("nobody@localhost/none"), IqKind::Get, "<ping xmlns='urn:xmpp:ping'/>")
             .await
@@ -1660,7 +1660,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn reconnect_now_resumes_the_stream() {
-        let (tx, mut events, _) = start(config("alice@localhost", "pass1234"));
+        let (tx, mut events, _) = start(config("alice@localhost", &crate::live_tests::dev_password()));
         let first = wait_for(&mut events, XmppEventKind::Online).await;
         assert!(!first.resumed);
 
@@ -1686,7 +1686,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local dev XMPP server"]
     async fn restored_outbox_is_sent_after_sign_in() {
-        let (bob, mut bob_events, _) = start(config("bob@localhost", "pass1234"));
+        let (bob, mut bob_events, _) = start(config("bob@localhost", &crate::live_tests::dev_password()));
         wait_for(&mut bob_events, XmppEventKind::Online).await;
 
         let id = format!("restored-{}", std::process::id());
@@ -1694,7 +1694,7 @@ mod tests {
         let m = outgoing_chat(id.clone(), Jid::new("bob@localhost").unwrap(), text.clone());
         let entry = OutboxEntry::new(id.clone(), &m, now_ms());
 
-        let (alice, mut alice_events, shared) = start(config("alice@localhost", "pass1234"));
+        let (alice, mut alice_events, shared) = start(config("alice@localhost", &crate::live_tests::dev_password()));
         alice.send(Command::RestoreOutbox(vec![entry])).unwrap();
         wait_for(&mut alice_events, XmppEventKind::Online).await;
         let acked = wait_for(&mut alice_events, XmppEventKind::Acked).await;
@@ -1721,7 +1721,7 @@ mod tests {
         let pin = crate::tls::tests_support::fetch_pin(&host(), port, "localhost").await;
         println!("dev server pin: {pin}");
 
-        let mut cfg = config("alice@localhost", "pass1234");
+        let mut cfg = config("alice@localhost", &crate::live_tests::dev_password());
         cfg.allow_plaintext = false;
         cfg.direct_tls = true;
         cfg.port = port;
@@ -1756,7 +1756,7 @@ mod tests {
     async fn starttls_with_pinned_key() {
         let tls_port: u16 = std::env::var("SKYLAR_XMPP_TLS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(5223);
         let pin = crate::tls::tests_support::fetch_pin(&host(), tls_port, "localhost").await;
-        let mut cfg = config("alice@localhost", "pass1234");
+        let mut cfg = config("alice@localhost", &crate::live_tests::dev_password());
         cfg.allow_plaintext = false;
         cfg.tls_pins = vec![pin];
         cfg.connect_timeout_secs = 4;

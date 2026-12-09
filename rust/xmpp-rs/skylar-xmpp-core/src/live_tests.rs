@@ -1,6 +1,6 @@
 //! Live tests of the phase 3c-3g features through the public API, against
 //! the dev server (docker ejabberd with alice and bob):
-//!   SKYLAR_XMPP_HOST=192.168.60.52 cargo test -p skylar-xmpp-core live_ -- --ignored --nocapture
+//!   SKYLAR_XMPP_HOST=<dev host> SKYLAR_XMPP_PASSWORD=<dev password> cargo test -p skylar-xmpp-core live_ -- --ignored --nocapture
 //! Each test cleans up what it changes on the server.
 
 use std::time::Duration;
@@ -16,10 +16,17 @@ pub(crate) fn host() -> String {
     std::env::var("SKYLAR_XMPP_HOST").unwrap_or_else(|_| "127.0.0.1".into())
 }
 
+/// The dev accounts' password, from `SKYLAR_XMPP_PASSWORD`. It is not kept
+/// in the code, so the repository holds no server credentials.
+pub(crate) fn dev_password() -> String {
+    std::env::var("SKYLAR_XMPP_PASSWORD")
+        .expect("set SKYLAR_XMPP_PASSWORD to the dev accounts' password to run the live tests")
+}
+
 pub(crate) fn config(jid: &str, resource: Option<String>) -> XmppConfig {
     XmppConfig {
         jid: jid.into(),
-        password: "pass1234".into(),
+        password: dev_password(),
         resource,
         host: host(),
         port: 5222,
