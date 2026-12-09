@@ -181,6 +181,19 @@ All in `skylar-xmpp-core` as router features, on `send_iq`-style requests with t
 
 All of the above are covered by unit tests with stanza fixtures and by ignored live tests against the dev ejabberd (`cargo test -p skylar-xmpp-core -- --ignored`).
 
+## 13. Group chats and bookmarks (implemented 2026-12-09)
+
+In `skylar-xmpp-core` (`src/muc.rs`, `src/bookmarks.rs`), without upstream changes:
+
+- **XEP-0045** join, leave and nick change are our own (not the `xmpp` crate's `Agent`): join presence with `<history maxstanzas="0"/>`, completion on our self-presence (status 110) or a presence error. Known rooms are **rejoined after a fresh session only**; after a resumed one we are still in them (behaviour change from the plan's "rejoin after a reconnect").
+- `muc#user` items are parsed by hand: xmpp-parsers' `Item.jid` requires a full JID, but ejabberd sends bare real JIDs in some items.
+- **`muc#admin` and `muc#owner`** (missing in xmpp-parsers 0.23, open MR !698) are built in the core: affiliation and role lists and changes, instant room, configuration form (we submit only the fields the server's form offers), destroy.
+- Group messages: `type="groupchat"` is chosen by the worker for every message addressed to a joined room, so all send calls (text, payload, correction, reaction, chat state) work for rooms. Receipts and markers are not sent in rooms. The room's stanza id (`by` = room) and the sender's nick and real JID are on the event; our own reflected messages are marked outgoing by origin id.
+- **MAM on the room** (`room_mam_query`, `room_catch_up`) reuses the 3d code with the room as the archive.
+- **XEP-0249** direct invitations and mediated (XEP-0045) invitations and declines; subject changes; config change status codes.
+- **XEP-0402 bookmarks** on PEP (`urn:xmpp:bookmarks:1`, publish options `pubsub#access_model=whitelist`, `max_items=max`), pushes via `+notify`, accepted only from our own account.
+- Live tests: `live_group_chat` and `live_bookmarks` (destroy the rooms they create). Not yet run against the dev ejabberd.
+
 ---
 
 ## Verdict

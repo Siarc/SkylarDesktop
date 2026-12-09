@@ -20,7 +20,9 @@
 //! and avatar hashes, blocking), multi-device and history (carbons, MAM
 //! with RSM paging, stanza and origin ids, client state indication),
 //! corrections, retractions, replies and reactions, HTTP upload slots,
-//! service discovery and entity capabilities. Group chats come later.
+//! service discovery and entity capabilities; group chats (XEP-0045 rooms
+//! with automatic rejoin, occupants, room archives, configuration,
+//! affiliations, mediated and direct invitations, XEP-0402 bookmarks).
 //! Encryption is not part of this crate: it lives in the Skylar encryption
 //! core, and XMPP only carries its payloads.
 //!
@@ -31,7 +33,7 @@
 //! `payload.rs` and `message.rs` the rest. One module per protocol area:
 //! `roster.rs`, `presence.rs`, `vcard.rs`, `blocking.rs`, `carbons.rs`,
 //! `mam.rs`, `edits.rs` (corrections, retractions, replies, reactions),
-//! `disco.rs` and `upload.rs`.
+//! `disco.rs`, `upload.rs`, `muc.rs` (group chats) and `bookmarks.rs`.
 //!
 //! ```no_run
 //! # async fn demo() -> anyhow::Result<()> {
@@ -58,6 +60,7 @@
 
 mod backoff;
 mod blocking;
+mod bookmarks;
 mod carbons;
 mod connection;
 mod disco;
@@ -70,6 +73,7 @@ mod iq;
 mod live_tests;
 mod mam;
 mod message;
+mod muc;
 mod outbox;
 mod payload;
 mod presence;
@@ -81,9 +85,11 @@ mod upload;
 mod vcard;
 mod worker;
 
+pub use bookmarks::Bookmark;
 pub use disco::{DiscoIdentity, DiscoInfo, DiscoItem};
 pub use iq::{IqError, IqKind, DEFAULT_IQ_TIMEOUT};
 pub use mam::{MamPage, MamQuery};
+pub use muc::{JoinedRoom, Occupant, RoomConfig, RoomMember};
 pub use outbox::OutboxEntry;
 pub use payload::{PayloadOptions, StoreHint, MAX_PAYLOAD_BYTES};
 pub use presence::{LastActivity, PresenceShow};
@@ -167,6 +173,13 @@ impl std::fmt::Debug for XmppConfig {
 /// (XEP-0359; the stanza id only when our own server assigned it), `to`,
 /// `timestamp_ms` (XEP-0203 delay: offline storage, archive, carbons),
 /// `carbon` and `outgoing` (XEP-0280 copies from our other devices).
+///
+/// Group messages (`Message`, `Payload`, `Correction`, `Retraction`,
+/// `Reaction`, `ChatState` from a room) set `groupchat`, `room` (the
+/// room's bare JID), `nick` (the sender's nick, also the resource of
+/// `jid`) and `real_jid` (the sender's bare JID, when known); `stanza_id`
+/// is then the room's archive id and `outgoing` marks our own message
+/// reflected by the room (matched by origin id) or found in its archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XmppEventKind {
     /// Connecting, or reconnecting after the link dropped. `text`, when set,
@@ -278,6 +291,54 @@ pub enum XmppEventKind {
     /// so the two copies do not keep replacing each other; `Closed`
     /// follows. Start a new session only when the user asks.
     Replaced,
+    /// We are in `room` (our self-presence arrived, XEP-0045 §7.2.3):
+    /// after `join_room`, `create_room`, or the automatic rejoin after a
+    /// fresh session. `nick` is our nick, `affiliation` and `role` ours,
+    /// `items` the status codes (`201`: the room was created by this join),
+    /// `text` the subject if already known. Catch up with
+    /// `XmppSession::room_catch_up` after a rejoin.
+    RoomJoined,
+    /// Joining `room` failed, or a nick change was refused (then we stay
+    /// in under the old nick). `nick` is the nick tried, `text` the error
+    /// condition (`conflict`: nick taken; `registration-required`:
+    /// members-only and we are not a member; `forbidden`: banned;
+    /// `item-not-found`, `not-allowed`, `service-unavailable`...),
+    /// `reason` the server's text.
+    RoomJoinFailed,
+    /// We are no longer in `room`. `text` says why: `left` (we left),
+    /// `kicked`, `banned`, `affiliation` (removed from a members-only room),
+    /// `members-only` (the room became members-only), `destroyed`,
+    /// `shutdown` or `error`. `reason` is the reason given, `to` who did
+    /// it (nick or JID, if the room says), `ref_jid` the alternative room
+    /// of a destroyed one. The room is not rejoined.
+    RoomLeft,
+    /// Someone in `room` came, changed or went. `jid` is their occupant JID
+    /// (`room/nick`), `nick`, `real_jid` their bare JID (rooms are
+    /// non-anonymous), `affiliation`, `role`, `show`, `available` whether
+    /// they are in the room, `items` status codes (`303`: nick change, with
+    /// the new nick in `text`; `307` kicked; `301` banned; `110` ourselves),
+    /// `reason` a kick or ban reason. Also sent for ourselves.
+    Occupant,
+    /// The subject of `room` is `text` (empty: none), set by `nick`.
+    RoomSubject,
+    /// An invitation to `room` from `jid` (bare). `namespace` says which
+    /// kind: `jabber:x:conference` (XEP-0249, direct) or
+    /// `http://jabber.org/protocol/muc#user` (XEP-0045, through the room).
+    /// `reason` is the inviter's message.
+    RoomInvite,
+    /// `jid` declined our invitation to `room`; `reason` says why.
+    RoomInviteDeclined,
+    /// `room` changed its configuration or logging; `items` holds the
+    /// status codes (`104`, `170`-`173`).
+    RoomConfigChanged,
+    /// The affiliation of `real_jid` in `room` changed to `affiliation`
+    /// (a member added or removed while not in the room).
+    RoomAffiliation,
+    /// A bookmark (XEP-0402) was added or changed on one of our devices:
+    /// `room`, `text` its name, `nick`, `autojoin`.
+    Bookmark,
+    /// The bookmark of `room` was removed (`room` empty: all of them).
+    BookmarkRemoved,
 }
 
 /// Flat event struct (rather than an enum with data) so every binding layer
@@ -324,6 +385,22 @@ pub struct XmppEvent {
     pub subscription: Option<String>,
     /// Roster: our subscription request to this contact is pending.
     pub pending: bool,
+    /// The room (bare JID) of a group event.
+    pub room: Option<String>,
+    /// A nick in a room: the sender of a group message, an occupant, ours.
+    pub nick: Option<String>,
+    /// The real bare JID behind a nick.
+    pub real_jid: Option<String>,
+    /// Room affiliation: `owner`, `admin`, `member`, `outcast`, `none`.
+    pub affiliation: Option<String>,
+    /// Room role: `moderator`, `participant`, `visitor`, `none`.
+    pub role: Option<String>,
+    /// A message sent to a room (type `groupchat`).
+    pub groupchat: bool,
+    /// The reason given for a kick, ban, invitation, decline or error.
+    pub reason: Option<String>,
+    /// Bookmark: join the room automatically.
+    pub autojoin: bool,
 }
 
 impl XmppEvent {
@@ -349,6 +426,14 @@ impl XmppEvent {
             priority: 0,
             subscription: None,
             pending: false,
+            room: None,
+            nick: None,
+            real_jid: None,
+            affiliation: None,
+            role: None,
+            groupchat: false,
+            reason: None,
+            autojoin: false,
         }
     }
 

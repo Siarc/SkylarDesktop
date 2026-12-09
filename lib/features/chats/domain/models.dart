@@ -51,6 +51,7 @@ class Message {
     this.deleted = false,
     this.reactions = const {},
     this.myReactions = const [],
+    this.senderName,
   });
 
   final String id;
@@ -87,6 +88,10 @@ class Message {
   /// Our own reactions (from this or another of our devices).
   final List<String> myReactions;
 
+  /// The sender's name in a group chat (their nickname in the room) when
+  /// [senderJid] alone doesn't say it.
+  final String? senderName;
+
   /// A plain text message (no file, not deleted, decrypted).
   bool get isText => attachment == null && !deleted && !undecryptable;
 
@@ -118,6 +123,7 @@ class Message {
     outgoing: outgoing,
     status: status,
     deleted: true,
+    senderName: senderName,
   );
 
   Message copyWith({
@@ -145,6 +151,7 @@ class Message {
     deleted: deleted,
     reactions: reactions ?? this.reactions,
     myReactions: myReactions ?? this.myReactions,
+    senderName: senderName,
   );
 }
 
@@ -242,12 +249,14 @@ class Chat {
     int? unreadCount,
     bool? typing,
     bool? safetyNumberChanged,
+    String? title,
+    int? memberCount,
   }) => Chat(
     id: id,
     kind: kind,
-    title: title,
+    title: title ?? this.title,
     peer: peer,
-    memberCount: memberCount,
+    memberCount: memberCount ?? this.memberCount,
     lastMessage: lastMessage ?? this.lastMessage,
     unreadCount: unreadCount ?? this.unreadCount,
     typing: typing ?? this.typing,
@@ -255,4 +264,102 @@ class Chat {
     encrypted: encrypted,
     safetyNumberChanged: safetyNumberChanged ?? this.safetyNumberChanged,
   );
+}
+
+/// A member's rank in a group chat (XEP-0045 affiliation).
+enum GroupRole {
+  /// Created the group: may change everything, including other admins.
+  owner,
+
+  /// May add and remove members and rename the group.
+  admin,
+
+  member;
+
+  bool get canManage => this != member;
+
+  static GroupRole? fromAffiliation(String? affiliation) =>
+      switch (affiliation) {
+        'owner' => owner,
+        'admin' => admin,
+        'member' => member,
+        _ => null,
+      };
+}
+
+/// One member of a group chat.
+class GroupMember {
+  const GroupMember({
+    required this.jid,
+    required this.name,
+    required this.role,
+    this.online = false,
+    this.isSelf = false,
+  });
+
+  /// Their bare JID (Skylar groups show real JIDs to members).
+  final String jid;
+  final String name;
+  final GroupRole role;
+
+  /// In the room right now.
+  final bool online;
+
+  /// This is us.
+  final bool isSelf;
+}
+
+/// A group chat's details, for the member panel and its menu.
+class GroupDetails {
+  const GroupDetails({
+    required this.id,
+    required this.name,
+    required this.members,
+    this.myRole,
+    this.joined = false,
+    this.removed = false,
+  });
+
+  /// The room's bare JID (also the chat id).
+  final String id;
+  final String name;
+
+  /// Everyone with a membership, us included, owners first.
+  final List<GroupMember> members;
+
+  /// Our own rank; null once we are no longer a member.
+  final GroupRole? myRole;
+
+  /// We are in the room now (messages can be sent).
+  final bool joined;
+
+  /// We were removed, or the group was deleted: the chat stays readable.
+  final bool removed;
+
+  bool get canManage => !removed && (myRole?.canManage ?? false);
+}
+
+/// An invitation to a group chat from someone who isn't a contact,
+/// waiting for the user to accept or decline it (contacts' invitations are
+/// accepted on their own).
+class GroupInvite {
+  const GroupInvite({required this.room, required this.from, this.reason});
+
+  final String room;
+
+  /// Who invited us (bare JID).
+  final String from;
+
+  /// Their note, when they wrote one.
+  final String? reason;
+}
+
+/// A group action that failed; [message] is shown to the user.
+class GroupException implements Exception {
+  const GroupException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

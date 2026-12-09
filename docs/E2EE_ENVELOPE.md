@@ -26,8 +26,8 @@ How one chat message reaches every device of the peer and the sender's own other
 ```
 
 - `<skylar-enc>` holds the Envelope blob (section 3) as standard base64 with padding, no line breaks. Exactly one per message. Dart: `EnvelopeXml.toXml` / `EnvelopeXml.fromText`.
-- `to` is the peer's bare JID (or the room's, later), never a full JID: the server delivers it to every online device of the peer and stores it for offline ones.
-- `type="chat"` for 1:1. Group messages will use `type="groupchat"` to the room.
+- `to` is the peer's bare JID (or the room's, section 8b), never a full JID: the server delivers it to every online device of the peer and stores it for offline ones.
+- `type="chat"` for 1:1. Group messages use `type="groupchat"` to the room (section 8b).
 - `<encryption>` (XEP-0380) tells other clients what this is; `<store>` (XEP-0334) and the fallback `<body>` make the server archive (MAM) and forward it like any chat message. The body is a fixed string and says nothing about the content.
 - Receipts, read markers, typing, corrections, retractions, replies, reactions and call signals travel **inside** the envelope (section 5), never as the plaintext XEP-0184, XEP-0333 or XEP-0085 elements (receipts would otherwise leak which message was read).
 - The sender's own other devices receive the same stanza as a sent carbon (XEP-0280, step 13) or from MAM. Until carbons are on, they hold their entry but never see the stanza; the only copies they get today are of messages sent to the own bare JID (notes to self), which show as outgoing.
@@ -164,6 +164,7 @@ The content itself counts once. ejabberd's `max_stanza_size` must allow the larg
 | `safetyNumberChanged` | `safetyNumberChanged` | Warn; `trustNewIdentity` after the user accepts |
 | — | `noRecipients` | The peer has no device in the key directory |
 | — | `wrongSender` | Stanza `from` ≠ envelope sender: drop |
+| — | `wrongConversation` | Conversation ≠ the chat it arrived in (section 8b): drop |
 | `invalidInput` | `badContent` | Content too large or not valid JSON |
 | `badBundle`, `expired`, `wrongIdentity` while starting a session | device listed in `EncryptedMessage.unavailable` | Retry later |
 | `cannotSend`, `malformed`, `internal` | `failed` | Log the kind (never content or keys) |
@@ -177,13 +178,27 @@ The content itself counts once. ejabberd's `max_stanza_size` must allow the larg
 
 Sealed sender (planned) would hide the sender from the server.
 
+## 8b. Group chats
+
+A group is a members-only, non-anonymous XEP-0045 room. A group message is one `groupchat` stanza to the room's bare JID, carrying one envelope:
+
+- **Recipients (fan-out):** every device of every member, by real bare JID, plus the sender's own other devices. Members are the room's affiliation list (owners, admins, members, kept current by occupant and affiliation events) plus anyone in the room. The same 1:1 sessions are used as in direct chats. Devices whose key changed or that can't be reached are left out and reported (logged), as are members whose device list can't be fetched; the message still goes to the rest. Sending fails (`noRecipients`) only when no other member has a device that can receive. `E2eeService.encryptForGroup`, `E2eeMessenger.sendToRoom`.
+- **Binding:** the envelope's conversation is the room's bare JID, part of the header AD, so the per-device key payloads can't be moved to another chat. A receiver checks it before opening (unauthenticated header) and again after (authenticated): a group stanza must name its room, and a direct stanza from another account must name our own account. Anything else is `wrongConversation` and dropped silently, so a direct envelope can't be replayed into a group, nor a group's into a direct chat or another group.
+- **Sender:** the room reports the sender's real JID (non-anonymous rooms); the receiver passes it as `from`, so the envelope's sender account must match it (`wrongSender` otherwise). A group message without a real JID is dropped.
+- **Not addressed to this device: skipped silently** (decided). This happens when a device was added or joined after the sender last fetched our device list, and for history from before we joined. A note for every such message in every group would be noise; the sender's next message, once its device list cache (5 minutes) expires, includes the new device. Messages that are addressed to this device but fail to open still show "couldn't decrypt".
+- **Own reflections:** the room sends every message back to its sender. The sending device remembers its stanza ids and drops its own copies before decrypting; our other devices open them (they are recipients) and show them as ours.
+- **Content:** the same types as 1:1 (section 5). No `receipt` or `displayed` in groups (no per-member delivery or read state); `typing` is sent like in 1:1. Corrections and retractions are accepted only for the sender's own messages. Delivery hints are the same as in the table in section 2.
+- **Size:** each message costs about 200 bytes per recipient device in steady state and about 5.8 KB per device with a new session, so a first message in a large new group may pass the stanza limit (section 10).
+- **Developer sign-in:** plain `groupchat` messages, labelled "Not encrypted".
+
 ## 9. Code map
 
 | Layer | Where | Entry points |
 |---|---|---|
 | Core | `rust/skylar_core/src/v2/envelope.rs` | `seal`, `open`, `Envelope`, `SessionRecord` |
 | Bridge | `rust/skylar_bridge/src/api/e2ee.rs` | `start_session`, `encrypt_envelope`, `envelope_info`, `decrypt_envelope`, `verify_peer_bundle`, `session_record_info` |
-| App | `lib/features/e2ee/application/e2ee_service.dart` | `E2eeService.encryptForUser`, `decrypt`, `trustNewIdentity`, `resetSession`, `updateDeviceKeys` |
+| App | `lib/features/e2ee/application/e2ee_service.dart` | `E2eeService.encryptForUser`, `encryptForGroup`, `decrypt` (with `room`), `trustNewIdentity`, `resetSession`, `updateDeviceKeys` |
+| App | `lib/features/e2ee/application/e2ee_messenger.dart` | `E2eeMessenger.send`, `sendToRoom`, `incoming` |
 | App | `lib/features/e2ee/data/peer_key_source.dart` | `PeerKeySource` (implemented by the keydir client) |
 | Attachments | `rust/skylar_core/src/v2/attachment.rs`, `lib/features/attachments/` | see [E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md) |
 | App | `lib/features/e2ee/data/e2ee_store.dart` | `E2eeStore.forBuild()`: a file in debug builds, memory in release until phase 4 |
@@ -197,3 +212,4 @@ Sealed sender (planned) would hide the sender from the server.
 - **Storage:** release builds keep sessions in memory only until the OS key store (phase 4); the "start a new session" marks are kept in memory only.
 - **Device list authenticity:** the key directory's device list is trusted for which devices exist (not for their keys). Phase 5's phone-signed device list closes that.
 - **Safety numbers:** display and QR verification are not built yet; pins are trust-on-first-use.
+- **Groups:** a member's changed safety number only leaves their device out (logged, no banner yet); room archive messages without the sender's real JID are dropped; new members can't read history from before they joined (by design of per-device fan-out).

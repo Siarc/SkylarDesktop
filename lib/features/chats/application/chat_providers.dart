@@ -36,6 +36,16 @@ final _e2eeForAccountProvider = Provider.family<E2eeMessenger?, String>((
   return messenger != null && messenger.ownUser == account ? messenger : null;
 });
 
+/// Details of group chat [chatId]; null for a direct chat.
+final groupDetailsProvider = StreamProvider.family<GroupDetails?, String>(
+  (ref, chatId) => ref.watch(chatRepositoryProvider).watchGroup(chatId),
+);
+
+/// Invitations to group chats waiting for the user's answer.
+final groupInvitesProvider = StreamProvider<List<GroupInvite>>(
+  (ref) => ref.watch(chatRepositoryProvider).watchGroupInvites(),
+);
+
 /// Real chats over XMPP once signed in, sample chats otherwise. Phone
 /// sign-in: end-to-end encrypted. The developer password sign-in (debug
 /// builds): plain text, labelled as such.
@@ -50,12 +60,19 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
           transport: ref.read(xmppControllerProvider.notifier),
           selfJid: account,
           e2ee: e2ee,
+          groups: ref.read(xmppControllerProvider.notifier),
           // Phone sign-in: chats come from conversations and contacts. The
           // developer sign-in keeps the fixed dev contacts.
           contacts: e2ee == null ? DevConfig.devContacts : const [],
           isBlocked: (jid) =>
               ref.mounted &&
               ref.read(contactsControllerProvider).isBlocked(jid),
+          // The developer sign-in has no roster of its own: its fixed dev
+          // contacts count as contacts.
+          isContact: (jid) =>
+              ref.mounted &&
+              (ref.read(contactsControllerProvider).roster.containsKey(jid) ||
+                  (e2ee == null && DevConfig.devContacts.contains(jid))),
           attachments: e2ee == null
               ? null
               : ref.watch(attachmentServiceProvider),

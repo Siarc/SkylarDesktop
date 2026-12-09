@@ -27,6 +27,7 @@ class MockChatRepository implements ChatRepository {
 
   final Map<String, Chat> _chats = {};
   final Map<String, List<Message>> _messages = {};
+  final Map<String, GroupDetails> _groups = {};
   final _changes = StreamController<void>.broadcast();
   final List<Timer> _timers = [];
   int _nextId = 0;
@@ -203,6 +204,128 @@ class MockChatRepository implements ChatRepository {
     _notify();
     return id;
   }
+
+  // --- groups (in memory) ---------------------------------------------------
+
+  static GroupMember _member(String jid, GroupRole role) => GroupMember(
+    jid: jid,
+    name: jid.split('@').first,
+    role: role,
+    isSelf: jid == selfJid,
+  );
+
+  @override
+  Stream<GroupDetails?> watchGroup(String chatId) =>
+      _watch(() => _groups[chatId]);
+
+  @override
+  Stream<List<GroupInvite>> watchGroupInvites() =>
+      _watch(() => const <GroupInvite>[]);
+
+  @override
+  Future<String> createGroup(String name, List<String> members) async {
+    final id = 'g${_nextId++}';
+    _groups[id] = GroupDetails(
+      id: id,
+      name: name,
+      members: [
+        _member(selfJid, GroupRole.owner),
+        for (final m in members) _member(m, GroupRole.member),
+      ],
+      myRole: GroupRole.owner,
+      joined: true,
+    );
+    _chats[id] = Chat(
+      id: id,
+      kind: ChatKind.group,
+      title: name,
+      memberCount: members.length + 1,
+    );
+    _notify();
+    return id;
+  }
+
+  void _setGroup(String chatId, GroupDetails g) {
+    _groups[chatId] = g;
+    final chat = _chats[chatId];
+    if (chat != null) {
+      _chats[chatId] = chat.copyWith(
+        title: g.name,
+        memberCount: g.members.length,
+      );
+    }
+    _notify();
+  }
+
+  @override
+  Future<void> addGroupMembers(String chatId, List<String> jids) async {
+    final g = _groups[chatId];
+    if (g == null) return;
+    final known = {for (final m in g.members) m.jid};
+    _setGroup(
+      chatId,
+      GroupDetails(
+        id: g.id,
+        name: g.name,
+        members: [
+          ...g.members,
+          for (final j in jids)
+            if (!known.contains(j)) _member(j, GroupRole.member),
+        ],
+        myRole: g.myRole,
+        joined: g.joined,
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeGroupMember(String chatId, String jid) async {
+    final g = _groups[chatId];
+    if (g == null) return;
+    _setGroup(
+      chatId,
+      GroupDetails(
+        id: g.id,
+        name: g.name,
+        members: [
+          for (final m in g.members)
+            if (m.jid != jid) m,
+        ],
+        myRole: g.myRole,
+        joined: g.joined,
+      ),
+    );
+  }
+
+  @override
+  Future<void> leaveGroup(String chatId) async {
+    _groups.remove(chatId);
+    _chats.remove(chatId);
+    _messages.remove(chatId);
+    _notify();
+  }
+
+  @override
+  Future<void> renameGroup(String chatId, String name) async {
+    final g = _groups[chatId];
+    if (g == null) return;
+    _setGroup(
+      chatId,
+      GroupDetails(
+        id: g.id,
+        name: name,
+        members: g.members,
+        myRole: g.myRole,
+        joined: g.joined,
+      ),
+    );
+  }
+
+  @override
+  Future<void> acceptGroupInvite(String room) async {}
+
+  @override
+  Future<void> declineGroupInvite(String room) async {}
 
   @override
   void dispose() {

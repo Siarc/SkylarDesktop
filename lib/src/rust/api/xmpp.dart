@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<XmppSession>>
 abstract class XmppSession implements RustOpaqueInterface {
@@ -18,16 +18,36 @@ abstract class XmppSession implements RustOpaqueInterface {
 
   Future<List<String>> blocklist();
 
+  Future<List<Bookmark>> bookmarks();
+
   /// Every archived message after `after_id` (the last stored
   /// `stanza_id`), up to `limit` (0: 1,000); without `after_id`, the
   /// newest `limit`. `complete` is false when the limit cut it short.
   Future<MamPage> catchUp({String? afterId, required int limit});
 
+  Future<void> changeRoomNick({required String room, required String nick});
+
   /// Sends unavailable presence, closes the stream and ends the session.
   void close();
 
+  /// Creates and joins `room`, then applies `config` (empty: an instant
+  /// room). Fails with `conflict` if the room exists.
+  Future<JoinedRoom> createRoom({
+    required String room,
+    required String nick,
+    required RoomConfig config,
+  });
+
+  Future<void> declineRoomInvite({
+    required String room,
+    required String inviter,
+    String? reason,
+  });
+
   /// Refuses a `SubscriptionRequest`, or stops `jid` seeing our presence.
   void denySubscription({required String jid});
+
+  Future<void> destroyRoom({required String room, String? reason});
 
   /// What `jid` (our server with null) is and supports.
   Future<DiscoInfo> discoInfo({String? jid, String? node});
@@ -41,11 +61,35 @@ abstract class XmppSession implements RustOpaqueInterface {
   /// The vCard of `jid` (bare), or ours with null.
   Future<VCard> getVcard({String? jid});
 
+  /// Invites `jid` through the room (XEP-0045).
+  Future<String> inviteToRoom({
+    required String room,
+    required String jid,
+    String? reason,
+  });
+
+  /// Joins `room` as `nick` and waits for the room to confirm. No history
+  /// on join (use `room_catch_up`); rejoined automatically after a fresh
+  /// session until left.
+  Future<JoinedRoom> joinRoom({
+    required String room,
+    required String nick,
+    String? password,
+  });
+
+  List<JoinedRoom> joinedRooms();
+
   /// XEP-0012 last activity of `jid`.
   Future<LastActivity> lastActivity({required String jid});
 
+  /// Leaves `room`; it is not rejoined. `RoomLeft` follows.
+  Future<void> leaveRoom({required String room});
+
   /// One page of our message archive.
   Future<MamPage> mamQuery({required MamQuery query});
+
+  /// The server's group chat service (e.g. `conference.example.com`).
+  Future<String?> mucService();
 
   factory XmppSession({required XmppConfig config}) =>
       RustLib.instance.api.crateApiXmppXmppSessionNew(config: config);
@@ -63,6 +107,8 @@ abstract class XmppSession implements RustOpaqueInterface {
   /// Delivers payloads in `ns` as `Payload` events from now on.
   void registerPayloadNamespace({required String ns});
 
+  Future<void> removeBookmark({required String room});
+
   /// Removes `jid` from the roster, cancelling both subscriptions.
   Future<void> removeRosterItem({required String jid});
 
@@ -77,6 +123,28 @@ abstract class XmppSession implements RustOpaqueInterface {
   /// Hands back unacked messages from a previous run (before `events()`,
   /// or later).
   void restoreOutbox({required List<OutboxEntry> entries});
+
+  Future<List<RoomMember>> roomAffiliations({
+    required String room,
+    required String affiliation,
+  });
+
+  /// Catch-up of `room` after `after_id`, like `catch_up`.
+  Future<MamPage> roomCatchUp({
+    required String room,
+    String? afterId,
+    required int limit,
+  });
+
+  Future<RoomConfig> roomConfig({required String room});
+
+  /// One page of `room`'s archive.
+  Future<MamPage> roomMamQuery({required String room, required MamQuery query});
+
+  /// Owners, admins and members of `room`.
+  Future<List<RoomMember>> roomMembers({required String room});
+
+  List<Occupant> roomOccupants({required String room});
 
   /// The roster as last fetched (after `RosterLoaded`) and updated by
   /// pushes.
@@ -97,6 +165,13 @@ abstract class XmppSession implements RustOpaqueInterface {
     required String to,
     required String replaces,
     required String body,
+  });
+
+  /// Invites `to` directly (XEP-0249), stored if offline.
+  Future<String> sendDirectInvite({
+    required String to,
+    required String room,
+    String? reason,
   });
 
   /// Read marker (XEP-0333): tells `to` that message `id` and everything
@@ -147,6 +222,8 @@ abstract class XmppSession implements RustOpaqueInterface {
   /// XEP-0424: retracts our message `target`.
   String sendRetraction({required String to, required String target});
 
+  Future<void> setBookmark({required Bookmark bookmark});
+
   /// XEP-0352: whether the app is in use (false when backgrounded or the
   /// window is hidden).
   void setClientActive({required bool active});
@@ -156,6 +233,30 @@ abstract class XmppSession implements RustOpaqueInterface {
     required PresenceShow show_,
     String? status,
     required int priority,
+  });
+
+  Future<void> setRoomAffiliation({
+    required String room,
+    required String jid,
+    required String affiliation,
+    String? reason,
+  });
+
+  Future<void> setRoomConfig({
+    required String room,
+    required RoomConfig config,
+  });
+
+  Future<void> setRoomRole({
+    required String room,
+    required String nick,
+    required String role,
+    String? reason,
+  });
+
+  Future<String> setRoomSubject({
+    required String room,
+    required String subject,
   });
 
   /// Adds `jid` to the roster or updates its name and groups.
@@ -181,6 +282,43 @@ abstract class XmppSession implements RustOpaqueInterface {
 
   /// The server's HTTP upload service, or null.
   Future<UploadService?> uploadService();
+}
+
+/// A bookmarked room (XEP-0402).
+class Bookmark {
+  /// The room's bare JID.
+  final String jid;
+  final String? name;
+  final String? nick;
+  final bool autojoin;
+  final String? password;
+
+  const Bookmark({
+    required this.jid,
+    this.name,
+    this.nick,
+    required this.autojoin,
+    this.password,
+  });
+
+  @override
+  int get hashCode =>
+      jid.hashCode ^
+      name.hashCode ^
+      nick.hashCode ^
+      autojoin.hashCode ^
+      password.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Bookmark &&
+          runtimeType == other.runtimeType &&
+          jid == other.jid &&
+          name == other.name &&
+          nick == other.nick &&
+          autojoin == other.autojoin &&
+          password == other.password;
 }
 
 /// One disco#info identity, e.g. `server`/`im` or `store`/`file`.
@@ -255,6 +393,61 @@ class DiscoItem {
 
 /// `get` reads, `set` changes.
 enum IqKind { get_, set_ }
+
+/// A room we are in or joining.
+class JoinedRoom {
+  /// The room's bare JID.
+  final String room;
+
+  /// Our nick.
+  final String nick;
+
+  /// Our affiliation: `owner`, `admin`, `member`, `none`.
+  final String affiliation;
+
+  /// Our role: `moderator`, `participant`, `visitor`.
+  final String role;
+
+  /// The join created the room.
+  final bool created;
+  final String? subject;
+
+  /// The join completed (false while joining or rejoining).
+  final bool joined;
+
+  const JoinedRoom({
+    required this.room,
+    required this.nick,
+    required this.affiliation,
+    required this.role,
+    required this.created,
+    this.subject,
+    required this.joined,
+  });
+
+  @override
+  int get hashCode =>
+      room.hashCode ^
+      nick.hashCode ^
+      affiliation.hashCode ^
+      role.hashCode ^
+      created.hashCode ^
+      subject.hashCode ^
+      joined.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JoinedRoom &&
+          runtimeType == other.runtimeType &&
+          room == other.room &&
+          nick == other.nick &&
+          affiliation == other.affiliation &&
+          role == other.role &&
+          created == other.created &&
+          subject == other.subject &&
+          joined == other.joined;
+}
 
 /// XEP-0012 answer: seconds since the contact went offline (bare JID) or
 /// the device's idle time (full JID), with the last status message.
@@ -376,6 +569,50 @@ class MamQuery {
           max == other.max;
 }
 
+/// Someone in a room.
+class Occupant {
+  final String nick;
+
+  /// `room/nick`.
+  final String jid;
+
+  /// Their real bare JID.
+  final String? realJid;
+  final String affiliation;
+  final String role;
+  final String? show_;
+
+  const Occupant({
+    required this.nick,
+    required this.jid,
+    this.realJid,
+    required this.affiliation,
+    required this.role,
+    this.show_,
+  });
+
+  @override
+  int get hashCode =>
+      nick.hashCode ^
+      jid.hashCode ^
+      realJid.hashCode ^
+      affiliation.hashCode ^
+      role.hashCode ^
+      show_.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Occupant &&
+          runtimeType == other.runtimeType &&
+          nick == other.nick &&
+          jid == other.jid &&
+          realJid == other.realJid &&
+          affiliation == other.affiliation &&
+          role == other.role &&
+          show_ == other.show_;
+}
+
 /// One unacknowledged outgoing message, to persist across restarts.
 class OutboxEntry {
   final String id;
@@ -473,6 +710,103 @@ enum PresenceShow {
 
   /// Offline for contacts while still signed in.
   unavailable,
+}
+
+/// Room settings. `None` leaves a setting unchanged when writing and means
+/// "not offered" when reading.
+class RoomConfig {
+  final String? name;
+  final String? description;
+  final bool? persistent;
+  final bool? membersOnly;
+
+  /// Everyone sees real JIDs.
+  final bool? nonAnonymous;
+
+  /// The room keeps an archive (MAM).
+  final bool? archiving;
+  final bool? allowInvites;
+
+  /// Listed in the room directory.
+  final bool? public;
+  final bool? changeSubject;
+
+  /// `Some("")` removes the password.
+  final String? password;
+
+  const RoomConfig({
+    this.name,
+    this.description,
+    this.persistent,
+    this.membersOnly,
+    this.nonAnonymous,
+    this.archiving,
+    this.allowInvites,
+    this.public,
+    this.changeSubject,
+    this.password,
+  });
+
+  static Future<RoomConfig> default_() =>
+      RustLib.instance.api.crateApiXmppRoomConfigDefault();
+
+  /// The settings Skylar groups use: persistent, members-only,
+  /// non-anonymous, archived, unlisted, invites and subject by owners.
+  static RoomConfig skylarGroup({String? name}) =>
+      RustLib.instance.api.crateApiXmppRoomConfigSkylarGroup(name: name);
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      description.hashCode ^
+      persistent.hashCode ^
+      membersOnly.hashCode ^
+      nonAnonymous.hashCode ^
+      archiving.hashCode ^
+      allowInvites.hashCode ^
+      public.hashCode ^
+      changeSubject.hashCode ^
+      password.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoomConfig &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          description == other.description &&
+          persistent == other.persistent &&
+          membersOnly == other.membersOnly &&
+          nonAnonymous == other.nonAnonymous &&
+          archiving == other.archiving &&
+          allowInvites == other.allowInvites &&
+          public == other.public &&
+          changeSubject == other.changeSubject &&
+          password == other.password;
+}
+
+/// An entry of a room's affiliation list.
+class RoomMember {
+  /// Bare JID.
+  final String jid;
+
+  /// `owner`, `admin`, `member` or `outcast`.
+  final String affiliation;
+  final String? nick;
+
+  const RoomMember({required this.jid, required this.affiliation, this.nick});
+
+  @override
+  int get hashCode => jid.hashCode ^ affiliation.hashCode ^ nick.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoomMember &&
+          runtimeType == other.runtimeType &&
+          jid == other.jid &&
+          affiliation == other.affiliation &&
+          nick == other.nick;
 }
 
 /// One roster contact (RFC 6121).
@@ -786,6 +1120,32 @@ class XmppEvent {
   /// Roster: our subscription request to this contact is pending.
   final bool pending;
 
+  /// The room (bare JID) of a group event.
+  final String? room;
+
+  /// A nick in a room: a group message's sender, an occupant, ours.
+  final String? nick;
+
+  /// The real bare JID behind a nick.
+  final String? realJid;
+
+  /// Room affiliation: `owner`, `admin`, `member`, `outcast`, `none`.
+  final String? affiliation;
+
+  /// Room role: `moderator`, `participant`, `visitor`, `none`.
+  final String? role;
+
+  /// A group message (type `groupchat`): `room`, `nick` and `real_jid`
+  /// are set, `stanza_id` is the room's archive id, `outgoing` marks
+  /// our own reflected message.
+  final bool groupchat;
+
+  /// The reason given for a kick, ban, invitation, decline or error.
+  final String? reason;
+
+  /// Bookmark: join the room automatically.
+  final bool autojoin;
+
   const XmppEvent({
     required this.kind,
     this.jid,
@@ -807,6 +1167,14 @@ class XmppEvent {
     this.priority = 0,
     this.subscription,
     this.pending = false,
+    this.room,
+    this.nick,
+    this.realJid,
+    this.affiliation,
+    this.role,
+    this.groupchat = false,
+    this.reason,
+    this.autojoin = false,
   });
 
   @override
@@ -830,7 +1198,15 @@ class XmppEvent {
       show_.hashCode ^
       priority.hashCode ^
       subscription.hashCode ^
-      pending.hashCode;
+      pending.hashCode ^
+      room.hashCode ^
+      nick.hashCode ^
+      realJid.hashCode ^
+      affiliation.hashCode ^
+      role.hashCode ^
+      groupchat.hashCode ^
+      reason.hashCode ^
+      autojoin.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -856,7 +1232,15 @@ class XmppEvent {
           show_ == other.show_ &&
           priority == other.priority &&
           subscription == other.subscription &&
-          pending == other.pending;
+          pending == other.pending &&
+          room == other.room &&
+          nick == other.nick &&
+          realJid == other.realJid &&
+          affiliation == other.affiliation &&
+          role == other.role &&
+          groupchat == other.groupchat &&
+          reason == other.reason &&
+          autojoin == other.autojoin;
 }
 
 enum XmppEventKind {
@@ -976,4 +1360,52 @@ enum XmppEventKind {
   /// the server's reason, if any. The session stops instead of taking the
   /// resource back; `Closed` follows.
   replaced,
+
+  /// We are in `room` (self-presence): after `join_room`, `create_room`
+  /// or the automatic rejoin after a fresh session. `nick`,
+  /// `affiliation`, `role` are ours; `items` the status codes (`201`:
+  /// created by this join); `text` the subject if known. Catch up with
+  /// `room_catch_up` after a rejoin.
+  roomJoined,
+
+  /// Joining `room` (or a nick change) failed: `text` is the condition
+  /// (`conflict`, `registration-required`, `forbidden`...), `nick` the
+  /// nick tried, `reason` the server's text.
+  roomJoinFailed,
+
+  /// We are no longer in `room`: `text` is `left`, `kicked`, `banned`,
+  /// `affiliation`, `members-only`, `destroyed`, `shutdown` or `error`;
+  /// `reason` the reason, `to` the actor, `ref_jid` a destroyed room's
+  /// replacement.
+  roomLeft,
+
+  /// Someone in `room` came, changed or went: `jid` (`room/nick`),
+  /// `nick`, `real_jid`, `affiliation`, `role`, `show`, `available`,
+  /// `items` status codes (`303` nick change with the new nick in
+  /// `text`), `reason`.
+  occupant,
+
+  /// The subject of `room` is `text`, set by `nick`.
+  roomSubject,
+
+  /// An invitation to `room` from `jid`; `namespace` is
+  /// `jabber:x:conference` (direct) or `http://jabber.org/protocol/muc#user`
+  /// (through the room); `reason` the inviter's message.
+  roomInvite,
+
+  /// `jid` declined our invitation to `room`.
+  roomInviteDeclined,
+
+  /// `room` changed its configuration; `items` the status codes.
+  roomConfigChanged,
+
+  /// The affiliation of `real_jid` in `room` is now `affiliation`.
+  roomAffiliation,
+
+  /// A bookmark was added or changed: `room`, `text` (name), `nick`,
+  /// `autojoin`.
+  bookmark,
+
+  /// The bookmark of `room` was removed (no `room`: all of them).
+  bookmarkRemoved,
 }

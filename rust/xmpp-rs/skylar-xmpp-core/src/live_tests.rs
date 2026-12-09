@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use crate::{
-    IqKind, MamQuery, PayloadOptions, PresenceShow, StoreHint, VCard, XmppConfig, XmppEvent, XmppEventKind,
+    Bookmark, IqKind, JoinedRoom, MamQuery, PayloadOptions, RoomConfig, PresenceShow, StoreHint, VCard, XmppConfig, XmppEvent, XmppEventKind,
     XmppSession,
 };
 
@@ -503,4 +503,286 @@ async fn live_message_features() {
     alice.session.send_retraction("bob@localhost", &original).unwrap();
     let y = wait(&mut bob.events, |e| e.kind == XmppEventKind::Retraction).await;
     assert_eq!(y.ref_id.as_deref(), Some(original.as_str()));
+}
+
+/// Destroys a test room when dropped, so a failing test leaves nothing
+/// behind on the shared server.
+struct RoomGuard {
+    owner: XmppConfig,
+    room: String,
+    destroyed: bool,
+}
+
+impl Drop for RoomGuard {
+    fn drop(&mut self) {
+        if self.destroyed {
+            return;
+        }
+        let (owner, room) = (self.owner.clone(), self.room.clone());
+        // A fresh runtime: the test's own may be shutting down.
+        let _ = std::thread::spawn(move || {
+            tokio::runtime::Runtime::new().unwrap().block_on(async move {
+                let mut cfg = owner;
+                cfg.resource = Some(format!("cleanup-{}", tag()));
+                let c = connect(cfg).await;
+                let _ = c.session.join_room(&room, "cleanup", None).await;
+                let _ = c.session.destroy_room(&room, Some("test cleanup")).await;
+            })
+        })
+        .join();
+    }
+}
+
+fn condition(r: &Result<JoinedRoom, crate::IqError>) -> Option<&str> {
+    match r {
+        Err(crate::IqError::Stanza { condition, .. }) => Some(condition.as_str()),
+        _ => None,
+    }
+}
+
+/// A full group chat between alice (owner) and bob (member) in a fresh
+/// Skylar-style room (persistent, members-only, non-anonymous, archived),
+/// destroyed at the end.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_group_chat() {
+    let t = tag();
+    let mut alice_cfg = config("alice@localhost", Some(format!("muc-{t}")));
+    alice_cfg.payload_namespaces = vec!["urn:skylar:test:group".into()];
+    let mut alice = connect(alice_cfg.clone()).await;
+    let mut bob = connect(config("bob@localhost", Some(format!("muc-{t}")))).await;
+
+    let service = alice.session.muc_service().await.unwrap().expect("a MUC service");
+    println!("MUC service: {service}");
+    let room = format!("skylar-test-{t}@{service}");
+    let mut guard = RoomGuard {
+        owner: alice_cfg.clone(),
+        room: room.clone(),
+        destroyed: false,
+    };
+
+    let joined = alice
+        .session
+        .create_room(&room, "alice", RoomConfig::skylar_group(Some(format!("Test {t}"))))
+        .await
+        .unwrap();
+    assert!(joined.created && joined.joined);
+    assert_eq!(joined.affiliation, "owner");
+    wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::RoomJoined && e.room.as_deref() == Some(room.as_str())
+    })
+    .await;
+    let config = alice.session.room_config(&room).await.unwrap();
+    println!("room config: {config:?}");
+    assert_eq!(config.name, Some(format!("Test {t}")));
+    assert_eq!(config.members_only, Some(true));
+    assert_eq!(config.persistent, Some(true));
+    assert_eq!(config.non_anonymous, Some(true));
+    assert_eq!(config.archiving, Some(true));
+    // Creating it again is refused.
+    let again = alice.session.create_room(&room, "alice", RoomConfig::default()).await;
+    assert_eq!(condition(&again), Some("conflict"), "{again:?}");
+    assert_eq!(alice.session.joined_rooms().len(), 1);
+
+    // Members-only: bob cannot join until he is a member.
+    let refused = bob.session.join_room(&room, "bob", None).await;
+    println!("bob before membership: {refused:?}");
+    assert_eq!(condition(&refused), Some("registration-required"));
+    alice
+        .session
+        .set_room_affiliation(&room, "bob@localhost", "member", None)
+        .await
+        .unwrap();
+    let members = alice.session.room_members(&room).await.unwrap();
+    println!("members: {members:?}");
+    assert!(members.iter().any(|m| m.jid == "bob@localhost" && m.affiliation == "member"));
+    assert!(members.iter().any(|m| m.jid == "alice@localhost" && m.affiliation == "owner"));
+
+    // Both kinds of invitation.
+    let mediated = format!("mediated {t}");
+    alice.session.invite_to_room(&room, "bob@localhost", Some(&mediated)).unwrap();
+    let inv = wait(&mut bob.events, |e| {
+        e.kind == XmppEventKind::RoomInvite && e.reason.as_deref() == Some(mediated.as_str())
+    })
+    .await;
+    assert_eq!(inv.room.as_deref(), Some(room.as_str()));
+    assert_eq!(inv.jid.as_deref(), Some("alice@localhost"));
+    let direct = format!("direct {t}");
+    alice.session.send_direct_invite("bob@localhost", &room, Some(&direct)).unwrap();
+    let inv = wait(&mut bob.events, |e| {
+        e.kind == XmppEventKind::RoomInvite && e.reason.as_deref() == Some(direct.as_str())
+    })
+    .await;
+    assert_eq!(inv.namespace.as_deref(), Some("jabber:x:conference"));
+    assert_eq!(inv.jid.as_deref(), Some("alice@localhost"));
+
+    // A taken nick, then a proper join.
+    let conflict = bob.session.join_room(&room, "alice", None).await;
+    assert_eq!(condition(&conflict), Some("conflict"), "{conflict:?}");
+    let bob_joined = bob.session.join_room(&room, "bob", None).await.unwrap();
+    assert_eq!(bob_joined.affiliation, "member");
+    let occupant = wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::Occupant && e.nick.as_deref() == Some("bob") && e.available
+    })
+    .await;
+    assert_eq!(occupant.real_jid.as_deref(), Some("bob@localhost"));
+    assert_eq!(occupant.affiliation.as_deref(), Some("member"));
+    let bob_sees: Vec<_> = bob
+        .session
+        .room_occupants(&room)
+        .into_iter()
+        .map(|o| (o.nick, o.real_jid))
+        .collect();
+    println!("bob sees occupants: {bob_sees:?}");
+    assert!(bob_sees.contains(&("alice".to_string(), Some("alice@localhost".to_string()))));
+    // A member reads the member list (needed to encrypt to everyone).
+    let bob_list = bob.session.room_members(&room).await;
+    println!("member list as a member: {bob_list:?}");
+
+    // Messages both ways; our own reflection is outgoing.
+    let text = format!("hello group {t}");
+    let id = alice.session.send_message(&room, &text).unwrap();
+    let got = wait(&mut bob.events, |e| {
+        e.kind == XmppEventKind::Message && e.text.as_deref() == Some(text.as_str())
+    })
+    .await;
+    assert!(got.groupchat && !got.outgoing);
+    assert_eq!(got.room.as_deref(), Some(room.as_str()));
+    assert_eq!(got.nick.as_deref(), Some("alice"));
+    assert_eq!(got.real_jid.as_deref(), Some("alice@localhost"));
+    assert_eq!(got.origin_id.as_deref(), Some(id.as_str()));
+    assert!(got.stanza_id.is_some(), "the room's archive id");
+    let echo = wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::Message && e.text.as_deref() == Some(text.as_str())
+    })
+    .await;
+    assert!(echo.outgoing && echo.groupchat);
+
+    bob.session
+        .send_payload(
+            &room,
+            &format!("<p xmlns='urn:skylar:test:group'>{t}</p>"),
+            PayloadOptions::default(),
+        )
+        .unwrap();
+    let p = wait(&mut alice.events, |e| e.kind == XmppEventKind::Payload && e.groupchat).await;
+    assert_eq!(p.nick.as_deref(), Some("bob"));
+    assert_eq!(p.real_jid.as_deref(), Some("bob@localhost"));
+    assert!(p.text.unwrap().contains(&t));
+
+    bob.session.send_chat_state(&room, "composing").unwrap();
+    let typing = wait(&mut alice.events, |e| e.kind == XmppEventKind::ChatState && e.groupchat).await;
+    assert_eq!(typing.nick.as_deref(), Some("bob"));
+
+    alice.session.send_correction(&room, &id, &format!("fixed {t}")).unwrap();
+    let c = wait(&mut bob.events, |e| e.kind == XmppEventKind::Correction && e.groupchat).await;
+    assert_eq!(c.ref_id.as_deref(), Some(id.as_str()));
+    alice.session.send_reaction(&room, &id, &["👍".into()]).unwrap();
+    let r = wait(&mut bob.events, |e| e.kind == XmppEventKind::Reaction && e.groupchat).await;
+    assert_eq!(r.items, ["👍"]);
+
+    alice.session.set_room_subject(&room, &format!("Subject {t}")).unwrap();
+    let s = wait(&mut bob.events, |e| e.kind == XmppEventKind::RoomSubject).await;
+    assert_eq!(s.text, Some(format!("Subject {t}")));
+
+    // The room's archive.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let page = alice
+        .session
+        .room_mam_query(
+            &room,
+            MamQuery {
+                before: Some(String::new()),
+                max: 20,
+                ..MamQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+    println!("room archive: {} messages", page.messages.len());
+    let archived = page
+        .messages
+        .iter()
+        .find(|m| m.kind == XmppEventKind::Message && m.text.as_deref() == Some(text.as_str()))
+        .expect("our message archived");
+    assert!(archived.groupchat && archived.outgoing, "{archived:?}");
+    assert!(archived.stanza_id.is_some());
+    let theirs = page
+        .messages
+        .iter()
+        .find(|m| m.kind == XmppEventKind::Payload)
+        .expect("bob's payload archived");
+    println!("bob's archived payload: {theirs:?}");
+    assert!(!theirs.outgoing);
+    let caught = bob
+        .session
+        .room_catch_up(&room, archived.stanza_id.as_deref(), 0)
+        .await
+        .unwrap();
+    assert!(caught.complete);
+    assert!(caught.messages.iter().any(|m| m.kind == XmppEventKind::Payload));
+
+    // Leave, rejoin, then removal by the owner.
+    bob.session.leave_room(&room).unwrap();
+    let left = wait(&mut bob.events, |e| e.kind == XmppEventKind::RoomLeft).await;
+    assert_eq!(left.text.as_deref(), Some("left"));
+    wait(&mut alice.events, |e| {
+        e.kind == XmppEventKind::Occupant && e.nick.as_deref() == Some("bob") && !e.available
+    })
+    .await;
+    assert!(bob.session.joined_rooms().is_empty());
+    bob.session.join_room(&room, "bob", None).await.unwrap();
+    alice
+        .session
+        .set_room_affiliation(&room, "bob@localhost", "none", Some("bye"))
+        .await
+        .unwrap();
+    let removed = wait(&mut bob.events, |e| e.kind == XmppEventKind::RoomLeft).await;
+    println!("bob removed: {removed:?}");
+    assert_eq!(removed.text.as_deref(), Some("affiliation"));
+
+    alice.session.destroy_room(&room, Some("test done")).await.unwrap();
+    guard.destroyed = true;
+    let gone = wait(&mut alice.events, |e| e.kind == XmppEventKind::RoomLeft).await;
+    assert_eq!(gone.text.as_deref(), Some("destroyed"));
+    assert!(alice.session.joined_rooms().is_empty());
+}
+
+/// Bookmarks on alice, seen by a second device of hers; removed at the end.
+#[tokio::test]
+#[ignore = "needs the local dev XMPP server"]
+async fn live_bookmarks() {
+    let t = tag();
+    let desk = connect(config("alice@localhost", Some(format!("bm-desk-{t}")))).await;
+    let mut laptop = connect(config("alice@localhost", Some(format!("bm-laptop-{t}")))).await;
+    let room = format!("skylar-bookmark-{t}@conference.localhost");
+    let before = desk.session.bookmarks().await.unwrap();
+    println!("bookmarks before: {}", before.len());
+    desk.session
+        .set_bookmark(Bookmark {
+            jid: room.clone(),
+            name: Some(format!("Bookmark {t}")),
+            nick: Some("alice".into()),
+            autojoin: true,
+            password: None,
+        })
+        .await
+        .unwrap();
+    let push = wait(&mut laptop.events, |e| {
+        e.kind == XmppEventKind::Bookmark && e.room.as_deref() == Some(room.as_str())
+    })
+    .await;
+    assert!(push.autojoin);
+    assert_eq!(push.text, Some(format!("Bookmark {t}")));
+    let all = laptop.session.bookmarks().await.unwrap();
+    let mine = all.iter().find(|b| b.jid == room).expect("listed");
+    assert_eq!(mine.nick.as_deref(), Some("alice"));
+    assert_eq!(all.len(), before.len() + 1);
+
+    desk.session.remove_bookmark(&room).await.unwrap();
+    wait(&mut laptop.events, |e| {
+        e.kind == XmppEventKind::BookmarkRemoved && e.room.as_deref() == Some(room.as_str())
+    })
+    .await;
+    assert_eq!(desk.session.bookmarks().await.unwrap().len(), before.len());
 }

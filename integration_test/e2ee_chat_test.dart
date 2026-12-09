@@ -331,4 +331,109 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  // Written for phase 3f and not yet run against the dev server: run it by
+  // hand (it uses phone sign-in, whose code rate limit is shared).
+  test(
+    'two phone accounts in an end-to-end encrypted group',
+    () async {
+      final a = _Account();
+      final b = _Account();
+      addTearDown(a.container.dispose);
+      addTearDown(b.container.dispose);
+      String? room;
+      addTearDown(() async {
+        final xmpp = a.container.read(xmppControllerProvider.notifier);
+        if (room case final id?) {
+          await xmpp.destroyRoom(id).catchError((Object _) {});
+          await xmpp.removeBookmark(id).catchError((Object _) {});
+        }
+        for (final account in [a, b]) {
+          await account.close();
+          if (account.container.read(accountControllerProvider)
+              is AccountSignedIn) {
+            await account.controller.signOut();
+          }
+        }
+      });
+
+      await a.signIn();
+      await b.signIn();
+      await a.waitOnline();
+      await b.waitOnline();
+
+      room = await a.chats.createGroup('Encrypted group', [b.jid]);
+      final id = room;
+      // B is not A's contact: the invitation waits for B.
+      await _until(
+        () async => (await b.chats.watchGroupInvites().first).any(
+          (i) => i.room == id && i.from == a.jid,
+        ),
+        'B to get the invitation',
+      );
+      await b.chats.acceptGroupInvite(id);
+      await _until(
+        () async => (await b.chats.watchGroup(id).first)?.joined ?? false,
+        'B in the room',
+      );
+      await _until(
+        () async => (await a.chats.watchGroup(id).first)!.members.any(
+          (m) => m.jid == b.jid,
+        ),
+        'B in A\'s member list',
+      );
+
+      final secret = 'group secret ${Random.secure().nextInt(1 << 30)}';
+      await a.chats.sendText(id, secret);
+      await _until(
+        () async =>
+            (await b.messages(id))
+                .any((m) => m.text == secret && m.senderJid == a.jid),
+        'B to decrypt the group message',
+      );
+      final sent = (await a.messages(id)).firstWhere((m) => m.text == secret);
+      await b.chats.toggleReaction(id, sent.id, '👍');
+      await _until(
+        () async =>
+            (await a.messages(id))
+                .firstWhere((m) => m.id == sent.id)
+                .reactions[b.jid] !=
+            null,
+        'A to see B\'s reaction',
+      );
+      await a.chats.editMessage(id, sent.id, '$secret (edited)');
+      await _until(
+        () async =>
+            (await b.messages(id)).any((m) => m.id == sent.id && m.edited),
+        'B to see the edit',
+      );
+
+      // On the wire: one envelope to the room, never the text; no receipts.
+      final groupPayloads = b.events.where(
+        (e) => e.groupchat && e.kind == XmppEventKind.payload,
+      );
+      expect(groupPayloads, isNotEmpty);
+      for (final e in [...a.events, ...b.events]) {
+        expect(e.text ?? '', isNot(contains(secret)));
+        if (e.groupchat) expect(e.kind, isNot(XmppEventKind.message));
+      }
+      expect(
+        (await a.messages(id)).firstWhere((m) => m.id == sent.id).status,
+        isNot(MessageStatus.delivered),
+      );
+      for (final line in [...a.log, ...b.log]) {
+        expect(line, isNot(contains(secret)));
+      }
+
+      await b.chats.leaveGroup(id);
+      await _until(
+        () async => !(await a.chats.watchGroup(id).first)!.members.any(
+          (m) => m.jid == b.jid,
+        ),
+        'B gone from A\'s member list',
+      );
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

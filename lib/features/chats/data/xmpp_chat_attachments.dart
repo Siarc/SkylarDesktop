@@ -198,7 +198,7 @@ extension _Attachments on XmppChatRepository {
     }
 
     try {
-      final sent = await messenger.send(chatId, content);
+      final sent = await _seal(chatId, content, E2eeDelivery.message);
       _stanzaToMessage[sent.stanzaId] = id;
       _noteChangedIdentities(chatId, sent.message.safetyNumberChanged);
     } on E2eeException catch (e) {
@@ -237,6 +237,9 @@ extension _Attachments on XmppChatRepository {
         sentAt: content.sentAt.toLocal(),
         outgoing: m.outgoing,
         attachment: Attachment.incoming(content),
+        senderName: m.group && !m.outgoing
+            ? _groups[chatId]?.nickOf(m.sender.user)
+            : null,
       ),
     );
     if (!m.outgoing) {

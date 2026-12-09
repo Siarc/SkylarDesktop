@@ -51,6 +51,37 @@ abstract interface class ChatRepository {
   /// Our own typing state in [chatId], for the other side's indicator.
   void setTyping(String chatId, bool typing);
 
+  /// Details of group chat [chatId] (null for a direct chat). Emits on every
+  /// change.
+  Stream<GroupDetails?> watchGroup(String chatId);
+
+  /// Invitations from people who aren't contacts, waiting for an answer.
+  Stream<List<GroupInvite>> watchGroupInvites();
+
+  /// Creates a group chat named [name] with [members] (bare JIDs) and
+  /// returns its chat id. Throws [GroupException].
+  Future<String> createGroup(String name, List<String> members);
+
+  /// Adds [jids] to group [chatId] (owner or admin). Throws
+  /// [GroupException].
+  Future<void> addGroupMembers(String chatId, List<String> jids);
+
+  /// Removes [jid] from group [chatId] (owner or admin). Throws
+  /// [GroupException].
+  Future<void> removeGroupMember(String chatId, String jid);
+
+  /// Leaves group [chatId] on every device and removes the chat.
+  Future<void> leaveGroup(String chatId);
+
+  /// Renames group [chatId] (owner or admin). Throws [GroupException].
+  Future<void> renameGroup(String chatId, String name);
+
+  /// Joins the group of a pending invitation.
+  Future<void> acceptGroupInvite(String room);
+
+  /// Turns down a pending invitation.
+  Future<void> declineGroupInvite(String room);
+
   /// Accepts the peer's new safety number after a "safety number changed"
   /// notice in [chatId]; sending resumes.
   Future<void> acceptSafetyNumberChange(String chatId);

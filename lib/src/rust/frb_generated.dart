@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1834663470;
+  int get rustContentHash => 1029872410;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -99,17 +99,47 @@ abstract class RustLibApi extends BaseApi {
     required XmppSession that,
   });
 
+  Future<List<Bookmark>> crateApiXmppXmppSessionBookmarks({
+    required XmppSession that,
+  });
+
   Future<MamPage> crateApiXmppXmppSessionCatchUp({
     required XmppSession that,
     String? afterId,
     required int limit,
   });
 
+  Future<void> crateApiXmppXmppSessionChangeRoomNick({
+    required XmppSession that,
+    required String room,
+    required String nick,
+  });
+
   void crateApiXmppXmppSessionClose({required XmppSession that});
+
+  Future<JoinedRoom> crateApiXmppXmppSessionCreateRoom({
+    required XmppSession that,
+    required String room,
+    required String nick,
+    required RoomConfig config,
+  });
+
+  Future<void> crateApiXmppXmppSessionDeclineRoomInvite({
+    required XmppSession that,
+    required String room,
+    required String inviter,
+    String? reason,
+  });
 
   void crateApiXmppXmppSessionDenySubscription({
     required XmppSession that,
     required String jid,
+  });
+
+  Future<void> crateApiXmppXmppSessionDestroyRoom({
+    required XmppSession that,
+    required String room,
+    String? reason,
   });
 
   Future<DiscoInfo> crateApiXmppXmppSessionDiscoInfo({
@@ -131,14 +161,41 @@ abstract class RustLibApi extends BaseApi {
     String? jid,
   });
 
+  Future<String> crateApiXmppXmppSessionInviteToRoom({
+    required XmppSession that,
+    required String room,
+    required String jid,
+    String? reason,
+  });
+
+  Future<JoinedRoom> crateApiXmppXmppSessionJoinRoom({
+    required XmppSession that,
+    required String room,
+    required String nick,
+    String? password,
+  });
+
+  List<JoinedRoom> crateApiXmppXmppSessionJoinedRooms({
+    required XmppSession that,
+  });
+
   Future<LastActivity> crateApiXmppXmppSessionLastActivity({
     required XmppSession that,
     required String jid,
   });
 
+  Future<void> crateApiXmppXmppSessionLeaveRoom({
+    required XmppSession that,
+    required String room,
+  });
+
   Future<MamPage> crateApiXmppXmppSessionMamQuery({
     required XmppSession that,
     required MamQuery query,
+  });
+
+  Future<String?> crateApiXmppXmppSessionMucService({
+    required XmppSession that,
   });
 
   XmppSession crateApiXmppXmppSessionNew({required XmppConfig config});
@@ -152,6 +209,11 @@ abstract class RustLibApi extends BaseApi {
   void crateApiXmppXmppSessionRegisterPayloadNamespace({
     required XmppSession that,
     required String ns,
+  });
+
+  Future<void> crateApiXmppXmppSessionRemoveBookmark({
+    required XmppSession that,
+    required String room,
   });
 
   Future<void> crateApiXmppXmppSessionRemoveRosterItem({
@@ -169,6 +231,40 @@ abstract class RustLibApi extends BaseApi {
   void crateApiXmppXmppSessionRestoreOutbox({
     required XmppSession that,
     required List<OutboxEntry> entries,
+  });
+
+  Future<List<RoomMember>> crateApiXmppXmppSessionRoomAffiliations({
+    required XmppSession that,
+    required String room,
+    required String affiliation,
+  });
+
+  Future<MamPage> crateApiXmppXmppSessionRoomCatchUp({
+    required XmppSession that,
+    required String room,
+    String? afterId,
+    required int limit,
+  });
+
+  Future<RoomConfig> crateApiXmppXmppSessionRoomConfig({
+    required XmppSession that,
+    required String room,
+  });
+
+  Future<MamPage> crateApiXmppXmppSessionRoomMamQuery({
+    required XmppSession that,
+    required String room,
+    required MamQuery query,
+  });
+
+  Future<List<RoomMember>> crateApiXmppXmppSessionRoomMembers({
+    required XmppSession that,
+    required String room,
+  });
+
+  List<Occupant> crateApiXmppXmppSessionRoomOccupants({
+    required XmppSession that,
+    required String room,
   });
 
   List<RosterItem> crateApiXmppXmppSessionRoster({required XmppSession that});
@@ -190,6 +286,13 @@ abstract class RustLibApi extends BaseApi {
     required String to,
     required String replaces,
     required String body,
+  });
+
+  Future<String> crateApiXmppXmppSessionSendDirectInvite({
+    required XmppSession that,
+    required String to,
+    required String room,
+    String? reason,
   });
 
   void crateApiXmppXmppSessionSendDisplayed({
@@ -240,6 +343,11 @@ abstract class RustLibApi extends BaseApi {
     required String target,
   });
 
+  Future<void> crateApiXmppXmppSessionSetBookmark({
+    required XmppSession that,
+    required Bookmark bookmark,
+  });
+
   void crateApiXmppXmppSessionSetClientActive({
     required XmppSession that,
     required bool active,
@@ -250,6 +358,34 @@ abstract class RustLibApi extends BaseApi {
     required PresenceShow show_,
     String? status,
     required int priority,
+  });
+
+  Future<void> crateApiXmppXmppSessionSetRoomAffiliation({
+    required XmppSession that,
+    required String room,
+    required String jid,
+    required String affiliation,
+    String? reason,
+  });
+
+  Future<void> crateApiXmppXmppSessionSetRoomConfig({
+    required XmppSession that,
+    required String room,
+    required RoomConfig config,
+  });
+
+  Future<void> crateApiXmppXmppSessionSetRoomRole({
+    required XmppSession that,
+    required String room,
+    required String nick,
+    required String role,
+    String? reason,
+  });
+
+  Future<String> crateApiXmppXmppSessionSetRoomSubject({
+    required XmppSession that,
+    required String room,
+    required String subject,
   });
 
   Future<void> crateApiXmppXmppSessionSetRosterItem({
@@ -361,6 +497,10 @@ abstract class RustLibApi extends BaseApi {
   });
 
   BigInt crateApiCallCryptoNextRotationDelayMs();
+
+  Future<RoomConfig> crateApiXmppRoomConfigDefault();
+
+  RoomConfig crateApiXmppRoomConfigSkylarGroup({String? name});
 
   Future<SessionRecordInfo> crateApiE2EeSessionRecordInfo({
     required List<int> sessionRecord,
@@ -511,6 +651,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<Bookmark>> crateApiXmppXmppSessionBookmarks({
+    required XmppSession that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_bookmark,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionBookmarksConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionBookmarksConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_bookmarks",
+        argNames: ["that"],
+      );
+
+  @override
   Future<MamPage> crateApiXmppXmppSessionCatchUp({
     required XmppSession that,
     String? afterId,
@@ -529,7 +705,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -551,6 +727,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiXmppXmppSessionChangeRoomNick({
+    required XmppSession that,
+    required String room,
+    required String nick,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(nick, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionChangeRoomNickConstMeta,
+        argValues: [that, room, nick],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionChangeRoomNickConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_change_room_nick",
+        argNames: ["that", "room", "nick"],
+      );
+
+  @override
   void crateApiXmppXmppSessionClose({required XmppSession that}) {
     return handler.executeSync(
       SyncTask(
@@ -560,7 +776,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -577,6 +793,90 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "XmppSession_close", argNames: ["that"]);
 
   @override
+  Future<JoinedRoom> crateApiXmppXmppSessionCreateRoom({
+    required XmppSession that,
+    required String room,
+    required String nick,
+    required RoomConfig config,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(nick, serializer);
+          sse_encode_box_autoadd_room_config(config, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_joined_room,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionCreateRoomConstMeta,
+        argValues: [that, room, nick, config],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionCreateRoomConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_create_room",
+        argNames: ["that", "room", "nick", "config"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionDeclineRoomInvite({
+    required XmppSession that,
+    required String room,
+    required String inviter,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(inviter, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionDeclineRoomInviteConstMeta,
+        argValues: [that, room, inviter, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionDeclineRoomInviteConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_decline_room_invite",
+        argNames: ["that", "room", "inviter", "reason"],
+      );
+
+  @override
   void crateApiXmppXmppSessionDenySubscription({
     required XmppSession that,
     required String jid,
@@ -590,7 +890,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(jid, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -607,6 +907,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "XmppSession_deny_subscription",
         argNames: ["that", "jid"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionDestroyRoom({
+    required XmppSession that,
+    required String room,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionDestroyRoomConstMeta,
+        argValues: [that, room, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionDestroyRoomConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_destroy_room",
+        argNames: ["that", "room", "reason"],
       );
 
   @override
@@ -628,7 +968,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 12,
             port: port_,
           );
         },
@@ -668,7 +1008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 13,
             port: port_,
           );
         },
@@ -705,7 +1045,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 9,
+              funcId: 14,
               port: port_,
             );
           },
@@ -745,7 +1085,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 15,
             port: port_,
           );
         },
@@ -767,6 +1107,121 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiXmppXmppSessionInviteToRoom({
+    required XmppSession that,
+    required String room,
+    required String jid,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(jid, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionInviteToRoomConstMeta,
+        argValues: [that, room, jid, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionInviteToRoomConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_invite_to_room",
+        argNames: ["that", "room", "jid", "reason"],
+      );
+
+  @override
+  Future<JoinedRoom> crateApiXmppXmppSessionJoinRoom({
+    required XmppSession that,
+    required String room,
+    required String nick,
+    String? password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(nick, serializer);
+          sse_encode_opt_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_joined_room,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionJoinRoomConstMeta,
+        argValues: [that, room, nick, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionJoinRoomConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_join_room",
+        argNames: ["that", "room", "nick", "password"],
+      );
+
+  @override
+  List<JoinedRoom> crateApiXmppXmppSessionJoinedRooms({
+    required XmppSession that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_joined_room,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiXmppXmppSessionJoinedRoomsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionJoinedRoomsConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_joined_rooms",
+        argNames: ["that"],
+      );
+
+  @override
   Future<LastActivity> crateApiXmppXmppSessionLastActivity({
     required XmppSession that,
     required String jid,
@@ -783,7 +1238,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 19,
             port: port_,
           );
         },
@@ -805,6 +1260,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiXmppXmppSessionLeaveRoom({
+    required XmppSession that,
+    required String room,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionLeaveRoomConstMeta,
+        argValues: [that, room],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionLeaveRoomConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_leave_room",
+        argNames: ["that", "room"],
+      );
+
+  @override
   Future<MamPage> crateApiXmppXmppSessionMamQuery({
     required XmppSession that,
     required MamQuery query,
@@ -821,7 +1314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 21,
             port: port_,
           );
         },
@@ -843,13 +1336,49 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String?> crateApiXmppXmppSessionMucService({
+    required XmppSession that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionMucServiceConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionMucServiceConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_muc_service",
+        argNames: ["that"],
+      );
+
+  @override
   XmppSession crateApiXmppXmppSessionNew({required XmppConfig config}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_xmpp_config(config, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -876,7 +1405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_outbox_entry,
@@ -905,7 +1434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 25,
             port: port_,
           );
         },
@@ -933,7 +1462,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -966,7 +1495,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(ns, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -986,6 +1515,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiXmppXmppSessionRemoveBookmark({
+    required XmppSession that,
+    required String room,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 28,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRemoveBookmarkConstMeta,
+        argValues: [that, room],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRemoveBookmarkConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_remove_bookmark",
+        argNames: ["that", "room"],
+      );
+
+  @override
   Future<void> crateApiXmppXmppSessionRemoveRosterItem({
     required XmppSession that,
     required String jid,
@@ -1002,7 +1569,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1044,7 +1611,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1079,7 +1646,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_outbox_entry(entries, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1099,6 +1666,237 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<RoomMember>> crateApiXmppXmppSessionRoomAffiliations({
+    required XmppSession that,
+    required String room,
+    required String affiliation,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(affiliation, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_room_member,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRoomAffiliationsConstMeta,
+        argValues: [that, room, affiliation],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRoomAffiliationsConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_room_affiliations",
+        argNames: ["that", "room", "affiliation"],
+      );
+
+  @override
+  Future<MamPage> crateApiXmppXmppSessionRoomCatchUp({
+    required XmppSession that,
+    required String room,
+    String? afterId,
+    required int limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_opt_String(afterId, serializer);
+          sse_encode_u_32(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 33,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_mam_page,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRoomCatchUpConstMeta,
+        argValues: [that, room, afterId, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRoomCatchUpConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_room_catch_up",
+        argNames: ["that", "room", "afterId", "limit"],
+      );
+
+  @override
+  Future<RoomConfig> crateApiXmppXmppSessionRoomConfig({
+    required XmppSession that,
+    required String room,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_room_config,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRoomConfigConstMeta,
+        argValues: [that, room],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRoomConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_room_config",
+        argNames: ["that", "room"],
+      );
+
+  @override
+  Future<MamPage> crateApiXmppXmppSessionRoomMamQuery({
+    required XmppSession that,
+    required String room,
+    required MamQuery query,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_box_autoadd_mam_query(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 35,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_mam_page,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRoomMamQueryConstMeta,
+        argValues: [that, room, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRoomMamQueryConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_room_mam_query",
+        argNames: ["that", "room", "query"],
+      );
+
+  @override
+  Future<List<RoomMember>> crateApiXmppXmppSessionRoomMembers({
+    required XmppSession that,
+    required String room,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 36,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_room_member,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRoomMembersConstMeta,
+        argValues: [that, room],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRoomMembersConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_room_members",
+        argNames: ["that", "room"],
+      );
+
+  @override
+  List<Occupant> crateApiXmppXmppSessionRoomOccupants({
+    required XmppSession that,
+    required String room,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_occupant,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiXmppXmppSessionRoomOccupantsConstMeta,
+        argValues: [that, room],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionRoomOccupantsConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_room_occupants",
+        argNames: ["that", "room"],
+      );
+
+  @override
   List<RosterItem> crateApiXmppXmppSessionRoster({required XmppSession that}) {
     return handler.executeSync(
       SyncTask(
@@ -1108,7 +1906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_roster_item,
@@ -1140,7 +1938,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(payload, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1175,7 +1973,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(state, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1212,7 +2010,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_String(replaces, serializer);
           sse_encode_String(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1232,6 +2030,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiXmppXmppSessionSendDirectInvite({
+    required XmppSession that,
+    required String to,
+    required String room,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_String(room, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 42,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSendDirectInviteConstMeta,
+        argValues: [that, to, room, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSendDirectInviteConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_send_direct_invite",
+        argNames: ["that", "to", "room", "reason"],
+      );
+
+  @override
   void crateApiXmppXmppSessionSendDisplayed({
     required XmppSession that,
     required String to,
@@ -1247,7 +2087,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1289,7 +2129,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 44,
             port: port_,
           );
         },
@@ -1326,7 +2166,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1363,7 +2203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_String(xml, serializer);
           sse_encode_box_autoadd_payload_options(options, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1400,7 +2240,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_String(target, serializer);
           sse_encode_list_String(emojis, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1439,7 +2279,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(body, serializer);
           sse_encode_String(replyTo, serializer);
           sse_encode_opt_String(replyToJid, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1474,7 +2314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(to, serializer);
           sse_encode_String(target, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1494,6 +2334,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiXmppXmppSessionSetBookmark({
+    required XmppSession that,
+    required Bookmark bookmark,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_bookmark(bookmark, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 50,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetBookmarkConstMeta,
+        argValues: [that, bookmark],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetBookmarkConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_bookmark",
+        argNames: ["that", "bookmark"],
+      );
+
+  @override
   void crateApiXmppXmppSessionSetClientActive({
     required XmppSession that,
     required bool active,
@@ -1507,7 +2385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(active, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1544,7 +2422,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_presence_show(show_, serializer);
           sse_encode_opt_String(status, serializer);
           sse_encode_i_32(priority, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1561,6 +2439,174 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "XmppSession_set_presence",
         argNames: ["that", "show_", "status", "priority"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionSetRoomAffiliation({
+    required XmppSession that,
+    required String room,
+    required String jid,
+    required String affiliation,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(jid, serializer);
+          sse_encode_String(affiliation, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 53,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetRoomAffiliationConstMeta,
+        argValues: [that, room, jid, affiliation, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetRoomAffiliationConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_room_affiliation",
+        argNames: ["that", "room", "jid", "affiliation", "reason"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionSetRoomConfig({
+    required XmppSession that,
+    required String room,
+    required RoomConfig config,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_box_autoadd_room_config(config, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 54,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetRoomConfigConstMeta,
+        argValues: [that, room, config],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetRoomConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_room_config",
+        argNames: ["that", "room", "config"],
+      );
+
+  @override
+  Future<void> crateApiXmppXmppSessionSetRoomRole({
+    required XmppSession that,
+    required String room,
+    required String nick,
+    required String role,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(nick, serializer);
+          sse_encode_String(role, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 55,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetRoomRoleConstMeta,
+        argValues: [that, room, nick, role, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetRoomRoleConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_room_role",
+        argNames: ["that", "room", "nick", "role", "reason"],
+      );
+
+  @override
+  Future<String> crateApiXmppXmppSessionSetRoomSubject({
+    required XmppSession that,
+    required String room,
+    required String subject,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerXmppSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(room, serializer);
+          sse_encode_String(subject, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 56,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiXmppXmppSessionSetRoomSubjectConstMeta,
+        argValues: [that, room, subject],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppXmppSessionSetRoomSubjectConstMeta =>
+      const TaskConstMeta(
+        debugName: "XmppSession_set_room_subject",
+        argNames: ["that", "room", "subject"],
       );
 
   @override
@@ -1584,7 +2630,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 57,
             port: port_,
           );
         },
@@ -1622,7 +2668,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 58,
             port: port_,
           );
         },
@@ -1657,7 +2703,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(jid, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1693,7 +2739,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 60,
             port: port_,
           );
         },
@@ -1728,7 +2774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(ns, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1762,7 +2808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(jid, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1796,7 +2842,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 63,
             port: port_,
           );
         },
@@ -1824,7 +2870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_64(size, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
@@ -1849,7 +2895,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_info,
@@ -1881,7 +2927,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 66,
             port: port_,
           );
         },
@@ -1919,7 +2965,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 67,
             port: port_,
           );
         },
@@ -1962,7 +3008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 68,
             port: port_,
           );
         },
@@ -2010,7 +3056,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(seed, serializer);
           sse_encode_String(callId, serializer);
           sse_encode_u_32(keyIndex, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2041,7 +3087,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 70,
             port: port_,
           );
         },
@@ -2073,7 +3119,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 71,
             port: port_,
           );
         },
@@ -2114,7 +3160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 72,
             port: port_,
           );
         },
@@ -2163,7 +3209,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 73,
             port: port_,
           );
         },
@@ -2189,7 +3235,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2214,7 +3260,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 75,
             port: port_,
           );
         },
@@ -2238,7 +3284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2268,7 +3314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 77,
             port: port_,
           );
         },
@@ -2304,7 +3350,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 78,
             port: port_,
           );
         },
@@ -2330,7 +3376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
@@ -2347,6 +3393,59 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "next_rotation_delay_ms", argNames: []);
 
   @override
+  Future<RoomConfig> crateApiXmppRoomConfigDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 80,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_room_config,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiXmppRoomConfigDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppRoomConfigDefaultConstMeta =>
+      const TaskConstMeta(debugName: "room_config_default", argNames: []);
+
+  @override
+  RoomConfig crateApiXmppRoomConfigSkylarGroup({String? name}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(name, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_room_config,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiXmppRoomConfigSkylarGroupConstMeta,
+        argValues: [name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiXmppRoomConfigSkylarGroupConstMeta =>
+      const TaskConstMeta(
+        debugName: "room_config_skylar_group",
+        argNames: ["name"],
+      );
+
+  @override
   Future<SessionRecordInfo> crateApiE2EeSessionRecordInfo({
     required List<int> sessionRecord,
   }) {
@@ -2358,7 +3457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 82,
             port: port_,
           );
         },
@@ -2413,7 +3512,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 83,
             port: port_,
           );
         },
@@ -2473,7 +3572,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 84,
             port: port_,
           );
         },
@@ -2566,7 +3665,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Bookmark dco_decode_bookmark(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return Bookmark(
+      jid: dco_decode_String(arr[0]),
+      name: dco_decode_opt_String(arr[1]),
+      nick: dco_decode_opt_String(arr[2]),
+      autojoin: dco_decode_bool(arr[3]),
+      password: dco_decode_opt_String(arr[4]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  Bookmark dco_decode_box_autoadd_bookmark(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bookmark(raw);
+  }
+
+  @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
   }
@@ -2587,6 +3713,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PayloadOptions dco_decode_box_autoadd_payload_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_payload_options(raw);
+  }
+
+  @protected
+  RoomConfig dco_decode_box_autoadd_room_config(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_room_config(raw);
   }
 
   @protected
@@ -2757,6 +3889,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  JoinedRoom dco_decode_joined_room(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return JoinedRoom(
+      room: dco_decode_String(arr[0]),
+      nick: dco_decode_String(arr[1]),
+      affiliation: dco_decode_String(arr[2]),
+      role: dco_decode_String(arr[3]),
+      created: dco_decode_bool(arr[4]),
+      subject: dco_decode_opt_String(arr[5]),
+      joined: dco_decode_bool(arr[6]),
+    );
+  }
+
+  @protected
   LastActivity dco_decode_last_activity(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2775,6 +3924,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Bookmark> dco_decode_list_bookmark(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bookmark).toList();
+  }
+
+  @protected
   List<DiscoIdentity> dco_decode_list_disco_identity(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_disco_identity).toList();
@@ -2784,6 +3939,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<DiscoItem> dco_decode_list_disco_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_disco_item).toList();
+  }
+
+  @protected
+  List<JoinedRoom> dco_decode_list_joined_room(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_joined_room).toList();
+  }
+
+  @protected
+  List<Occupant> dco_decode_list_occupant(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_occupant).toList();
   }
 
   @protected
@@ -2814,6 +3981,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<RecipientSession> dco_decode_list_recipient_session(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_recipient_session).toList();
+  }
+
+  @protected
+  List<RoomMember> dco_decode_list_room_member(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_room_member).toList();
   }
 
   @protected
@@ -2887,6 +4060,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return NewOneTimeKeys(
       deviceKeys: dco_decode_list_prim_u_8_strict(arr[0]),
       batch: dco_decode_one_time_key_batch(arr[1]),
+    );
+  }
+
+  @protected
+  Occupant dco_decode_occupant(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return Occupant(
+      nick: dco_decode_String(arr[0]),
+      jid: dco_decode_String(arr[1]),
+      realJid: dco_decode_opt_String(arr[2]),
+      affiliation: dco_decode_String(arr[3]),
+      role: dco_decode_String(arr[4]),
+      show_: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -2970,6 +4159,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
   OneTimeKeyRecord? dco_decode_opt_box_autoadd_one_time_key_record(
     dynamic raw,
   ) {
@@ -3046,6 +4241,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       user: dco_decode_String(arr[0]),
       deviceId: dco_decode_String(arr[1]),
       sessionRecord: dco_decode_list_prim_u_8_strict(arr[2]),
+    );
+  }
+
+  @protected
+  RoomConfig dco_decode_room_config(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return RoomConfig(
+      name: dco_decode_opt_String(arr[0]),
+      description: dco_decode_opt_String(arr[1]),
+      persistent: dco_decode_opt_box_autoadd_bool(arr[2]),
+      membersOnly: dco_decode_opt_box_autoadd_bool(arr[3]),
+      nonAnonymous: dco_decode_opt_box_autoadd_bool(arr[4]),
+      archiving: dco_decode_opt_box_autoadd_bool(arr[5]),
+      allowInvites: dco_decode_opt_box_autoadd_bool(arr[6]),
+      public: dco_decode_opt_box_autoadd_bool(arr[7]),
+      changeSubject: dco_decode_opt_box_autoadd_bool(arr[8]),
+      password: dco_decode_opt_String(arr[9]),
+    );
+  }
+
+  @protected
+  RoomMember dco_decode_room_member(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RoomMember(
+      jid: dco_decode_String(arr[0]),
+      affiliation: dco_decode_String(arr[1]),
+      nick: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -3236,8 +4464,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   XmppEvent dco_decode_xmpp_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 20)
-      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    if (arr.length != 28)
+      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
     return XmppEvent(
       kind: dco_decode_xmpp_event_kind(arr[0]),
       jid: dco_decode_opt_String(arr[1]),
@@ -3259,6 +4487,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       priority: dco_decode_i_32(arr[17]),
       subscription: dco_decode_opt_String(arr[18]),
       pending: dco_decode_bool(arr[19]),
+      room: dco_decode_opt_String(arr[20]),
+      nick: dco_decode_opt_String(arr[21]),
+      realJid: dco_decode_opt_String(arr[22]),
+      affiliation: dco_decode_opt_String(arr[23]),
+      role: dco_decode_opt_String(arr[24]),
+      groupchat: dco_decode_bool(arr[25]),
+      reason: dco_decode_opt_String(arr[26]),
+      autojoin: dco_decode_bool(arr[27]),
     );
   }
 
@@ -3344,9 +4580,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Bookmark sse_decode_bookmark(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jid = sse_decode_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_nick = sse_decode_opt_String(deserializer);
+    var var_autojoin = sse_decode_bool(deserializer);
+    var var_password = sse_decode_opt_String(deserializer);
+    return Bookmark(
+      jid: var_jid,
+      name: var_name,
+      nick: var_nick,
+      autojoin: var_autojoin,
+      password: var_password,
+    );
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  Bookmark sse_decode_box_autoadd_bookmark(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bookmark(deserializer));
+  }
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bool(deserializer));
   }
 
   @protected
@@ -3369,6 +4634,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_payload_options(deserializer));
+  }
+
+  @protected
+  RoomConfig sse_decode_box_autoadd_room_config(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_room_config(deserializer));
   }
 
   @protected
@@ -3537,6 +4808,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  JoinedRoom sse_decode_joined_room(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_room = sse_decode_String(deserializer);
+    var var_nick = sse_decode_String(deserializer);
+    var var_affiliation = sse_decode_String(deserializer);
+    var var_role = sse_decode_String(deserializer);
+    var var_created = sse_decode_bool(deserializer);
+    var var_subject = sse_decode_opt_String(deserializer);
+    var var_joined = sse_decode_bool(deserializer);
+    return JoinedRoom(
+      room: var_room,
+      nick: var_nick,
+      affiliation: var_affiliation,
+      role: var_role,
+      created: var_created,
+      subject: var_subject,
+      joined: var_joined,
+    );
+  }
+
+  @protected
   LastActivity sse_decode_last_activity(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_seconds = sse_decode_u_64(deserializer);
@@ -3552,6 +4844,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Bookmark> sse_decode_list_bookmark(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Bookmark>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bookmark(deserializer));
     }
     return ans_;
   }
@@ -3578,6 +4882,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <DiscoItem>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_disco_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<JoinedRoom> sse_decode_list_joined_room(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <JoinedRoom>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_joined_room(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Occupant> sse_decode_list_occupant(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Occupant>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_occupant(deserializer));
     }
     return ans_;
   }
@@ -3632,6 +4960,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <RecipientSession>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_recipient_session(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RoomMember> sse_decode_list_room_member(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RoomMember>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_room_member(deserializer));
     }
     return ans_;
   }
@@ -3729,6 +5069,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_deviceKeys = sse_decode_list_prim_u_8_strict(deserializer);
     var var_batch = sse_decode_one_time_key_batch(deserializer);
     return NewOneTimeKeys(deviceKeys: var_deviceKeys, batch: var_batch);
+  }
+
+  @protected
+  Occupant sse_decode_occupant(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_nick = sse_decode_String(deserializer);
+    var var_jid = sse_decode_String(deserializer);
+    var var_realJid = sse_decode_opt_String(deserializer);
+    var var_affiliation = sse_decode_String(deserializer);
+    var var_role = sse_decode_String(deserializer);
+    var var_show_ = sse_decode_opt_String(deserializer);
+    return Occupant(
+      nick: var_nick,
+      jid: var_jid,
+      realJid: var_realJid,
+      affiliation: var_affiliation,
+      role: var_role,
+      show_: var_show_,
+    );
   }
 
   @protected
@@ -3832,6 +5191,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bool(deserializer));
     } else {
       return null;
     }
@@ -3945,6 +5315,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       user: var_user,
       deviceId: var_deviceId,
       sessionRecord: var_sessionRecord,
+    );
+  }
+
+  @protected
+  RoomConfig sse_decode_room_config(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_opt_String(deserializer);
+    var var_persistent = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_membersOnly = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_nonAnonymous = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_archiving = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_allowInvites = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_public = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_changeSubject = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_password = sse_decode_opt_String(deserializer);
+    return RoomConfig(
+      name: var_name,
+      description: var_description,
+      persistent: var_persistent,
+      membersOnly: var_membersOnly,
+      nonAnonymous: var_nonAnonymous,
+      archiving: var_archiving,
+      allowInvites: var_allowInvites,
+      public: var_public,
+      changeSubject: var_changeSubject,
+      password: var_password,
+    );
+  }
+
+  @protected
+  RoomMember sse_decode_room_member(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jid = sse_decode_String(deserializer);
+    var var_affiliation = sse_decode_String(deserializer);
+    var var_nick = sse_decode_opt_String(deserializer);
+    return RoomMember(
+      jid: var_jid,
+      affiliation: var_affiliation,
+      nick: var_nick,
     );
   }
 
@@ -4158,6 +5568,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_priority = sse_decode_i_32(deserializer);
     var var_subscription = sse_decode_opt_String(deserializer);
     var var_pending = sse_decode_bool(deserializer);
+    var var_room = sse_decode_opt_String(deserializer);
+    var var_nick = sse_decode_opt_String(deserializer);
+    var var_realJid = sse_decode_opt_String(deserializer);
+    var var_affiliation = sse_decode_opt_String(deserializer);
+    var var_role = sse_decode_opt_String(deserializer);
+    var var_groupchat = sse_decode_bool(deserializer);
+    var var_reason = sse_decode_opt_String(deserializer);
+    var var_autojoin = sse_decode_bool(deserializer);
     return XmppEvent(
       kind: var_kind,
       jid: var_jid,
@@ -4179,6 +5597,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       priority: var_priority,
       subscription: var_subscription,
       pending: var_pending,
+      room: var_room,
+      nick: var_nick,
+      realJid: var_realJid,
+      affiliation: var_affiliation,
+      role: var_role,
+      groupchat: var_groupchat,
+      reason: var_reason,
+      autojoin: var_autojoin,
     );
   }
 
@@ -4280,9 +5706,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bookmark(Bookmark self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jid, serializer);
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_String(self.nick, serializer);
+    sse_encode_bool(self.autojoin, serializer);
+    sse_encode_opt_String(self.password, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bookmark(
+    Bookmark self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bookmark(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self, serializer);
   }
 
   @protected
@@ -4310,6 +5761,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_payload_options(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_room_config(
+    RoomConfig self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_room_config(self, serializer);
   }
 
   @protected
@@ -4447,6 +5907,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_joined_room(JoinedRoom self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.room, serializer);
+    sse_encode_String(self.nick, serializer);
+    sse_encode_String(self.affiliation, serializer);
+    sse_encode_String(self.role, serializer);
+    sse_encode_bool(self.created, serializer);
+    sse_encode_opt_String(self.subject, serializer);
+    sse_encode_bool(self.joined, serializer);
+  }
+
+  @protected
   void sse_encode_last_activity(LastActivity self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.seconds, serializer);
@@ -4459,6 +5931,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bookmark(List<Bookmark> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bookmark(item, serializer);
     }
   }
 
@@ -4483,6 +5964,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_disco_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_joined_room(
+    List<JoinedRoom> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_joined_room(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_occupant(List<Occupant> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_occupant(item, serializer);
     }
   }
 
@@ -4541,6 +6043,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_recipient_session(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_room_member(
+    List<RoomMember> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_room_member(item, serializer);
     }
   }
 
@@ -4623,6 +6137,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_occupant(Occupant self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.nick, serializer);
+    sse_encode_String(self.jid, serializer);
+    sse_encode_opt_String(self.realJid, serializer);
+    sse_encode_String(self.affiliation, serializer);
+    sse_encode_String(self.role, serializer);
+    sse_encode_opt_String(self.show_, serializer);
+  }
+
+  @protected
   void sse_encode_one_time_key_batch(
     OneTimeKeyBatch self,
     SseSerializer serializer,
@@ -4697,6 +6222,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bool(self, serializer);
     }
   }
 
@@ -4796,6 +6331,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.user, serializer);
     sse_encode_String(self.deviceId, serializer);
     sse_encode_list_prim_u_8_strict(self.sessionRecord, serializer);
+  }
+
+  @protected
+  void sse_encode_room_config(RoomConfig self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_String(self.description, serializer);
+    sse_encode_opt_box_autoadd_bool(self.persistent, serializer);
+    sse_encode_opt_box_autoadd_bool(self.membersOnly, serializer);
+    sse_encode_opt_box_autoadd_bool(self.nonAnonymous, serializer);
+    sse_encode_opt_box_autoadd_bool(self.archiving, serializer);
+    sse_encode_opt_box_autoadd_bool(self.allowInvites, serializer);
+    sse_encode_opt_box_autoadd_bool(self.public, serializer);
+    sse_encode_opt_box_autoadd_bool(self.changeSubject, serializer);
+    sse_encode_opt_String(self.password, serializer);
+  }
+
+  @protected
+  void sse_encode_room_member(RoomMember self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jid, serializer);
+    sse_encode_String(self.affiliation, serializer);
+    sse_encode_opt_String(self.nick, serializer);
   }
 
   @protected
@@ -4962,6 +6520,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.priority, serializer);
     sse_encode_opt_String(self.subscription, serializer);
     sse_encode_bool(self.pending, serializer);
+    sse_encode_opt_String(self.room, serializer);
+    sse_encode_opt_String(self.nick, serializer);
+    sse_encode_opt_String(self.realJid, serializer);
+    sse_encode_opt_String(self.affiliation, serializer);
+    sse_encode_opt_String(self.role, serializer);
+    sse_encode_bool(self.groupchat, serializer);
+    sse_encode_opt_String(self.reason, serializer);
+    sse_encode_bool(self.autojoin, serializer);
   }
 
   @protected
@@ -5003,6 +6569,9 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
   Future<List<String>> blocklist() =>
       RustLib.instance.api.crateApiXmppXmppSessionBlocklist(that: this);
 
+  Future<List<Bookmark>> bookmarks() =>
+      RustLib.instance.api.crateApiXmppXmppSessionBookmarks(that: this);
+
   /// Every archived message after `after_id` (the last stored
   /// `stanza_id`), up to `limit` (0: 1,000); without `after_id`, the
   /// newest `limit`. `complete` is false when the limit cut it short.
@@ -5013,12 +6582,50 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
         limit: limit,
       );
 
+  Future<void> changeRoomNick({required String room, required String nick}) =>
+      RustLib.instance.api.crateApiXmppXmppSessionChangeRoomNick(
+        that: this,
+        room: room,
+        nick: nick,
+      );
+
   /// Sends unavailable presence, closes the stream and ends the session.
   void close() => RustLib.instance.api.crateApiXmppXmppSessionClose(that: this);
+
+  /// Creates and joins `room`, then applies `config` (empty: an instant
+  /// room). Fails with `conflict` if the room exists.
+  Future<JoinedRoom> createRoom({
+    required String room,
+    required String nick,
+    required RoomConfig config,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionCreateRoom(
+    that: this,
+    room: room,
+    nick: nick,
+    config: config,
+  );
+
+  Future<void> declineRoomInvite({
+    required String room,
+    required String inviter,
+    String? reason,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionDeclineRoomInvite(
+    that: this,
+    room: room,
+    inviter: inviter,
+    reason: reason,
+  );
 
   /// Refuses a `SubscriptionRequest`, or stops `jid` seeing our presence.
   void denySubscription({required String jid}) => RustLib.instance.api
       .crateApiXmppXmppSessionDenySubscription(that: this, jid: jid);
+
+  Future<void> destroyRoom({required String room, String? reason}) =>
+      RustLib.instance.api.crateApiXmppXmppSessionDestroyRoom(
+        that: this,
+        room: room,
+        reason: reason,
+      );
 
   /// What `jid` (our server with null) is and supports.
   Future<DiscoInfo> discoInfo({String? jid, String? node}) => RustLib
@@ -5040,15 +6647,52 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
   Future<VCard> getVcard({String? jid}) => RustLib.instance.api
       .crateApiXmppXmppSessionGetVcard(that: this, jid: jid);
 
+  /// Invites `jid` through the room (XEP-0045).
+  Future<String> inviteToRoom({
+    required String room,
+    required String jid,
+    String? reason,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionInviteToRoom(
+    that: this,
+    room: room,
+    jid: jid,
+    reason: reason,
+  );
+
+  /// Joins `room` as `nick` and waits for the room to confirm. No history
+  /// on join (use `room_catch_up`); rejoined automatically after a fresh
+  /// session until left.
+  Future<JoinedRoom> joinRoom({
+    required String room,
+    required String nick,
+    String? password,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionJoinRoom(
+    that: this,
+    room: room,
+    nick: nick,
+    password: password,
+  );
+
+  List<JoinedRoom> joinedRooms() =>
+      RustLib.instance.api.crateApiXmppXmppSessionJoinedRooms(that: this);
+
   /// XEP-0012 last activity of `jid`.
   Future<LastActivity> lastActivity({required String jid}) => RustLib
       .instance
       .api
       .crateApiXmppXmppSessionLastActivity(that: this, jid: jid);
 
+  /// Leaves `room`; it is not rejoined. `RoomLeft` follows.
+  Future<void> leaveRoom({required String room}) => RustLib.instance.api
+      .crateApiXmppXmppSessionLeaveRoom(that: this, room: room);
+
   /// One page of our message archive.
   Future<MamPage> mamQuery({required MamQuery query}) => RustLib.instance.api
       .crateApiXmppXmppSessionMamQuery(that: this, query: query);
+
+  /// The server's group chat service (e.g. `conference.example.com`).
+  Future<String?> mucService() =>
+      RustLib.instance.api.crateApiXmppXmppSessionMucService(that: this);
 
   /// Unacked outgoing messages, to persist (see `OutboxChanged`).
   List<OutboxEntry> outbox() =>
@@ -5066,6 +6710,9 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
   /// Delivers payloads in `ns` as `Payload` events from now on.
   void registerPayloadNamespace({required String ns}) => RustLib.instance.api
       .crateApiXmppXmppSessionRegisterPayloadNamespace(that: this, ns: ns);
+
+  Future<void> removeBookmark({required String room}) => RustLib.instance.api
+      .crateApiXmppXmppSessionRemoveBookmark(that: this, room: room);
 
   /// Removes `jid` from the roster, cancelling both subscriptions.
   Future<void> removeRosterItem({required String jid}) => RustLib.instance.api
@@ -5090,6 +6737,49 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
       .instance
       .api
       .crateApiXmppXmppSessionRestoreOutbox(that: this, entries: entries);
+
+  Future<List<RoomMember>> roomAffiliations({
+    required String room,
+    required String affiliation,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionRoomAffiliations(
+    that: this,
+    room: room,
+    affiliation: affiliation,
+  );
+
+  /// Catch-up of `room` after `after_id`, like `catch_up`.
+  Future<MamPage> roomCatchUp({
+    required String room,
+    String? afterId,
+    required int limit,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionRoomCatchUp(
+    that: this,
+    room: room,
+    afterId: afterId,
+    limit: limit,
+  );
+
+  Future<RoomConfig> roomConfig({required String room}) => RustLib.instance.api
+      .crateApiXmppXmppSessionRoomConfig(that: this, room: room);
+
+  /// One page of `room`'s archive.
+  Future<MamPage> roomMamQuery({
+    required String room,
+    required MamQuery query,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionRoomMamQuery(
+    that: this,
+    room: room,
+    query: query,
+  );
+
+  /// Owners, admins and members of `room`.
+  Future<List<RoomMember>> roomMembers({required String room}) => RustLib
+      .instance
+      .api
+      .crateApiXmppXmppSessionRoomMembers(that: this, room: room);
+
+  List<Occupant> roomOccupants({required String room}) => RustLib.instance.api
+      .crateApiXmppXmppSessionRoomOccupants(that: this, room: room);
 
   /// The roster as last fetched (after `RosterLoaded`) and updated by
   /// pushes.
@@ -5124,6 +6814,18 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
     to: to,
     replaces: replaces,
     body: body,
+  );
+
+  /// Invites `to` directly (XEP-0249), stored if offline.
+  Future<String> sendDirectInvite({
+    required String to,
+    required String room,
+    String? reason,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSendDirectInvite(
+    that: this,
+    to: to,
+    room: room,
+    reason: reason,
   );
 
   /// Read marker (XEP-0333): tells `to` that message `id` and everything
@@ -5207,6 +6909,9 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
         target: target,
       );
 
+  Future<void> setBookmark({required Bookmark bookmark}) => RustLib.instance.api
+      .crateApiXmppXmppSessionSetBookmark(that: this, bookmark: bookmark);
+
   /// XEP-0352: whether the app is in use (false when backgrounded or the
   /// window is hidden).
   void setClientActive({required bool active}) => RustLib.instance.api
@@ -5222,6 +6927,50 @@ class XmppSessionImpl extends RustOpaque implements XmppSession {
     show_: show_,
     status: status,
     priority: priority,
+  );
+
+  Future<void> setRoomAffiliation({
+    required String room,
+    required String jid,
+    required String affiliation,
+    String? reason,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSetRoomAffiliation(
+    that: this,
+    room: room,
+    jid: jid,
+    affiliation: affiliation,
+    reason: reason,
+  );
+
+  Future<void> setRoomConfig({
+    required String room,
+    required RoomConfig config,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSetRoomConfig(
+    that: this,
+    room: room,
+    config: config,
+  );
+
+  Future<void> setRoomRole({
+    required String room,
+    required String nick,
+    required String role,
+    String? reason,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSetRoomRole(
+    that: this,
+    room: room,
+    nick: nick,
+    role: role,
+    reason: reason,
+  );
+
+  Future<String> setRoomSubject({
+    required String room,
+    required String subject,
+  }) => RustLib.instance.api.crateApiXmppXmppSessionSetRoomSubject(
+    that: this,
+    room: room,
+    subject: subject,
   );
 
   /// Adds `jid` to the roster or updates its name and groups.

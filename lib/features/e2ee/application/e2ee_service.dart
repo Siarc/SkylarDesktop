@@ -42,6 +42,11 @@ enum E2eeFailure {
   /// The stanza's sender is not the envelope's (sender) account.
   wrongSender,
 
+  /// The envelope was addressed to another conversation than the one it
+  /// arrived in (a direct message claiming a room, or a room message
+  /// claiming another room or a direct chat). Dropped.
+  wrongConversation,
+
   /// The content was not valid, or too large to send.
   badContent,
 
@@ -107,6 +112,7 @@ class DecryptedMessage {
     required this.chatJid,
     required this.outgoing,
     required this.newSession,
+    this.group = false,
   });
 
   final E2eeContent content;
@@ -126,6 +132,9 @@ class DecryptedMessage {
 
   /// It started a new session with [sender].
   final bool newSession;
+
+  /// It arrived as a group chat message ([chatJid] is the room).
+  final bool group;
 }
 
 /// End-to-end encryption for one account on this device: keeps the device
@@ -298,224 +307,289 @@ class E2eeService {
   /// Throws [E2eeException] with [E2eeFailure.noRecipients] when [jid] has
   /// no device that can receive it.
   Future<EncryptedMessage> encryptForUser(String jid, E2eeContent content) =>
-      _serial(() async {
-        final bytes = content.encode();
-        if (bytes.length > E2eeContent.maxBytes) {
-          throw const E2eeException(E2eeFailure.badContent, 'too large');
-        }
-        final deviceKeys = await _deviceKeys();
-        final state = _state!;
-        final targets = <DeviceAddress>{
-          for (final d in await _devicesOf(jid)) DeviceAddress(jid, d),
-          for (final d in await _devicesOf(ownUser)) DeviceAddress(ownUser, d),
-        }..remove(self);
+      _encrypt(jid, [jid], content, group: false);
 
-        final changed = <DeviceAddress>[];
-        final unavailable = <DeviceAddress>[];
-        final ready = <DeviceAddress>[];
-        for (final device in targets.toList()..sort()) {
-          if (state.records.containsKey(device) && !_stale.contains(device)) {
-            ready.add(device);
-            continue;
-          }
-          try {
-            final peer = await _keys.fetchBundle(
-              device.user,
-              device.device,
-              claim: true,
-            );
-            if (peer == null) {
-              unavailable.add(device);
-              continue;
-            }
-            final started = await rust.startSession(
-              deviceKeys: deviceKeys,
-              peerUser: device.user,
-              peerDevice: device.device,
-              bundle: peer.bundle,
-              oneTimeX25519: peer.oneTimeX25519,
-              oneTimeMlKem: peer.oneTimeMlKem768,
-              pinnedSigningKey: state.pins[device],
-              sessionRecord: state.records[device],
-              now: _now,
-            );
-            state.records[device] = started.sessionRecord;
-            state.pins[device] = started.signingKey;
-            _stale.remove(device);
-            ready.add(device);
-          } on E2eeError catch (e) {
-            (e.kind == E2eeErrorKind.safetyNumberChanged ? changed : unavailable)
-                .add(device);
-          }
-        }
-        // Started sessions are kept even if nothing else succeeds.
-        await _save();
+  /// Encrypts [content] once for a group chat: for every device of every
+  /// account in [members] (the room's members by real bare JID) and this
+  /// account's other devices. The envelope's conversation is [room], so it
+  /// can't be replayed into another chat. Send [EncryptedMessage.xml] to
+  /// [room] as one groupchat message.
+  ///
+  /// Devices whose key changed or that can't be reached are left out and
+  /// reported, as are members whose device list can't be fetched; sending
+  /// to the others goes on. Throws [E2eeException] with
+  /// [E2eeFailure.noRecipients] when no other member has a device that can
+  /// receive it (or, alone in the room, when we have no other device).
+  Future<EncryptedMessage> encryptForGroup(
+    String room,
+    Iterable<String> members,
+    E2eeContent content,
+  ) => _encrypt(room, members, content, group: true);
 
-        if (!ready.any((d) => d.user == jid) && jid != ownUser) {
-          final peerChanged = changed.where((d) => d.user == jid);
-          if (peerChanged.isNotEmpty) {
-            throw E2eeException(
-              E2eeFailure.safetyNumberChanged,
-              'the recipient\'s keys changed',
-              device: peerChanged.first,
-            );
-          }
-          throw const E2eeException(
-            E2eeFailure.noRecipients,
-            'no device of the recipient can receive',
-          );
+  Future<EncryptedMessage> _encrypt(
+    String conversation,
+    Iterable<String> users,
+    E2eeContent content, {
+    required bool group,
+  }) => _serial(() async {
+    final bytes = content.encode();
+    if (bytes.length > E2eeContent.maxBytes) {
+      throw const E2eeException(E2eeFailure.badContent, 'too large');
+    }
+    final deviceKeys = await _deviceKeys();
+    final state = _state!;
+    final members = {for (final u in users) u.split('/').first}
+      ..remove(ownUser);
+    final targets = <DeviceAddress>{};
+    for (final user in [...members, ownUser]) {
+      try {
+        for (final d in await _devicesOf(user)) {
+          targets.add(DeviceAddress(user, d));
         }
-        if (ready.isEmpty) {
-          throw const E2eeException(E2eeFailure.noRecipients, 'no devices');
-        }
+      } catch (_) {
+        // One member's directory entry failing must not stop the
+        // group; a direct chat has no one else to send to.
+        if (!group || user == ownUser) rethrow;
+      }
+    }
+    targets.remove(self);
+    final jid = group ? null : conversation;
 
-        final rust.SealedEnvelope sealed;
-        try {
-          sealed = await rust.encryptEnvelope(
-            senderUser: ownUser,
-            senderDevice: ownDevice,
-            conversation: jid,
-            content: bytes,
-            recipients: [
-              for (final d in ready)
-                rust.RecipientSession(
-                  user: d.user,
-                  deviceId: d.device,
-                  sessionRecord: state.records[d]!,
-                ),
-            ],
-          );
-        } on E2eeError catch (e) {
-          throw _failure(e);
-        } finally {
-          wipe(bytes);
-        }
-        for (final s in sealed.sessions) {
-          state.records[DeviceAddress(s.user, s.deviceId)] = s.sessionRecord;
-        }
-        await _save();
-        return EncryptedMessage(
-          to: jid,
-          envelope: sealed.envelope,
-          recipients: ready,
-          safetyNumberChanged: changed,
-          unavailable: unavailable,
+    final changed = <DeviceAddress>[];
+    final unavailable = <DeviceAddress>[];
+    final ready = <DeviceAddress>[];
+    for (final device in targets.toList()..sort()) {
+      if (state.records.containsKey(device) && !_stale.contains(device)) {
+        ready.add(device);
+        continue;
+      }
+      try {
+        final peer = await _keys.fetchBundle(
+          device.user,
+          device.device,
+          claim: true,
         );
-      });
+        if (peer == null) {
+          unavailable.add(device);
+          continue;
+        }
+        final started = await rust.startSession(
+          deviceKeys: deviceKeys,
+          peerUser: device.user,
+          peerDevice: device.device,
+          bundle: peer.bundle,
+          oneTimeX25519: peer.oneTimeX25519,
+          oneTimeMlKem: peer.oneTimeMlKem768,
+          pinnedSigningKey: state.pins[device],
+          sessionRecord: state.records[device],
+          now: _now,
+        );
+        state.records[device] = started.sessionRecord;
+        state.pins[device] = started.signingKey;
+        _stale.remove(device);
+        ready.add(device);
+      } on E2eeError catch (e) {
+        (e.kind == E2eeErrorKind.safetyNumberChanged ? changed : unavailable)
+            .add(device);
+      }
+    }
+    // Started sessions are kept even if nothing else succeeds.
+    await _save();
+
+    if (group && members.isNotEmpty && !ready.any((d) => d.user != ownUser)) {
+      throw const E2eeException(
+        E2eeFailure.noRecipients,
+        'no member of the group can receive',
+      );
+    }
+    if (jid != null && !ready.any((d) => d.user == jid) && jid != ownUser) {
+      final peerChanged = changed.where((d) => d.user == jid);
+      if (peerChanged.isNotEmpty) {
+        throw E2eeException(
+          E2eeFailure.safetyNumberChanged,
+          'the recipient\'s keys changed',
+          device: peerChanged.first,
+        );
+      }
+      throw const E2eeException(
+        E2eeFailure.noRecipients,
+        'no device of the recipient can receive',
+      );
+    }
+    if (ready.isEmpty) {
+      throw const E2eeException(E2eeFailure.noRecipients, 'no devices');
+    }
+
+    final rust.SealedEnvelope sealed;
+    try {
+      sealed = await rust.encryptEnvelope(
+        senderUser: ownUser,
+        senderDevice: ownDevice,
+        conversation: conversation,
+        content: bytes,
+        recipients: [
+          for (final d in ready)
+            rust.RecipientSession(
+              user: d.user,
+              deviceId: d.device,
+              sessionRecord: state.records[d]!,
+            ),
+        ],
+      );
+    } on E2eeError catch (e) {
+      throw _failure(e);
+    } finally {
+      wipe(bytes);
+    }
+    for (final s in sealed.sessions) {
+      state.records[DeviceAddress(s.user, s.deviceId)] = s.sessionRecord;
+    }
+    await _save();
+    return EncryptedMessage(
+      to: conversation,
+      envelope: sealed.envelope,
+      recipients: ready,
+      safetyNumberChanged: changed,
+      unavailable: unavailable,
+    );
+  });
 
   /// Decrypts an envelope addressed to this device. [from] is the stanza's
-  /// sender (bare or full JID); when given it must be the envelope's sender
-  /// account.
+  /// sender (bare or full JID; for a group message the sender's real JID);
+  /// when given it must be the envelope's sender account.
+  ///
+  /// [room]: the envelope arrived as a message of that group chat, and must
+  /// be addressed to it. Without it, an envelope from another account must
+  /// be addressed to this one (a direct message can't claim a room or
+  /// another chat). Otherwise [E2eeFailure.wrongConversation].
   ///
   /// Throws [E2eeException]: [E2eeFailure.duplicate] means drop silently;
   /// [E2eeFailure.noSession] and [E2eeFailure.undecryptable] mean the
   /// message is lost and the next message to that device starts a new
   /// session.
-  Future<DecryptedMessage> decrypt(Uint8List envelope, {String? from}) =>
-      _serial(() async {
-        final deviceKeys = await _deviceKeys();
-        final state = _state!;
-        final rust.EnvelopeInfo info;
-        try {
-          info = await rust.envelopeInfo(
-            envelope: envelope,
-            ownUser: ownUser,
-            ownDevice: ownDevice,
-          );
-        } on E2eeError catch (e) {
-          throw _failure(e);
-        }
-        final sender = DeviceAddress(info.senderUser, info.senderDevice);
-        if (from != null && from.split('/').first != info.senderUser) {
-          throw E2eeException(
-            E2eeFailure.wrongSender,
-            'stanza sender is not the envelope sender',
-            device: sender,
-          );
-        }
-        if (!info.forThisDevice) {
-          throw E2eeException(
-            E2eeFailure.notForThisDevice,
-            'not addressed to this device',
-            device: sender,
-          );
-        }
-
-        Future<rust.OpenedEnvelope> open(Uint8List? bundle) =>
-            rust.decryptEnvelope(
-              deviceKeys: deviceKeys,
-              envelope: envelope,
-              sessionRecord: state.records[sender],
-              senderBundle: bundle,
-              pinnedSigningKey: state.pins[sender],
-              now: _now,
-            );
-
-        rust.OpenedEnvelope opened;
-        try {
-          // A session start with no record: fetch the bundle right away.
-          final needsBundle =
-              info.startsSession && !state.records.containsKey(sender);
-          try {
-            opened = await open(needsBundle ? await _senderBundle(sender) : null);
-          } on E2eeError catch (e) {
-            if (e.kind != E2eeErrorKind.senderBundleNeeded) rethrow;
-            opened = await open(await _senderBundle(sender));
-          }
-        } on E2eeError catch (e) {
-          if (e.kind == E2eeErrorKind.noSession ||
-              e.kind == E2eeErrorKind.undecryptable) {
-            _stale.add(sender);
-          }
-          throw _failure(e, sender);
-        }
-
-        final usedOneTimeKeys = opened.deviceKeys != null;
-        if (opened.deviceKeys case final keys?) state.deviceKeys = keys;
-        if (opened.senderSigningKey case final key?) state.pins[sender] = key;
-        state.records[sender] = opened.sessionRecord;
-        if (opened.newSession) {
-          _stale.remove(sender);
-          // A device we hadn't seen: its account's list is out of date.
-          if (!(_deviceLists[sender.user]?.$2.contains(sender.device) ??
-              true)) {
-            _deviceLists.remove(sender.user);
-          }
-        }
-        await _save();
-        if (usedOneTimeKeys) {
-          wipe(deviceKeys);
-          if (!_oneTimeKeysUsed.isClosed) _oneTimeKeysUsed.add(null);
-        }
-
-        final E2eeContent content;
-        try {
-          content = E2eeContent.decode(opened.content);
-        } on FormatException catch (e) {
-          throw E2eeException(
-            E2eeFailure.badContent,
-            e.message,
-            device: sender,
-          );
-        } finally {
-          wipe(opened.content);
-        }
-        final outgoing = sender.user == ownUser;
-        return DecryptedMessage(
-          content: content,
-          sender: sender,
-          conversation: opened.conversation,
-          chatJid: outgoing || opened.conversation != ownUser
-              ? opened.conversation
-              : sender.user,
-          outgoing: outgoing,
-          newSession: opened.newSession,
+  Future<DecryptedMessage> decrypt(
+    Uint8List envelope, {
+    String? from,
+    String? room,
+  }) => _serial(() async {
+    final deviceKeys = await _deviceKeys();
+    final state = _state!;
+    final rust.EnvelopeInfo info;
+    try {
+      info = await rust.envelopeInfo(
+        envelope: envelope,
+        ownUser: ownUser,
+        ownDevice: ownDevice,
+      );
+    } on E2eeError catch (e) {
+      throw _failure(e);
+    }
+    final sender = DeviceAddress(info.senderUser, info.senderDevice);
+    if (from != null && from.split('/').first != info.senderUser) {
+      throw E2eeException(
+        E2eeFailure.wrongSender,
+        'stanza sender is not the envelope sender',
+        device: sender,
+      );
+    }
+    // Checked before opening (no session state is used up), and again
+    // below on the authenticated value.
+    void checkConversation(String conversation) {
+      final expected = room ?? (info.senderUser == ownUser ? null : ownUser);
+      if (expected != null && conversation != expected) {
+        throw E2eeException(
+          E2eeFailure.wrongConversation,
+          'addressed to another conversation',
+          device: sender,
         );
-      });
+      }
+    }
+
+    checkConversation(info.conversation);
+    if (!info.forThisDevice) {
+      throw E2eeException(
+        E2eeFailure.notForThisDevice,
+        'not addressed to this device',
+        device: sender,
+      );
+    }
+
+    Future<rust.OpenedEnvelope> open(Uint8List? bundle) => rust.decryptEnvelope(
+      deviceKeys: deviceKeys,
+      envelope: envelope,
+      sessionRecord: state.records[sender],
+      senderBundle: bundle,
+      pinnedSigningKey: state.pins[sender],
+      now: _now,
+    );
+
+    rust.OpenedEnvelope opened;
+    try {
+      // A session start with no record: fetch the bundle right away.
+      final needsBundle =
+          info.startsSession && !state.records.containsKey(sender);
+      try {
+        opened = await open(needsBundle ? await _senderBundle(sender) : null);
+      } on E2eeError catch (e) {
+        if (e.kind != E2eeErrorKind.senderBundleNeeded) rethrow;
+        opened = await open(await _senderBundle(sender));
+      }
+    } on E2eeError catch (e) {
+      if (e.kind == E2eeErrorKind.noSession ||
+          e.kind == E2eeErrorKind.undecryptable) {
+        _stale.add(sender);
+      }
+      throw _failure(e, sender);
+    }
+
+    checkConversation(opened.conversation);
+    final usedOneTimeKeys = opened.deviceKeys != null;
+    if (opened.deviceKeys case final keys?) state.deviceKeys = keys;
+    if (opened.senderSigningKey case final key?) state.pins[sender] = key;
+    state.records[sender] = opened.sessionRecord;
+    if (opened.newSession) {
+      _stale.remove(sender);
+      // A device we hadn't seen: its account's list is out of date.
+      if (!(_deviceLists[sender.user]?.$2.contains(sender.device) ?? true)) {
+        _deviceLists.remove(sender.user);
+      }
+    }
+    await _save();
+    if (usedOneTimeKeys) {
+      wipe(deviceKeys);
+      if (!_oneTimeKeysUsed.isClosed) _oneTimeKeysUsed.add(null);
+    }
+
+    final E2eeContent content;
+    try {
+      content = E2eeContent.decode(opened.content);
+    } on FormatException catch (e) {
+      throw E2eeException(E2eeFailure.badContent, e.message, device: sender);
+    } finally {
+      wipe(opened.content);
+    }
+    final outgoing = sender.user == ownUser;
+    return DecryptedMessage(
+      content: content,
+      sender: sender,
+      conversation: opened.conversation,
+      chatJid:
+          room ??
+          (outgoing || opened.conversation != ownUser
+              ? opened.conversation
+              : sender.user),
+      group: room != null,
+      outgoing: outgoing,
+      newSession: opened.newSession,
+    );
+  });
 
   Future<Uint8List?> _senderBundle(DeviceAddress sender) async =>
-      (await _keys.fetchBundle(sender.user, sender.device, claim: false))
-          ?.bundle;
+      (await _keys.fetchBundle(
+        sender.user,
+        sender.device,
+        claim: false,
+      ))?.bundle;
 
   static E2eeException _failure(E2eeError e, [DeviceAddress? device]) {
     final failure = switch (e.kind) {

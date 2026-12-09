@@ -165,6 +165,43 @@ pub enum XmppEventKind {
     /// the server's reason, if any. The session stops instead of taking the
     /// resource back; `Closed` follows.
     Replaced,
+    /// We are in `room` (self-presence): after `join_room`, `create_room`
+    /// or the automatic rejoin after a fresh session. `nick`,
+    /// `affiliation`, `role` are ours; `items` the status codes (`201`:
+    /// created by this join); `text` the subject if known. Catch up with
+    /// `room_catch_up` after a rejoin.
+    RoomJoined,
+    /// Joining `room` (or a nick change) failed: `text` is the condition
+    /// (`conflict`, `registration-required`, `forbidden`...), `nick` the
+    /// nick tried, `reason` the server's text.
+    RoomJoinFailed,
+    /// We are no longer in `room`: `text` is `left`, `kicked`, `banned`,
+    /// `affiliation`, `members-only`, `destroyed`, `shutdown` or `error`;
+    /// `reason` the reason, `to` the actor, `ref_jid` a destroyed room's
+    /// replacement.
+    RoomLeft,
+    /// Someone in `room` came, changed or went: `jid` (`room/nick`),
+    /// `nick`, `real_jid`, `affiliation`, `role`, `show`, `available`,
+    /// `items` status codes (`303` nick change with the new nick in
+    /// `text`), `reason`.
+    Occupant,
+    /// The subject of `room` is `text`, set by `nick`.
+    RoomSubject,
+    /// An invitation to `room` from `jid`; `namespace` is
+    /// `jabber:x:conference` (direct) or `http://jabber.org/protocol/muc#user`
+    /// (through the room); `reason` the inviter's message.
+    RoomInvite,
+    /// `jid` declined our invitation to `room`.
+    RoomInviteDeclined,
+    /// `room` changed its configuration; `items` the status codes.
+    RoomConfigChanged,
+    /// The affiliation of `real_jid` in `room` is now `affiliation`.
+    RoomAffiliation,
+    /// A bookmark was added or changed: `room`, `text` (name), `nick`,
+    /// `autojoin`.
+    Bookmark,
+    /// The bookmark of `room` was removed (no `room`: all of them).
+    BookmarkRemoved,
 }
 
 impl From<core::XmppEventKind> for XmppEventKind {
@@ -201,6 +238,17 @@ impl From<core::XmppEventKind> for XmppEventKind {
             K::Retraction => Self::Retraction,
             K::Reaction => Self::Reaction,
             K::Replaced => Self::Replaced,
+            K::RoomJoined => Self::RoomJoined,
+            K::RoomJoinFailed => Self::RoomJoinFailed,
+            K::RoomLeft => Self::RoomLeft,
+            K::Occupant => Self::Occupant,
+            K::RoomSubject => Self::RoomSubject,
+            K::RoomInvite => Self::RoomInvite,
+            K::RoomInviteDeclined => Self::RoomInviteDeclined,
+            K::RoomConfigChanged => Self::RoomConfigChanged,
+            K::RoomAffiliation => Self::RoomAffiliation,
+            K::Bookmark => Self::Bookmark,
+            K::BookmarkRemoved => Self::BookmarkRemoved,
         }
     }
 }
@@ -254,6 +302,26 @@ pub struct XmppEvent {
     /// Roster: our subscription request to this contact is pending.
     #[frb(default = false)]
     pub pending: bool,
+    /// The room (bare JID) of a group event.
+    pub room: Option<String>,
+    /// A nick in a room: a group message's sender, an occupant, ours.
+    pub nick: Option<String>,
+    /// The real bare JID behind a nick.
+    pub real_jid: Option<String>,
+    /// Room affiliation: `owner`, `admin`, `member`, `outcast`, `none`.
+    pub affiliation: Option<String>,
+    /// Room role: `moderator`, `participant`, `visitor`, `none`.
+    pub role: Option<String>,
+    /// A group message (type `groupchat`): `room`, `nick` and `real_jid`
+    /// are set, `stanza_id` is the room's archive id, `outgoing` marks
+    /// our own reflected message.
+    #[frb(default = false)]
+    pub groupchat: bool,
+    /// The reason given for a kick, ban, invitation, decline or error.
+    pub reason: Option<String>,
+    /// Bookmark: join the room automatically.
+    #[frb(default = false)]
+    pub autojoin: bool,
 }
 
 impl From<core::XmppEvent> for XmppEvent {
@@ -279,6 +347,190 @@ impl From<core::XmppEvent> for XmppEvent {
             priority: e.priority,
             subscription: e.subscription,
             pending: e.pending,
+            room: e.room,
+            nick: e.nick,
+            real_jid: e.real_jid,
+            affiliation: e.affiliation,
+            role: e.role,
+            groupchat: e.groupchat,
+            reason: e.reason,
+            autojoin: e.autojoin,
+        }
+    }
+}
+
+/// A room we are in or joining.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinedRoom {
+    /// The room's bare JID.
+    pub room: String,
+    /// Our nick.
+    pub nick: String,
+    /// Our affiliation: `owner`, `admin`, `member`, `none`.
+    pub affiliation: String,
+    /// Our role: `moderator`, `participant`, `visitor`.
+    pub role: String,
+    /// The join created the room.
+    pub created: bool,
+    pub subject: Option<String>,
+    /// The join completed (false while joining or rejoining).
+    pub joined: bool,
+}
+
+impl From<core::JoinedRoom> for JoinedRoom {
+    fn from(r: core::JoinedRoom) -> Self {
+        JoinedRoom {
+            room: r.room,
+            nick: r.nick,
+            affiliation: r.affiliation,
+            role: r.role,
+            created: r.created,
+            subject: r.subject,
+            joined: r.joined,
+        }
+    }
+}
+
+/// Someone in a room.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Occupant {
+    pub nick: String,
+    /// `room/nick`.
+    pub jid: String,
+    /// Their real bare JID.
+    pub real_jid: Option<String>,
+    pub affiliation: String,
+    pub role: String,
+    pub show: Option<String>,
+}
+
+impl From<core::Occupant> for Occupant {
+    fn from(o: core::Occupant) -> Self {
+        Occupant {
+            nick: o.nick,
+            jid: o.jid,
+            real_jid: o.real_jid,
+            affiliation: o.affiliation,
+            role: o.role,
+            show: o.show,
+        }
+    }
+}
+
+/// An entry of a room's affiliation list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomMember {
+    /// Bare JID.
+    pub jid: String,
+    /// `owner`, `admin`, `member` or `outcast`.
+    pub affiliation: String,
+    pub nick: Option<String>,
+}
+
+impl From<core::RoomMember> for RoomMember {
+    fn from(m: core::RoomMember) -> Self {
+        RoomMember {
+            jid: m.jid,
+            affiliation: m.affiliation,
+            nick: m.nick,
+        }
+    }
+}
+
+/// Room settings. `None` leaves a setting unchanged when writing and means
+/// "not offered" when reading.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RoomConfig {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub persistent: Option<bool>,
+    pub members_only: Option<bool>,
+    /// Everyone sees real JIDs.
+    pub non_anonymous: Option<bool>,
+    /// The room keeps an archive (MAM).
+    pub archiving: Option<bool>,
+    pub allow_invites: Option<bool>,
+    /// Listed in the room directory.
+    pub public: Option<bool>,
+    pub change_subject: Option<bool>,
+    /// `Some("")` removes the password.
+    pub password: Option<String>,
+}
+
+impl RoomConfig {
+    /// The settings Skylar groups use: persistent, members-only,
+    /// non-anonymous, archived, unlisted, invites and subject by owners.
+    #[frb(sync)]
+    pub fn skylar_group(name: Option<String>) -> RoomConfig {
+        core::RoomConfig::skylar_group(name).into()
+    }
+}
+
+impl From<core::RoomConfig> for RoomConfig {
+    fn from(c: core::RoomConfig) -> Self {
+        RoomConfig {
+            name: c.name,
+            description: c.description,
+            persistent: c.persistent,
+            members_only: c.members_only,
+            non_anonymous: c.non_anonymous,
+            archiving: c.archiving,
+            allow_invites: c.allow_invites,
+            public: c.public,
+            change_subject: c.change_subject,
+            password: c.password,
+        }
+    }
+}
+
+impl From<RoomConfig> for core::RoomConfig {
+    fn from(c: RoomConfig) -> Self {
+        core::RoomConfig {
+            name: c.name,
+            description: c.description,
+            persistent: c.persistent,
+            members_only: c.members_only,
+            non_anonymous: c.non_anonymous,
+            archiving: c.archiving,
+            allow_invites: c.allow_invites,
+            public: c.public,
+            change_subject: c.change_subject,
+            password: c.password,
+        }
+    }
+}
+
+/// A bookmarked room (XEP-0402).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bookmark {
+    /// The room's bare JID.
+    pub jid: String,
+    pub name: Option<String>,
+    pub nick: Option<String>,
+    pub autojoin: bool,
+    pub password: Option<String>,
+}
+
+impl From<core::Bookmark> for Bookmark {
+    fn from(b: core::Bookmark) -> Self {
+        Bookmark {
+            jid: b.jid,
+            name: b.name,
+            nick: b.nick,
+            autojoin: b.autojoin,
+            password: b.password,
+        }
+    }
+}
+
+impl From<Bookmark> for core::Bookmark {
+    fn from(b: Bookmark) -> Self {
+        core::Bookmark {
+            jid: b.jid,
+            name: b.name,
+            nick: b.nick,
+            autojoin: b.autojoin,
+            password: b.password,
         }
     }
 }
@@ -943,6 +1195,131 @@ impl XmppSession {
             .into())
     }
 
+    // --- Group chats -----------------------------------------------------------
+
+    /// The server's group chat service (e.g. `conference.example.com`).
+    pub async fn muc_service(&self) -> anyhow::Result<Option<String>> {
+        Ok(self.inner.muc_service().await?)
+    }
+
+    /// Joins `room` as `nick` and waits for the room to confirm. No history
+    /// on join (use `room_catch_up`); rejoined automatically after a fresh
+    /// session until left.
+    pub async fn join_room(&self, room: String, nick: String, password: Option<String>) -> anyhow::Result<JoinedRoom> {
+        Ok(self.inner.join_room(&room, &nick, password.as_deref()).await?.into())
+    }
+
+    /// Leaves `room`; it is not rejoined. `RoomLeft` follows.
+    pub fn leave_room(&self, room: String) -> anyhow::Result<()> {
+        self.inner.leave_room(&room)
+    }
+
+    pub fn change_room_nick(&self, room: String, nick: String) -> anyhow::Result<()> {
+        self.inner.change_room_nick(&room, &nick)
+    }
+
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn joined_rooms(&self) -> Vec<JoinedRoom> {
+        self.inner.joined_rooms().into_iter().map(Into::into).collect()
+    }
+
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn room_occupants(&self, room: String) -> Vec<Occupant> {
+        self.inner.room_occupants(&room).into_iter().map(Into::into).collect()
+    }
+
+    /// Creates and joins `room`, then applies `config` (empty: an instant
+    /// room). Fails with `conflict` if the room exists.
+    pub async fn create_room(&self, room: String, nick: String, config: RoomConfig) -> anyhow::Result<JoinedRoom> {
+        Ok(self.inner.create_room(&room, &nick, config.into()).await?.into())
+    }
+
+    pub async fn room_config(&self, room: String) -> anyhow::Result<RoomConfig> {
+        Ok(self.inner.room_config(&room).await?.into())
+    }
+
+    pub async fn set_room_config(&self, room: String, config: RoomConfig) -> anyhow::Result<()> {
+        Ok(self.inner.set_room_config(&room, config.into()).await?)
+    }
+
+    pub async fn destroy_room(&self, room: String, reason: Option<String>) -> anyhow::Result<()> {
+        Ok(self.inner.destroy_room(&room, reason.as_deref()).await?)
+    }
+
+    pub async fn room_affiliations(&self, room: String, affiliation: String) -> anyhow::Result<Vec<RoomMember>> {
+        Ok(self
+            .inner
+            .room_affiliations(&room, &affiliation)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// Owners, admins and members of `room`.
+    pub async fn room_members(&self, room: String) -> anyhow::Result<Vec<RoomMember>> {
+        Ok(self.inner.room_members(&room).await?.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn set_room_affiliation(
+        &self,
+        room: String,
+        jid: String,
+        affiliation: String,
+        reason: Option<String>,
+    ) -> anyhow::Result<()> {
+        Ok(self
+            .inner
+            .set_room_affiliation(&room, &jid, &affiliation, reason.as_deref())
+            .await?)
+    }
+
+    pub async fn set_room_role(&self, room: String, nick: String, role: String, reason: Option<String>) -> anyhow::Result<()> {
+        Ok(self.inner.set_room_role(&room, &nick, &role, reason.as_deref()).await?)
+    }
+
+    pub fn set_room_subject(&self, room: String, subject: String) -> anyhow::Result<String> {
+        self.inner.set_room_subject(&room, &subject)
+    }
+
+    /// Invites `jid` through the room (XEP-0045).
+    pub fn invite_to_room(&self, room: String, jid: String, reason: Option<String>) -> anyhow::Result<String> {
+        self.inner.invite_to_room(&room, &jid, reason.as_deref())
+    }
+
+    /// Invites `to` directly (XEP-0249), stored if offline.
+    pub fn send_direct_invite(&self, to: String, room: String, reason: Option<String>) -> anyhow::Result<String> {
+        self.inner.send_direct_invite(&to, &room, reason.as_deref())
+    }
+
+    pub fn decline_room_invite(&self, room: String, inviter: String, reason: Option<String>) -> anyhow::Result<()> {
+        self.inner.decline_room_invite(&room, &inviter, reason.as_deref())
+    }
+
+    /// One page of `room`'s archive.
+    pub async fn room_mam_query(&self, room: String, query: MamQuery) -> anyhow::Result<MamPage> {
+        Ok(self.inner.room_mam_query(&room, query.into()).await?.into())
+    }
+
+    /// Catch-up of `room` after `after_id`, like `catch_up`.
+    pub async fn room_catch_up(&self, room: String, after_id: Option<String>, limit: u32) -> anyhow::Result<MamPage> {
+        Ok(self.inner.room_catch_up(&room, after_id.as_deref(), limit).await?.into())
+    }
+
+    // --- Bookmarks ---------------------------------------------------------------
+
+    pub async fn bookmarks(&self) -> anyhow::Result<Vec<Bookmark>> {
+        Ok(self.inner.bookmarks().await?.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn set_bookmark(&self, bookmark: Bookmark) -> anyhow::Result<()> {
+        Ok(self.inner.set_bookmark(bookmark.into()).await?)
+    }
+
+    pub async fn remove_bookmark(&self, room: String) -> anyhow::Result<()> {
+        Ok(self.inner.remove_bookmark(&room).await?)
+    }
+
     /// Sends unavailable presence, closes the stream and ends the session.
     #[flutter_rust_bridge::frb(sync)]
     pub fn close(&self) {
@@ -969,6 +1346,41 @@ mod tests {
             iq_timeout_secs: 0,
             payload_namespaces: vec![],
         }
+    }
+
+    #[test]
+    fn group_types_map_field_for_field() {
+        let c = RoomConfig::skylar_group(Some("Team".into()));
+        assert_eq!(c.members_only, Some(true));
+        let back: core::RoomConfig = c.clone().into();
+        assert_eq!(RoomConfig::from(back), c);
+        let b = Bookmark {
+            jid: "team@conference.localhost".into(),
+            name: Some("Team".into()),
+            nick: Some("alice".into()),
+            autojoin: true,
+            password: None,
+        };
+        let core_b: core::Bookmark = b.clone().into();
+        assert_eq!(Bookmark::from(core_b), b);
+        let mut e = core::XmppEvent::new(core::XmppEventKind::Occupant);
+        e.room = Some("team@conference.localhost".into());
+        e.nick = Some("bob".into());
+        e.real_jid = Some("bob@localhost".into());
+        e.affiliation = Some("member".into());
+        e.role = Some("participant".into());
+        e.groupchat = true;
+        e.reason = Some("why".into());
+        e.autojoin = true;
+        let d = XmppEvent::from(e);
+        assert!(matches!(d.kind, XmppEventKind::Occupant));
+        assert_eq!(d.room.as_deref(), Some("team@conference.localhost"));
+        assert_eq!(d.nick.as_deref(), Some("bob"));
+        assert_eq!(d.real_jid.as_deref(), Some("bob@localhost"));
+        assert_eq!(d.affiliation.as_deref(), Some("member"));
+        assert_eq!(d.role.as_deref(), Some("participant"));
+        assert!(d.groupchat && d.autojoin);
+        assert_eq!(d.reason.as_deref(), Some("why"));
     }
 
     #[test]

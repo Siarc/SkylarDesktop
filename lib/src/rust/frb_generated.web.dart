@@ -65,7 +65,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttachmentErrorKind dco_decode_attachment_error_kind(dynamic raw);
 
   @protected
+  Bookmark dco_decode_bookmark(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  Bookmark dco_decode_box_autoadd_bookmark(dynamic raw);
+
+  @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
   MamQuery dco_decode_box_autoadd_mam_query(dynamic raw);
@@ -75,6 +84,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PayloadOptions dco_decode_box_autoadd_payload_options(dynamic raw);
+
+  @protected
+  RoomConfig dco_decode_box_autoadd_room_config(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -128,16 +140,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IqKind dco_decode_iq_kind(dynamic raw);
 
   @protected
+  JoinedRoom dco_decode_joined_room(dynamic raw);
+
+  @protected
   LastActivity dco_decode_last_activity(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<Bookmark> dco_decode_list_bookmark(dynamic raw);
+
+  @protected
   List<DiscoIdentity> dco_decode_list_disco_identity(dynamic raw);
 
   @protected
   List<DiscoItem> dco_decode_list_disco_item(dynamic raw);
+
+  @protected
+  List<JoinedRoom> dco_decode_list_joined_room(dynamic raw);
+
+  @protected
+  List<Occupant> dco_decode_list_occupant(dynamic raw);
 
   @protected
   List<OneTimeKeyUpload> dco_decode_list_one_time_key_upload(dynamic raw);
@@ -153,6 +177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RecipientSession> dco_decode_list_recipient_session(dynamic raw);
+
+  @protected
+  List<RoomMember> dco_decode_list_room_member(dynamic raw);
 
   @protected
   List<RosterItem> dco_decode_list_roster_item(dynamic raw);
@@ -176,6 +203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NewOneTimeKeys dco_decode_new_one_time_keys(dynamic raw);
 
   @protected
+  Occupant dco_decode_occupant(dynamic raw);
+
+  @protected
   OneTimeKeyBatch dco_decode_one_time_key_batch(dynamic raw);
 
   @protected
@@ -192,6 +222,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   OneTimeKeyRecord? dco_decode_opt_box_autoadd_one_time_key_record(dynamic raw);
@@ -219,6 +252,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecipientSession dco_decode_recipient_session(dynamic raw);
+
+  @protected
+  RoomConfig dco_decode_room_config(dynamic raw);
+
+  @protected
+  RoomMember dco_decode_room_member(dynamic raw);
 
   @protected
   RosterItem dco_decode_roster_item(dynamic raw);
@@ -315,7 +354,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Bookmark sse_decode_bookmark(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  Bookmark sse_decode_box_autoadd_bookmark(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   MamQuery sse_decode_box_autoadd_mam_query(SseDeserializer deserializer);
@@ -329,6 +377,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PayloadOptions sse_decode_box_autoadd_payload_options(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RoomConfig sse_decode_box_autoadd_room_config(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -386,10 +437,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IqKind sse_decode_iq_kind(SseDeserializer deserializer);
 
   @protected
+  JoinedRoom sse_decode_joined_room(SseDeserializer deserializer);
+
+  @protected
   LastActivity sse_decode_last_activity(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<Bookmark> sse_decode_list_bookmark(SseDeserializer deserializer);
 
   @protected
   List<DiscoIdentity> sse_decode_list_disco_identity(
@@ -398,6 +455,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DiscoItem> sse_decode_list_disco_item(SseDeserializer deserializer);
+
+  @protected
+  List<JoinedRoom> sse_decode_list_joined_room(SseDeserializer deserializer);
+
+  @protected
+  List<Occupant> sse_decode_list_occupant(SseDeserializer deserializer);
 
   @protected
   List<OneTimeKeyUpload> sse_decode_list_one_time_key_upload(
@@ -417,6 +480,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecipientSession> sse_decode_list_recipient_session(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<RoomMember> sse_decode_list_room_member(SseDeserializer deserializer);
 
   @protected
   List<RosterItem> sse_decode_list_roster_item(SseDeserializer deserializer);
@@ -442,6 +508,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NewOneTimeKeys sse_decode_new_one_time_keys(SseDeserializer deserializer);
 
   @protected
+  Occupant sse_decode_occupant(SseDeserializer deserializer);
+
+  @protected
   OneTimeKeyBatch sse_decode_one_time_key_batch(SseDeserializer deserializer);
 
   @protected
@@ -458,6 +527,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   OneTimeKeyRecord? sse_decode_opt_box_autoadd_one_time_key_record(
@@ -489,6 +561,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecipientSession sse_decode_recipient_session(SseDeserializer deserializer);
+
+  @protected
+  RoomConfig sse_decode_room_config(SseDeserializer deserializer);
+
+  @protected
+  RoomMember sse_decode_room_member(SseDeserializer deserializer);
 
   @protected
   RosterItem sse_decode_roster_item(SseDeserializer deserializer);
@@ -598,7 +676,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bookmark(Bookmark self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bookmark(Bookmark self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_mam_query(
@@ -615,6 +702,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_payload_options(
     PayloadOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_room_config(
+    RoomConfig self,
     SseSerializer serializer,
   );
 
@@ -682,10 +775,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_iq_kind(IqKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_joined_room(JoinedRoom self, SseSerializer serializer);
+
+  @protected
   void sse_encode_last_activity(LastActivity self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_bookmark(List<Bookmark> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_disco_identity(
@@ -698,6 +797,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<DiscoItem> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_joined_room(
+    List<JoinedRoom> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_occupant(List<Occupant> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_one_time_key_upload(
@@ -723,6 +831,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_recipient_session(
     List<RecipientSession> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_room_member(
+    List<RoomMember> self,
     SseSerializer serializer,
   );
 
@@ -763,6 +877,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_occupant(Occupant self, SseSerializer serializer);
+
+  @protected
   void sse_encode_one_time_key_batch(
     OneTimeKeyBatch self,
     SseSerializer serializer,
@@ -794,6 +911,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_one_time_key_record(
@@ -836,6 +956,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     RecipientSession self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_room_config(RoomConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_room_member(RoomMember self, SseSerializer serializer);
 
   @protected
   void sse_encode_roster_item(RosterItem self, SseSerializer serializer);

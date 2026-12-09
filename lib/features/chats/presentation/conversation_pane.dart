@@ -15,6 +15,7 @@ import '../../contacts/presentation/contact_actions.dart';
 import '../application/chat_providers.dart';
 import '../../attachments/domain/attachment.dart';
 import '../domain/models.dart';
+import 'group_widgets.dart';
 import 'message_actions.dart';
 import 'widgets.dart';
 
@@ -107,6 +108,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
 
   void _markRead() => Future.microtask(() {
     ref.read(chatRepositoryProvider).markRead(widget.chatId);
+    if (ref.read(chatProvider(widget.chatId))?.kind == ChatKind.group) return;
     // The peer's profile and "last seen", when not known yet.
     final contacts = ref.read(contactsControllerProvider.notifier);
     contacts.requestProfile(widget.chatId);
@@ -131,6 +133,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
   Widget build(BuildContext context) {
     final chat = ref.watch(chatProvider(widget.chatId));
     final messages = ref.watch(messagesProvider(widget.chatId));
+    final repo = ref.watch(chatRepositoryProvider);
 
     // Keep the open chat read while new messages arrive.
     ref.listen(chatProvider(widget.chatId), (_, next) {
@@ -150,8 +153,13 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
             child: messages.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('$e')),
-              data: (list) =>
-                  _MessageList(messages: list, chat: chat, onAction: _onAction),
+              data: (list) => _MessageList(
+                messages: list,
+                chat: chat,
+                onAction: _onAction,
+                senderName: (m) =>
+                    groupSenderName(m, ref.read(contactsControllerProvider)),
+              ),
             ),
           ),
           if (chat.safetyNumberChanged) _SafetyNumberBanner(chat: chat),
@@ -163,13 +171,19 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 ? ''
                 : _replyTo!.outgoing
                 ? AppLocalizations.of(context).chatsYou
+                : chat.kind == ChatKind.group
+                ? groupSenderName(
+                    _replyTo!,
+                    ref.read(contactsControllerProvider),
+                  )
                 : chat.title,
             editing: _editing,
             onCancelMode: () => setState(() => _replyTo = _editing = null),
             onSend: _send,
-            onTyping: (typing) => ref
-                .read(chatRepositoryProvider)
-                .setTyping(widget.chatId, typing),
+            // The repository is taken now: the composer's last "stopped
+            // typing" comes from its dispose, when this pane may already
+            // be gone (for example after leaving a group).
+            onTyping: (typing) => repo.setTyping(widget.chatId, typing),
           ),
         ],
       ),
@@ -262,7 +276,16 @@ class _Header extends ConsumerWidget {
           ),
         ],
       ),
-      Chat(kind: ChatKind.group) => Text(l10n.chatsMembers(chat.memberCount)),
+      Chat(kind: ChatKind.group) => switch (ref
+          .watch(groupDetailsProvider(chat.id))
+          .value) {
+        GroupDetails(removed: true) => Text(
+          l10n.groupRemovedNote,
+          key: const ValueKey('group-removed'),
+        ),
+        GroupDetails(joined: false) => Text(l10n.groupConnecting),
+        _ => Text(l10n.chatsMembers(chat.memberCount)),
+      },
       _ when peer?.blocked ?? false => Text(
         l10n.chatsBlockedNote,
         key: const ValueKey('chat-blocked'),
@@ -342,6 +365,14 @@ class _Header extends ConsumerWidget {
             if (peer != null &&
                 ref.watch(contactsControllerProvider.select((s) => s.enabled)))
               ContactMenuButton(jid: peer.jid, name: chat.title),
+          ] else if (chat.kind == ChatKind.group) ...[
+            IconButton(
+              key: const ValueKey('group-members-button'),
+              tooltip: l10n.groupMembersTitle,
+              icon: const Icon(Icons.group_outlined),
+              onPressed: () => showGroupMembers(context, chat.id),
+            ),
+            GroupMenuButton(chatId: chat.id),
           ],
         ],
       ),
@@ -356,10 +387,14 @@ class _MessageList extends StatefulWidget {
     required this.messages,
     required this.chat,
     required this.onAction,
+    required this.senderName,
   });
 
   final List<Message> messages;
   final Chat chat;
+
+  /// The sender's name of an incoming group message.
+  final String Function(Message message) senderName;
 
   /// A [MessageAction] or a reaction emoji chosen for a message.
   final void Function(Message message, Object action) onAction;
@@ -424,7 +459,7 @@ class _MessageListState extends State<_MessageList> {
   String _nameOf(Message m, AppLocalizations l10n) {
     if (m.outgoing) return l10n.chatsYou;
     if (widget.chat.kind == ChatKind.direct) return widget.chat.title;
-    return m.senderJid.split('@').first;
+    return widget.senderName(m);
   }
 
   @override
@@ -480,6 +515,7 @@ class _MessageListState extends State<_MessageList> {
           _sameDay(other.sentAt, m.sentAt) &&
           other.sentAt.difference(m.sentAt).abs() < _groupGap;
       final replied = m.replyTo == null ? null : byId[m.replyTo];
+      final groupIncoming = chat.kind == ChatKind.group && !m.outgoing;
       items.add(
         _MessageRow(
           key: _keys.putIfAbsent(m.id, GlobalKey.new),
@@ -487,8 +523,18 @@ class _MessageListState extends State<_MessageList> {
           onAction: (action) => widget.onAction(m, action),
           builder: (sideActions) => MessageBubble(
             message: m,
-            showSender:
-                chat.kind == ChatKind.group && !m.outgoing && !joins(prev),
+            showSender: groupIncoming && !joins(prev),
+            senderLabel: groupIncoming ? widget.senderName(m) : null,
+            // The sender's avatar beside the last bubble of their run.
+            senderAvatar: !groupIncoming
+                ? null
+                : joins(next)
+                ? const SizedBox(width: 28)
+                : ChatAvatar(
+                    key: ValueKey('sender-avatar-${m.id}'),
+                    title: widget.senderName(m),
+                    radius: 14,
+                  ),
             first: !joins(prev),
             last: !joins(next),
             replied: replied,
@@ -678,6 +724,8 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     this.showSender = false,
+    this.senderLabel,
+    this.senderAvatar,
     this.first = true,
     this.last = true,
     this.replied,
@@ -690,6 +738,14 @@ class MessageBubble extends StatelessWidget {
 
   final Message message;
   final bool showSender;
+
+  /// The sender's name above the first bubble of a run in a group (else
+  /// their account's user part).
+  final String? senderLabel;
+
+  /// Shown at the start of an incoming group bubble: the sender's avatar,
+  /// or a spacer of its width.
+  final Widget? senderAvatar;
 
   /// First / last in a run from the same sender; shapes the corners.
   final bool first;
@@ -791,7 +847,7 @@ class MessageBubble extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Text(
-                    message.senderJid.split('@').first,
+                    senderLabel ?? message.senderJid.split('@').first,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: SkylarColors.avatar(message.senderJid)
                           .colors
@@ -904,7 +960,14 @@ class MessageBubble extends StatelessWidget {
           children: [
             Row(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: senderAvatar == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.end,
               children: [
+                if (!out && senderAvatar != null) ...[
+                  senderAvatar!,
+                  const SizedBox(width: 8),
+                ],
                 if (out && sideActions != null) sideActions!,
                 Flexible(child: bubble),
                 if (!out && sideActions != null) sideActions!,

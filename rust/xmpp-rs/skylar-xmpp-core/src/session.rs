@@ -16,8 +16,8 @@ use crate::outbox::OutboxEntry;
 use crate::payload::{check_namespace, parse_payload, PayloadOptions};
 use crate::worker::{run, Command, Shared};
 use crate::{
-    DiscoInfo, DiscoItem, LastActivity, MamPage, MamQuery, PresenceShow, RosterItem, UploadService, UploadSlot,
-    VCard, XmppConfig, XmppEvent,
+    Bookmark, DiscoInfo, DiscoItem, JoinedRoom, LastActivity, MamPage, MamQuery, Occupant, PresenceShow,
+    RoomConfig, RoomMember, RosterItem, UploadService, UploadSlot, VCard, XmppConfig, XmppEvent,
 };
 
 /// One signed-in XMPP connection. Runs on the crate's own tokio runtime, so
@@ -29,6 +29,8 @@ pub struct XmppSession {
     pending: Mutex<Option<(XmppConfig, mpsc::UnboundedReceiver<Command>)>>,
     /// The upload service once found.
     upload: Mutex<Option<UploadService>>,
+    /// The group chat service once found.
+    muc_service: Mutex<Option<String>>,
 }
 
 fn parse_jid(jid: &str) -> anyhow::Result<Jid> {
@@ -81,6 +83,7 @@ impl XmppSession {
             shared: Arc::new(Shared::default()),
             pending: Mutex::new(Some((config, rx))),
             upload: Mutex::new(None),
+            muc_service: Mutex::new(None),
         }
     }
 
@@ -462,12 +465,17 @@ impl XmppSession {
     /// One page of our message archive. Results come back in the page (not
     /// as live events), oldest first.
     pub async fn mam_query(&self, query: MamQuery) -> Result<MamPage, IqError> {
+        self.mam_query_in(None, query).await
+    }
+
+    /// One page of an archive: ours (`archive: None`) or a room's.
+    async fn mam_query_in(&self, archive: Option<Jid>, query: MamQuery) -> Result<MamPage, IqError> {
         let query_id = new_message_id();
         let el = crate::mam::query_element(&query_id, &query).map_err(IqError::Invalid)?;
         let (reply, response) = oneshot::channel();
         self.tx
             .send(Command::Mam {
-                archive: None,
+                archive,
                 query_id,
                 query: el,
                 reply,
@@ -482,10 +490,14 @@ impl XmppSession {
     /// messages. `complete` is false when the limit cut it short; call
     /// again from `last`.
     pub async fn catch_up(&self, after_id: Option<&str>, limit: u32) -> Result<MamPage, IqError> {
+        self.catch_up_in(None, after_id, limit).await
+    }
+
+    async fn catch_up_in(&self, archive: Option<Jid>, after_id: Option<&str>, limit: u32) -> Result<MamPage, IqError> {
         let limit = if limit == 0 { 1000 } else { limit };
         let Some(after) = after_id else {
             return self
-                .mam_query(MamQuery {
+                .mam_query_in(archive, MamQuery {
                     before: Some(String::new()),
                     max: limit.min(crate::mam::MAX_PAGE),
                     ..MamQuery::default()
@@ -502,7 +514,7 @@ impl XmppSession {
                 return Ok(all);
             }
             let page = self
-                .mam_query(MamQuery {
+                .mam_query_in(archive.clone(), MamQuery {
                     after: all.last.clone(),
                     max: left.min(crate::mam::MAX_PAGE),
                     ..MamQuery::default()
@@ -646,6 +658,279 @@ impl XmppSession {
         crate::upload::parse_slot(reply).map_err(IqError::BadReply)
     }
 
+    // --- Group chats (XEP-0045, XEP-0249) ----------------------------------------
+
+    fn room_jid(room: &str) -> Result<BareJid, IqError> {
+        let jid = Self::iq_bare(room)?;
+        if jid.node().is_none() {
+            return Err(IqError::Invalid(format!("not a room JID: {room}")));
+        }
+        Ok(jid)
+    }
+
+    /// The server's group chat service (e.g. `conference.example.com`),
+    /// found through disco and then kept for the session. `None` if the
+    /// server has none.
+    pub async fn muc_service(&self) -> Result<Option<String>, IqError> {
+        if let Some(found) = self.muc_service.lock().ok().and_then(|s| s.clone()) {
+            return Ok(Some(found));
+        }
+        let mut found = None;
+        for item in self.disco_items(None, None).await? {
+            if item.node.is_some() {
+                continue;
+            }
+            match self.disco_info(Some(&item.jid), None).await {
+                Ok(info) => {
+                    let is_muc = info.features.iter().any(|f| f == crate::muc::MUC)
+                        && info.identities.iter().any(|i| i.category == "conference");
+                    if is_muc {
+                        found = Some(item.jid.clone());
+                        break;
+                    }
+                }
+                Err(e) => log::info!("disco#info of {} failed: {e}", item.jid),
+            }
+        }
+        if let (Some(s), Ok(mut cache)) = (&found, self.muc_service.lock()) {
+            *cache = Some(s.clone());
+        }
+        Ok(found)
+    }
+
+    /// Joins `room` as `nick` and waits for the room to confirm (our
+    /// self-presence). No history is sent on join: fetch it with
+    /// `room_mam_query` / `room_catch_up`. The room is remembered and
+    /// joined again automatically after every fresh session (`RoomJoined`
+    /// each time) until `leave_room`, a kick or ban, or the room's end.
+    /// Joining a room we are already in with the same nick returns at once.
+    /// Errors: `IqError::Stanza` with the room's condition (`conflict`:
+    /// nick taken, `registration-required`: members only, `forbidden`:
+    /// banned...), `Timeout`, `Closed`.
+    pub async fn join_room(&self, room: &str, nick: &str, password: Option<&str>) -> Result<JoinedRoom, IqError> {
+        let room = Self::room_jid(room)?;
+        crate::muc::join_presence(&room, nick, None).map_err(IqError::Invalid)?;
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(Command::Join {
+                room,
+                nick: nick.to_owned(),
+                password: password.map(str::to_owned),
+                reply: Some(reply),
+            })
+            .map_err(|_| IqError::Closed)?;
+        response.await.map_err(|_| IqError::Closed)?
+    }
+
+    /// Leaves `room`; it is no longer rejoined. `RoomLeft` (`left`) follows.
+    pub fn leave_room(&self, room: &str) -> anyhow::Result<()> {
+        let room = Self::room_jid(room).map_err(|e| anyhow!(e))?;
+        self.send(Command::Leave { room })
+    }
+
+    /// Changes our nick in `room`: `Occupant` events with status 303, or
+    /// `RoomJoinFailed` (`conflict`) when the nick is taken.
+    pub fn change_room_nick(&self, room: &str, nick: &str) -> anyhow::Result<()> {
+        let room = Self::room_jid(room).map_err(|e| anyhow!(e))?;
+        crate::muc::nick_presence(&room, nick).map_err(|e| anyhow!(e))?;
+        self.send(Command::ChangeNick {
+            room,
+            nick: nick.to_owned(),
+        })
+    }
+
+    /// The rooms we are in or joining.
+    pub fn joined_rooms(&self) -> Vec<JoinedRoom> {
+        crate::muc::lock(&self.shared).rooms()
+    }
+
+    /// Who is in `room` right now (ourselves included), as last reported.
+    pub fn room_occupants(&self, room: &str) -> Vec<Occupant> {
+        match BareJid::new(room) {
+            Ok(room) => crate::muc::lock(&self.shared).occupants(&room),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Creates `room` and joins it as `nick`, then configures it: with
+    /// `config` empty, the server's defaults (an instant room), otherwise
+    /// those settings (see [`RoomConfig::skylar_group`]). Fails with
+    /// `conflict` (and leaves again) if the room already exists.
+    pub async fn create_room(&self, room: &str, nick: &str, config: RoomConfig) -> Result<JoinedRoom, IqError> {
+        let joined = self.join_room(room, nick, None).await?;
+        if !joined.created {
+            let _ = self.leave_room(room);
+            return Err(IqError::Stanza {
+                error_type: "cancel".into(),
+                condition: "conflict".into(),
+                text: Some("the room already exists".into()),
+            });
+        }
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        if crate::muc::config_is_empty(&config) {
+            self.request(to, IqKind::Set, crate::muc::instant_room_request()).await?;
+        } else {
+            let form = self.request(to.clone(), IqKind::Get, crate::muc::owner_query()).await?;
+            self.request(to, IqKind::Set, crate::muc::config_submit(form.as_ref(), &config))
+                .await?;
+        }
+        Ok(joined)
+    }
+
+    /// The settings of `room` (owners only).
+    pub async fn room_config(&self, room: &str) -> Result<RoomConfig, IqError> {
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        let form = self.request(to, IqKind::Get, crate::muc::owner_query()).await?;
+        crate::muc::parse_config(form).map_err(IqError::BadReply)
+    }
+
+    /// Changes the settings of `room` that `config` sets (owners only).
+    pub async fn set_room_config(&self, room: &str, config: RoomConfig) -> Result<(), IqError> {
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        let form = self.request(to.clone(), IqKind::Get, crate::muc::owner_query()).await?;
+        self.request(to, IqKind::Set, crate::muc::config_submit(form.as_ref(), &config))
+            .await
+            .map(|_| ())
+    }
+
+    /// Destroys `room` (owners only): every occupant gets `RoomLeft`
+    /// (`destroyed`), and the room's archive and settings are gone.
+    pub async fn destroy_room(&self, room: &str, reason: Option<&str>) -> Result<(), IqError> {
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        self.request(to, IqKind::Set, crate::muc::destroy_request(reason))
+            .await
+            .map(|_| ())
+    }
+
+    /// Everyone with `affiliation` (`owner`, `admin`, `member`, `outcast`)
+    /// in `room` (muc#admin). Who may ask depends on the room: owners and
+    /// admins always; members in members-only rooms on most servers.
+    pub async fn room_affiliations(&self, room: &str, affiliation: &str) -> Result<Vec<RoomMember>, IqError> {
+        crate::muc::check_affiliation(affiliation).map_err(IqError::Invalid)?;
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        let reply = self
+            .request(to, IqKind::Get, crate::muc::affiliation_list_request(affiliation))
+            .await?;
+        crate::muc::parse_affiliation_list(reply).map_err(IqError::BadReply)
+    }
+
+    /// Owners, admins and members of `room` (a group's member list).
+    pub async fn room_members(&self, room: &str) -> Result<Vec<RoomMember>, IqError> {
+        let mut all = Vec::new();
+        for affiliation in ["owner", "admin", "member"] {
+            all.extend(self.room_affiliations(room, affiliation).await?);
+        }
+        Ok(all)
+    }
+
+    /// Sets the affiliation of `jid` (bare) in `room`: `member` adds a
+    /// member, `none` removes one (kicking them from a members-only room),
+    /// `admin`/`owner` promote, `outcast` bans.
+    pub async fn set_room_affiliation(
+        &self,
+        room: &str,
+        jid: &str,
+        affiliation: &str,
+        reason: Option<&str>,
+    ) -> Result<(), IqError> {
+        crate::muc::check_affiliation(affiliation).map_err(IqError::Invalid)?;
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        let jid = Self::iq_bare(jid)?;
+        self.request(to, IqKind::Set, crate::muc::set_affiliation_request(&jid, affiliation, reason))
+            .await
+            .map(|_| ())
+    }
+
+    /// Sets the role of the occupant `nick` in `room` (`none` kicks them).
+    pub async fn set_room_role(&self, room: &str, nick: &str, role: &str, reason: Option<&str>) -> Result<(), IqError> {
+        crate::muc::check_role(role).map_err(IqError::Invalid)?;
+        let to = Some(Jid::from(Self::room_jid(room)?));
+        self.request(to, IqKind::Set, crate::muc::set_role_request(nick, role, reason))
+            .await
+            .map(|_| ())
+    }
+
+    /// Sets the subject of `room` (`RoomSubject` for everyone in it).
+    pub fn set_room_subject(&self, room: &str, subject: &str) -> anyhow::Result<String> {
+        let room = Self::room_jid(room).map_err(|e| anyhow!(e))?;
+        let id = new_message_id();
+        self.send_built(id.clone(), crate::muc::subject_message(id, &room, subject), true)
+    }
+
+    /// Invites `jid` (bare) to `room` through the room (XEP-0045 §7.8.2).
+    /// In a members-only room only owners and admins (or everyone, if the
+    /// room allows invites) may invite; add the member first with
+    /// `set_room_affiliation` so they can join.
+    pub fn invite_to_room(&self, room: &str, jid: &str, reason: Option<&str>) -> anyhow::Result<String> {
+        let room = Self::room_jid(room).map_err(|e| anyhow!(e))?;
+        let invitee = BareJid::new(jid).with_context(|| format!("invalid bare JID: {jid}"))?;
+        let id = new_message_id();
+        self.send_built(id.clone(), crate::muc::mediated_invite(id, &room, &invitee, reason), false)
+    }
+
+    /// Invites `to` (bare) to `room` directly (XEP-0249): the invitation
+    /// goes to them, not through the room, and is stored if offline.
+    pub fn send_direct_invite(&self, to: &str, room: &str, reason: Option<&str>) -> anyhow::Result<String> {
+        let room = Self::room_jid(room).map_err(|e| anyhow!(e))?;
+        let to = BareJid::new(to).with_context(|| format!("invalid bare JID: {to}"))?;
+        let id = new_message_id();
+        self.send_built(id.clone(), crate::muc::direct_invite(id, &to, &room, reason), true)
+    }
+
+    /// Declines a mediated invitation to `room` from `inviter`.
+    pub fn decline_room_invite(&self, room: &str, inviter: &str, reason: Option<&str>) -> anyhow::Result<()> {
+        let room = Self::room_jid(room).map_err(|e| anyhow!(e))?;
+        let inviter = BareJid::new(inviter).with_context(|| format!("invalid bare JID: {inviter}"))?;
+        let id = new_message_id();
+        self.send_built(id.clone(), crate::muc::decline(id, &room, &inviter, reason), false)
+            .map(|_| ())
+    }
+
+    /// One page of `room`'s archive (XEP-0313 on the room's JID), oldest
+    /// first, as group message events (`groupchat`, `nick`, `real_jid`
+    /// when the room gives it, `outgoing` for ours).
+    pub async fn room_mam_query(&self, room: &str, query: MamQuery) -> Result<MamPage, IqError> {
+        let room = Self::room_jid(room)?;
+        self.mam_query_in(Some(Jid::from(room)), query).await
+    }
+
+    /// Catch-up of `room` after a rejoin: like `catch_up`, on the room's
+    /// archive.
+    pub async fn room_catch_up(&self, room: &str, after_id: Option<&str>, limit: u32) -> Result<MamPage, IqError> {
+        let room = Self::room_jid(room)?;
+        self.catch_up_in(Some(Jid::from(room)), after_id, limit).await
+    }
+
+    // --- Bookmarks (XEP-0402) ----------------------------------------------------
+
+    /// Our room bookmarks (none yet: an empty list).
+    pub async fn bookmarks(&self) -> Result<Vec<Bookmark>, IqError> {
+        match self.request(None, IqKind::Get, crate::bookmarks::items_request()).await {
+            Ok(reply) => crate::bookmarks::parse_items(reply).map_err(IqError::BadReply),
+            Err(IqError::Stanza { condition, .. }) if condition == "item-not-found" => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Adds or replaces the bookmark of `bookmark.jid`. Our other devices
+    /// get a `Bookmark` event.
+    pub async fn set_bookmark(&self, bookmark: Bookmark) -> Result<(), IqError> {
+        let room = Self::room_jid(&bookmark.jid)?;
+        self.request(None, IqKind::Set, crate::bookmarks::publish_request(&room, &bookmark))
+            .await
+            .map(|_| ())
+    }
+
+    /// Removes the bookmark of `room` (`BookmarkRemoved` on our devices).
+    pub async fn remove_bookmark(&self, room: &str) -> Result<(), IqError> {
+        let room = Self::room_jid(room)?;
+        match self.request(None, IqKind::Set, crate::bookmarks::retract_request(&room)).await {
+            Ok(_) => Ok(()),
+            Err(IqError::Stanza { condition, .. }) if condition == "item-not-found" => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Sends unavailable presence, closes the stream and ends the session.
     pub fn close(&self) {
         let _ = self.tx.send(Command::Close);
@@ -720,6 +1005,34 @@ mod tests {
             ));
             assert!(matches!(session.get_vcard(Some("@@")).await, Err(IqError::Invalid(_))));
         });
+    }
+
+    #[test]
+    fn rejects_bad_room_input() {
+        let session = XmppSession::new(config(5222));
+        assert!(session.leave_room("conference.localhost").is_err(), "a service, not a room");
+        assert!(session.leave_room("team@conference.localhost").is_ok());
+        assert!(session.change_room_nick("team@conference.localhost", "").is_err());
+        assert!(session.invite_to_room("team@conference.localhost", "@@", None).is_err());
+        assert!(session.send_direct_invite("bob@localhost", "nope", None).is_err());
+        assert!(session.set_room_subject("team@conference.localhost", "Plans").is_ok());
+        runtime().block_on(async {
+            assert!(matches!(session.join_room("@@", "alice", None).await, Err(IqError::Invalid(_))));
+            assert!(matches!(
+                session.join_room("team@conference.localhost", "", None).await,
+                Err(IqError::Invalid(_))
+            ));
+            assert!(matches!(
+                session.room_affiliations("team@conference.localhost", "king").await,
+                Err(IqError::Invalid(_))
+            ));
+            assert!(matches!(
+                session.set_room_role("team@conference.localhost", "bob", "member", None).await,
+                Err(IqError::Invalid(_))
+            ));
+        });
+        assert!(session.joined_rooms().is_empty());
+        assert!(session.room_occupants("team@conference.localhost").is_empty());
     }
 
     #[test]
