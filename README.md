@@ -2,6 +2,8 @@
 
 The Skylar messenger app for Windows, macOS and Linux, built with Flutter. It is a linked device: it signs in only by scanning a QR code with the Skylar phone app. See [docs/Skylar Messenger Blueprint.md](docs/Skylar%20Messenger%20Blueprint.md) for the whole system and [CLAUDE.md](CLAUDE.md) for project rules (target platforms, secrets, branches).
 
+> **Moving to Kotlin Multiplatform.** This Flutter app will be retired; its replacement is a KMP app (ciphone-client on CommSdk). Since 2026-12-09 the two Rust cores live in the rust-core repository (https://oms.brotecs.com:3000/Brotecs/rust-core, `rust/xmpp-rs` and `rust/encryption-core`), with their history. `rust/xmpp-rs` and `rust/skylar_core` here are frozen copies: make Rust changes in rust-core only. The E2EE wire formats (`docs/E2EE_ENVELOPE.md`, `docs/E2EE_ATTACHMENTS.md`) now live in rust-core's `docs/formats/`. This repo stays as the reference for the port (`docs/kmp-port/PORTING.md` in rust-core).
+
 ## Status
 
 UI shell only. The data layers are stand-ins:

@@ -1,5 +1,7 @@
 # Skylar encrypted attachments
 
+> Superseded: since 2026-12-09 the maintained copy is `docs/formats/E2EE_ATTACHMENTS.md` in the rust-core repository. Don't update this one.
+
 **Status:** first version, 2026-12-08. Core: `rust/skylar_core/src/v2/attachment.rs`. Bridge: `rust/skylar_bridge/src/api/attachment.rs`. App: `lib/features/attachments/`, wired into `XmppChatRepository` (`lib/features/chats/data/xmpp_chat_attachments.dart`). Phone-signed-in (encrypted) chats only; the developer password sign-in refuses files.
 
 A file is encrypted on the sender's device under its own random key, uploaded as ciphertext to the server's HTTP upload service (XEP-0363), and the link, key and digest travel inside the Skylar envelope ([E2EE_ENVELOPE.md](E2EE_ENVELOPE.md)) like any message.

@@ -16,6 +16,14 @@ Mobile (Android and iOS) is out of scope. The blueprint (`docs/Skylar Messenger 
 - Do not add mobile builds to CI.
 - Web support is best-effort. If a feature cannot work on web (for example native FFI to the Rust core, xmpp-rs, or OS key storage), keep it desktop-only behind a `kIsWeb` check or conditional import rather than blocking desktop work. The blueprint plans the production web client as a separate React app, so do not bend the desktop architecture to fit Flutter web.
 
+## Moved to rust-core (2026-12-09)
+
+The Rust cores now live in https://oms.brotecs.com:3000/Brotecs/rust-core (`rust/xmpp-rs`, `rust/encryption-core`), and the app is being replaced by a Kotlin Multiplatform app. In this repo:
+
+- `rust/xmpp-rs` and `rust/skylar_core` are frozen copies. Do not change them here; make Rust changes in rust-core.
+- `docs/E2EE_ENVELOPE.md` and `docs/E2EE_ATTACHMENTS.md` are superseded by rust-core's `docs/formats/`.
+- The rules below about the cores apply to rust-core now; they stay here for history.
+
 ## Rust encryption core
 
 `rust/skylar_core` is the Skylar encryption core. It lives here for now but must stay ready to move to its own repository:

@@ -1,5 +1,7 @@
 # Skylar encrypted envelope (`urn:skylar:e2ee:0`)
 
+> Superseded: since 2026-12-09 the maintained copy is `docs/formats/E2EE_ENVELOPE.md` in the rust-core repository. Don't update this one.
+
 **Status:** first version, 2026-12-08. Implemented in the Rust core (`rust/skylar_core/src/v2/envelope.rs`), the bridge (`rust/skylar_bridge/src/api/e2ee.rs`) and the app (`lib/features/e2ee/`). On the wire since 2026-12-08 for phone-signed-in accounts: chat messages, delivery receipts, read markers, typing and call signals travel only inside it (`E2eeMessenger`, `XmppChatRepository`, `EncryptedCallSignalChannel`). The developer password sign-in (debug builds) stays in plain text and its chats say so.
 
 How one chat message reaches every device of the peer and the sender's own other devices, end-to-end encrypted, in one XMPP message.
