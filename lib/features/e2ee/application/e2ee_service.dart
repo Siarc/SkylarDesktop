@@ -306,8 +306,10 @@ class E2eeService {
   ///
   /// Throws [E2eeException] with [E2eeFailure.noRecipients] when [jid] has
   /// no device that can receive it.
-  Future<EncryptedMessage> encryptForUser(String jid, E2eeContent content) =>
-      _encrypt(jid, [jid], content, group: false);
+  Future<EncryptedMessage> encryptForUser(
+    String jid,
+    E2eeContent content,
+  ) async => (await _encrypt(jid, [jid], content, group: false)).single;
 
   /// Encrypts [content] once for a group chat: for every device of every
   /// account in [members] (the room's members by real bare JID) and this
@@ -324,16 +326,33 @@ class E2eeService {
     String room,
     Iterable<String> members,
     E2eeContent content,
-  ) => _encrypt(room, members, content, group: true);
+  ) async => (await _encrypt(room, members, content, group: true)).single;
 
-  Future<EncryptedMessage> _encrypt(
+  /// Like [encryptForGroup], but splits the recipient devices over several
+  /// envelopes when one would be larger than [maxXmlBytes] as XML (each
+  /// device is in exactly one; send each as its own groupchat message).
+  /// Devices whose session is not confirmed yet cost about 7.8 KB each in
+  /// base64, so a group with a handful of silent members already passes
+  /// the server's stanza limit. Receivers drop envelopes not addressed to
+  /// them silently, and repeats of a content id.
+  Future<List<EncryptedMessage>> encryptForGroupSplit(
+    String room,
+    Iterable<String> members,
+    E2eeContent content, {
+    required int maxXmlBytes,
+  }) => _encrypt(room, members, content, group: true, maxXmlBytes: maxXmlBytes);
+
+  Future<List<EncryptedMessage>> _encrypt(
     String conversation,
     Iterable<String> users,
     E2eeContent content, {
     required bool group,
+    int? maxXmlBytes,
   }) => _serial(() async {
     final bytes = content.encode();
-    if (bytes.length > E2eeContent.maxBytes) {
+    final tooLarge = bytes.length > E2eeContent.maxBytes;
+    wipe(bytes);
+    if (tooLarge) {
       throw const E2eeException(E2eeFailure.badContent, 'too large');
     }
     final deviceKeys = await _deviceKeys();
@@ -420,6 +439,61 @@ class E2eeService {
       throw const E2eeException(E2eeFailure.noRecipients, 'no devices');
     }
 
+    EncryptedMessage message(Uint8List envelope, List<DeviceAddress> to) =>
+        EncryptedMessage(
+          to: conversation,
+          envelope: envelope,
+          recipients: to,
+          safetyNumberChanged: changed,
+          unavailable: unavailable,
+        );
+    final whole = await _sealFor(conversation, ready, content);
+    if (maxXmlBytes == null ||
+        ready.length < 2 ||
+        message(whole, ready).xml.length <= maxXmlBytes) {
+      return [message(whole, ready)];
+    }
+    // Too large: split the devices into parts that fit. The first try
+    // estimates how many parts; a part that still doesn't fit is halved.
+    // (The discarded envelopes only skip one message key per device.)
+    final parts = <EncryptedMessage>[];
+    final size = message(whole, ready).xml.length;
+    final count = (size / (maxXmlBytes * 0.9)).ceil().clamp(2, ready.length);
+    final pending = <List<DeviceAddress>>[
+      for (var i = 0; i < count; i++)
+        ready.sublist(
+          ready.length * i ~/ count,
+          ready.length * (i + 1) ~/ count,
+        ),
+    ];
+    while (pending.isNotEmpty) {
+      final devices = pending.removeAt(0);
+      if (devices.isEmpty) continue;
+      final sealed = message(
+        await _sealFor(conversation, devices, content),
+        devices,
+      );
+      if (sealed.xml.length > maxXmlBytes && devices.length > 1) {
+        final half = devices.length ~/ 2;
+        pending.insertAll(0, [devices.sublist(0, half), devices.sublist(half)]);
+        continue;
+      }
+      // A single device that still doesn't fit goes as it is: sending it
+      // fails with the server's reason.
+      parts.add(sealed);
+    }
+    return parts;
+  });
+
+  /// Seals [content] for [devices] (sessions ready) and stores the
+  /// advanced sessions.
+  Future<Uint8List> _sealFor(
+    String conversation,
+    List<DeviceAddress> devices,
+    E2eeContent content,
+  ) async {
+    final state = _state!;
+    final bytes = content.encode();
     final rust.SealedEnvelope sealed;
     try {
       sealed = await rust.encryptEnvelope(
@@ -428,7 +502,7 @@ class E2eeService {
         conversation: conversation,
         content: bytes,
         recipients: [
-          for (final d in ready)
+          for (final d in devices)
             rust.RecipientSession(
               user: d.user,
               deviceId: d.device,
@@ -445,14 +519,8 @@ class E2eeService {
       state.records[DeviceAddress(s.user, s.deviceId)] = s.sessionRecord;
     }
     await _save();
-    return EncryptedMessage(
-      to: conversation,
-      envelope: sealed.envelope,
-      recipients: ready,
-      safetyNumberChanged: changed,
-      unavailable: unavailable,
-    );
-  });
+    return sealed.envelope;
+  }
 
   /// Decrypts an envelope addressed to this device. [from] is the stanza's
   /// sender (bare or full JID; for a group message the sender's real JID);
