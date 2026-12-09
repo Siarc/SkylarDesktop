@@ -95,7 +95,7 @@ Left from 3b: own other devices only see what they send through carbons (13); hi
 - Settings → Blocked contacts; messages from blocked contacts are dropped by the chat repository and hidden in the conversation.
 - English and Arabic strings. Tests: `test/contacts_controller_test.dart`, `test/contacts_screens_test.dart`, lookup in `test/skylar_server_client_test.dart`, blocking in `test/xmpp_chat_repository_test.dart`; `integration_test/contacts_test.dart` (two fresh phone accounts over the dev server).
 
-Left for 3c (app): run `integration_test/contacts_test.dart` against the dev server (written, not yet run); persist profiles and last seen with the local database (phase 4); rename contacts (roster name) in the UI; address-book import; show per-device presence details; the chat list's free-text "New chat" (JID) dialog is still there for the developer sign-in.
+Left for 3c (app): persist profiles and last seen with the local database (phase 4); rename contacts (roster name) in the UI; address-book import; show per-device presence details; the chat list's free-text "New chat" (JID) dialog is still there for the developer sign-in.
 
 **3d. Multi-device and history (protocol done 2026-12-08)**
 
@@ -148,7 +148,7 @@ Left for 3f: a departed owner gets encrypted copies again once their announcemen
 
 22b. ~~Attachments (app)~~ Done 2026-12-08 ([E2EE_ATTACHMENTS.md](E2EE_ATTACHMENTS.md)): skylar-crypto's chunked attachment format in the Rust core (64 KiB AES-256-GCM chunks, matches the spec's vectors), streamed file to file through the bridge; the app checks the upload limit, PUTs the ciphertext under a random name with progress and cancel, and sends a `file` content (link, key, digest, name, size, small preview) in the envelope. Small images download on their own, other files on tap; digest checked, decrypted into the cache. Attach button, drag and drop, image previews, file rows with progress, failure and retry, open and save as. Verified on macOS against the dev server (`integration_test/attachments_test.dart`).
 
-Left for 3g: the dev ejabberd's `mod_http_upload` hands out URLs on an address clients can't reach (`put_url` should be `http://192.168.60.52:5280/upload`); HTTPS for the upload service; persisting chats and attachments; resumable transfers.
+Left for 3g: HTTPS for the upload service; persisting chats and attachments; resumable transfers.
 
 **3h. Testing (fault tests and fixtures done 2026-12-08)**
 
