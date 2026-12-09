@@ -415,6 +415,12 @@ impl Worker {
         if !state.is_room(to) {
             return;
         }
+        // Mediated invitations and declines (XEP-0045 §7.8.2) are normal
+        // messages to the room; as groupchat the room would just reflect
+        // them to the occupants instead of forwarding them.
+        if message.payloads.iter().any(|p| p.is("x", muc::MUC_USER)) {
+            return;
+        }
         let room = to.to_bare();
         muc::to_groupchat(message);
         if let (Some(id), Some(rs)) = (muc::outgoing_origin_id(message), state.rooms.get_mut(&room)) {

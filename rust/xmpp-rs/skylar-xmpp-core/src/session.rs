@@ -757,9 +757,15 @@ impl XmppSession {
     /// those settings (see [`RoomConfig::skylar_group`]). Fails with
     /// `conflict` (and leaves again) if the room already exists.
     pub async fn create_room(&self, room: &str, nick: &str, config: RoomConfig) -> Result<JoinedRoom, IqError> {
+        let room_bare = Self::room_jid(room)?.to_string();
+        let was_joined = self.joined_rooms().iter().any(|r| r.room == room_bare);
         let joined = self.join_room(room, nick, None).await?;
         if !joined.created {
-            let _ = self.leave_room(room);
+            // Leave only a room this call entered; never drop out of a room
+            // we were already in.
+            if !was_joined {
+                let _ = self.leave_room(room);
+            }
             return Err(IqError::Stanza {
                 error_type: "cancel".into(),
                 condition: "conflict".into(),

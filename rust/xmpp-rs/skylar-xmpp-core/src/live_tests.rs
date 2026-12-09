@@ -550,7 +550,9 @@ async fn live_group_chat() {
     let mut alice_cfg = config("alice@localhost", Some(format!("muc-{t}")));
     alice_cfg.payload_namespaces = vec!["urn:skylar:test:group".into()];
     let mut alice = connect(alice_cfg.clone()).await;
-    let mut bob = connect(config("bob@localhost", Some(format!("muc-{t}")))).await;
+    let mut bob_cfg = config("bob@localhost", Some(format!("muc-{t}")));
+    bob_cfg.payload_namespaces = vec!["urn:skylar:test:group".into()];
+    let mut bob = connect(bob_cfg).await;
 
     let service = alice.session.muc_service().await.unwrap().expect("a MUC service");
     println!("MUC service: {service}");
@@ -662,7 +664,11 @@ async fn live_group_chat() {
         .send_payload(
             &room,
             &format!("<p xmlns='urn:skylar:test:group'>{t}</p>"),
-            PayloadOptions::default(),
+            // ejabberd archives a message only with a body or a store hint.
+            PayloadOptions {
+                store_hint: crate::payload::StoreHint::Store,
+                ..PayloadOptions::default()
+            },
         )
         .unwrap();
     let p = wait(&mut alice.events, |e| e.kind == XmppEventKind::Payload && e.groupchat).await;

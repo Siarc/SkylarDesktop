@@ -717,7 +717,10 @@ pub(crate) fn handle_presence(state: &mut MucState, p: &Presence) -> Option<Pres
 
     let x = x.unwrap_or_default();
     // Status 110 marks presence about ourselves (XEP-0045 §7.2.3).
-    let self_presence = x.codes.contains(&110);
+    // ejabberd leaves it out of the destroy notice, which every occupant
+    // gets, so our own nick there is ourselves too.
+    let self_presence = x.codes.contains(&110)
+        || (x.destroyed && rs.nick == nick);
     let items: Vec<String> = x.codes.iter().map(u32::to_string).collect();
     let occupant = Occupant {
         nick: nick.clone(),
@@ -814,9 +817,20 @@ pub(crate) fn handle_presence(state: &mut MucState, p: &Presence) -> Option<Pres
 /// subject changes, configuration notices and affiliation changes. `None`
 /// when `m` is none of these (handle it as a message).
 pub(crate) fn handle_room_notice(state: &mut MucState, m: &Message) -> Option<Vec<XmppEvent>> {
+    // An error bounce carries our own stanza back (e.g. a refused
+    // invitation); it is a failure, not a notice.
+    if m.type_ == MessageType::Error {
+        return None;
+    }
     let from = m.from.as_ref()?;
-    // XEP-0249 direct invitation, from a person.
-    if m.type_ != MessageType::Groupchat {
+    // XEP-0249 direct invitation, from a person. ejabberd also adds this
+    // element to the mediated invitations it forwards, so a muc#user
+    // invitation wins (handled below, with the real inviter).
+    let mediated = m
+        .payloads
+        .iter()
+        .any(|p| p.is("x", MUC_USER) && p.get_child("invite", MUC_USER).is_some());
+    if m.type_ != MessageType::Groupchat && !mediated {
         if let Some(x) = m.payloads.iter().find(|p| p.is("x", CONFERENCE)) {
             let room = x.attr("jid").and_then(|j| BareJid::new(j).ok())?;
             let mut e = room_event(XmppEventKind::RoomInvite, &room);
@@ -1088,6 +1102,11 @@ mod tests {
                 "<status code='110'/><destroy jid='new@conference.localhost'><reason>moved</reason></destroy>",
                 "destroyed",
             ),
+            // ejabberd: no status 110 in the destroy notice.
+            (
+                "<destroy jid='new@conference.localhost'><reason>moved</reason></destroy>",
+                "destroyed",
+            ),
         ] {
             let mut s = joining("alice");
             handle_presence(&mut s, &presence(SELF_CREATED)).unwrap();
@@ -1138,6 +1157,31 @@ mod tests {
         );
         let out = handle_presence(&mut s, &p).unwrap();
         assert!(out.events.is_empty());
+    }
+
+    #[test]
+    fn ejabberd_mediated_invite_and_bounces() {
+        let mut s = joining("alice");
+        // ejabberd forwards a mediated invitation with a jabber:x:conference
+        // element too; the inviter must come from muc#user, not the room.
+        let forwarded = message(
+            "<message xmlns='jabber:client' from='team@conference.localhost' to='bob@localhost' id='i9'>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><invite from='alice@localhost/laptop'>\
+                 <reason>come</reason></invite></x>\
+               <x xmlns='jabber:x:conference' jid='team@conference.localhost'/></message>",
+        );
+        let e = &handle_room_notice(&mut s, &forwarded).unwrap()[0];
+        assert_eq!(e.kind, XmppEventKind::RoomInvite);
+        assert_eq!(e.jid.as_deref(), Some("alice@localhost"));
+        assert_eq!(e.namespace.as_deref(), Some(MUC_USER));
+        assert_eq!(e.reason.as_deref(), Some("come"));
+        // A refused invitation bounced back is not an invitation.
+        let bounce = message(
+            "<message xmlns='jabber:client' type='error' from='team@conference.localhost' to='alice@localhost' id='i8'>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><invite to='bob@localhost'/></x>\
+               <error type='cancel'><not-allowed xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error></message>",
+        );
+        assert!(handle_room_notice(&mut s, &bounce).is_none());
     }
 
     #[test]
