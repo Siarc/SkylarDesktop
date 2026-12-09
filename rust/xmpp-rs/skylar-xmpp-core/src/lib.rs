@@ -71,6 +71,8 @@ mod health;
 mod iq;
 #[cfg(test)]
 mod live_tests;
+#[cfg(test)]
+mod live_stress_tests;
 mod mam;
 mod message;
 mod muc;

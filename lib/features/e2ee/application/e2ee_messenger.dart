@@ -125,6 +125,10 @@ class E2eeMessenger {
   /// XEP-0380 name of the encryption.
   static const encryptionName = 'Skylar';
 
+  /// Largest payload the XMPP core sends (`MAX_PAYLOAD_BYTES` in
+  /// skylar-xmpp-core's payload.rs); larger group envelopes are split.
+  static const maxPayloadBytes = 60000;
+
   final XmppPayloadTransport transport;
   final E2eeService service;
   final int maxReplay;
@@ -198,23 +202,46 @@ class E2eeMessenger {
     E2eeContent content, {
     E2eeDelivery delivery = E2eeDelivery.message,
   }) async {
-    final encrypted = await service.encryptForGroup(room, members, content);
-    final stanzaId = transport.sendPayload(
-      to: room,
-      xml: encrypted.xml,
-      storeHint: delivery.storeHint,
-      outbox: delivery.outbox,
-      fallbackBody: delivery.fallbackBody ? EnvelopeXml.fallbackBody : null,
-      encryptionName: encryptionName,
+    // Split over several stanzas when one envelope would pass the stanza
+    // limit (many devices whose sessions are not confirmed yet).
+    final parts = await service.encryptForGroupSplit(
+      room,
+      members,
+      content,
+      maxXmlBytes: maxPayloadBytes,
     );
-    // The room reflects it back to us: nothing in it for this device.
-    _remember('$room\u0002$ownUser\u0000$stanzaId');
-    final left =
-        encrypted.safetyNumberChanged.length + encrypted.unavailable.length;
+    late String stanzaId;
+    for (final part in parts) {
+      stanzaId = transport.sendPayload(
+        to: room,
+        xml: part.xml,
+        storeHint: delivery.storeHint,
+        outbox: delivery.outbox,
+        fallbackBody: delivery.fallbackBody ? EnvelopeXml.fallbackBody : null,
+        encryptionName: encryptionName,
+      );
+      // The room reflects it back to us: nothing in it for this device.
+      _remember('$room\u0002$ownUser\u0000$stanzaId');
+    }
+    final first = parts.first;
+    final left = first.safetyNumberChanged.length + first.unavailable.length;
     if (left > 0) {
       _log('E2EE: left out $left device(s) of $room\'s members');
     }
-    return E2eeSent(stanzaId: stanzaId, message: encrypted);
+    if (parts.length > 1) {
+      _log('E2EE: message to $room split into ${parts.length} stanzas');
+    }
+    // The last stanza stands for the message (acks come in order).
+    return E2eeSent(
+      stanzaId: stanzaId,
+      message: EncryptedMessage(
+        to: room,
+        envelope: parts.last.envelope,
+        recipients: [for (final p in parts) ...p.recipients],
+        safetyNumberChanged: first.safetyNumberChanged,
+        unavailable: first.unavailable,
+      ),
+    );
   }
 
   void dispose() {

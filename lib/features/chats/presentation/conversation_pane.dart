@@ -509,8 +509,21 @@ class _MessageListState extends State<_MessageList> {
           ),
         );
       }
+      if (m.groupEvent != null) {
+        items.add(
+          Padding(
+            key: ValueKey('group-event-${m.id}'),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: _Pill(text: groupEventText(m, widget.senderName(m), l10n)),
+            ),
+          ),
+        );
+        continue;
+      }
       bool joins(Message? other) =>
           other != null &&
+          other.groupEvent == null &&
           other.senderJid == m.senderJid &&
           _sameDay(other.sentAt, m.sentAt) &&
           other.sentAt.difference(m.sentAt).abs() < _groupGap;

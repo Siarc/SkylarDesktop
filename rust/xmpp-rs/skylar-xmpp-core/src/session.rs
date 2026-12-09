@@ -100,6 +100,19 @@ impl XmppSession {
         Ok(())
     }
 
+    /// Tests only: sends a prebuilt message as is (to probe how the server
+    /// treats stanzas our API never builds, e.g. a forged sender claim).
+    #[cfg(test)]
+    pub(crate) fn send_raw_message(&self, message: tokio_xmpp::parsers::message::Message) -> anyhow::Result<String> {
+        let id = new_message_id();
+        self.send(Command::Outgoing {
+            id: id.clone(),
+            message,
+            outbox: false,
+        })?;
+        Ok(id)
+    }
+
     fn send(&self, command: Command) -> anyhow::Result<()> {
         self.tx.send(command).map_err(|_| anyhow!("session is closed"))
     }
@@ -238,6 +251,13 @@ impl XmppSession {
     /// lost.
     pub fn reconnect_now(&self) -> anyhow::Result<()> {
         self.send(Command::ReconnectNow { force: false })
+    }
+
+    /// Tests only: drops the link at once, without the probe
+    /// [`XmppSession::reconnect_now`] makes first.
+    #[cfg(test)]
+    pub(crate) fn force_reconnect(&self) -> anyhow::Result<()> {
+        self.send(Command::ReconnectNow { force: true })
     }
 
     /// Unacked outgoing messages, to persist and hand back to

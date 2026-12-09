@@ -265,6 +265,21 @@ abstract interface class XmppGroupTransport {
   /// Our roster contacts' bare JIDs (invitations from them are accepted
   /// on their own).
   List<RosterItem> roster();
+
+  /// A namespaced payload to a room (as groupchat), e.g. the plain leave
+  /// announcement of the developer sign-in. Same as
+  /// [XmppPayloadTransport.sendPayload].
+  String sendPayload({
+    required String to,
+    required String xml,
+    StoreHint storeHint = StoreHint.none,
+    bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
+  });
+
+  /// Same as [XmppPayloadTransport.registerPayloadNamespace].
+  void registerPayloadNamespace(String ns);
 }
 
 class XmppController extends Notifier<XmppState>

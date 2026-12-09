@@ -929,10 +929,15 @@ pub(crate) fn annotate(state: &MucState, own: &BareJid, e: &mut XmppEvent, live:
         return;
     };
     let rs = state.rooms.get(&room);
-    if e.real_jid.is_none() && live {
-        if let (Some(rs), Some(nick)) = (rs, e.nick.as_deref()) {
-            e.real_jid = rs.occupants.get(nick).and_then(|o| o.real_jid.clone());
-        }
+    if live {
+        // Live, the sender's real JID is what the room told us in their
+        // presence. ejabberd passes a sender's own `<x muc#user><item
+        // jid=…/>` through unchanged, so a claim in the message itself is
+        // never trusted here (a member could pose as another).
+        e.real_jid = match (rs, e.nick.as_deref()) {
+            (Some(rs), Some(nick)) => rs.occupants.get(nick).and_then(|o| o.real_jid.clone()),
+            _ => None,
+        };
     }
     let ours_by_id = rs.is_some_and(|rs| e.origin_id.as_deref().is_some_and(|id| rs.sent_by_us(id)));
     let ours_by_jid = e.real_jid.as_deref() == Some(own.to_string().as_str());
@@ -1282,6 +1287,19 @@ mod tests {
         annotate(&s, &own, &mut e, true);
         assert!(!e.outgoing);
         assert_eq!(e.real_jid.as_deref(), Some("bob@localhost"));
+        // Live, a sender's own claim to be someone else is replaced by what
+        // the room says (bob posing as alice is still bob, not ours).
+        let mut e = event("bob", "b2");
+        e.real_jid = Some("alice@localhost".into());
+        annotate(&s, &own, &mut e, true);
+        assert!(!e.outgoing);
+        assert_eq!(e.real_jid.as_deref(), Some("bob@localhost"));
+        // An unknown nick live has no real JID at all.
+        let mut e = event("mallory", "b3");
+        e.real_jid = Some("alice@localhost".into());
+        annotate(&s, &own, &mut e, true);
+        assert!(!e.outgoing);
+        assert_eq!(e.real_jid, None);
         // History: the archive's real JID decides.
         let mut e = event("alice-old", "x9");
         e.real_jid = Some("alice@localhost".into());

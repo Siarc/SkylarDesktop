@@ -5,466 +5,19 @@
 // direct payloads by bare JID, invitations and bookmarks. Needs a library
 // cargo built in rust/skylar_bridge; skips itself otherwise (see
 // support/rust_e2ee.dart).
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:skylar_desktop/features/chats/data/xmpp_chat_repository.dart';
 import 'package:skylar_desktop/features/chats/domain/models.dart';
 import 'package:skylar_desktop/features/e2ee/application/e2ee_messenger.dart';
-import 'package:skylar_desktop/features/e2ee/application/e2ee_service.dart';
-import 'package:skylar_desktop/features/e2ee/data/e2ee_store.dart';
 import 'package:skylar_desktop/features/e2ee/data/envelope_xml.dart';
 import 'package:skylar_desktop/features/e2ee/domain/e2ee_content.dart';
 import 'package:skylar_desktop/features/xmpp/xmpp_client.dart';
-import 'package:skylar_desktop/features/xmpp/xmpp_controller.dart';
 
+import 'support/group_server.dart';
 import 'support/rust_e2ee.dart';
 
-const muc = 'groups.localhost';
 const alice = 'alice@localhost';
 const bob = 'bob@localhost';
 const carol = 'carol@localhost';
-
-/// One payload stanza a device handed to the server.
-class Sent {
-  Sent(this.from, this.to, this.id, this.xml, this.storeHint);
-
-  final GroupTransport from;
-  final String to;
-  final String id;
-  final String xml;
-  final StoreHint storeHint;
-}
-
-class Room {
-  final affiliations = <String, String>{};
-
-  /// Occupant devices by nick.
-  final occupants = <String, GroupTransport>{};
-  String subject = '';
-}
-
-class GroupServer {
-  final devices = <GroupTransport>[];
-  final rooms = <String, Room>{};
-  final stanzas = <Sent>[];
-  final bookmarks = <String, Map<String, Bookmark>>{};
-
-  void toAccount(String user, XmppEvent e, {GroupTransport? except}) {
-    for (final d in List.of(devices)) {
-      if (d.user == user && !identical(d, except)) d.add(e);
-    }
-  }
-
-  void deliver(Sent s) {
-    final room = rooms[s.to];
-    if (room == null) {
-      final event = XmppEvent(
-        kind: XmppEventKind.payload,
-        jid: '${s.from.user}/${s.from.device}',
-        to: s.to,
-        id: s.id,
-        originId: s.id,
-        text: s.xml,
-        namespace: EnvelopeXml.namespace,
-        resumed: false,
-        available: false,
-      );
-      return toAccount(s.to, event);
-    }
-    final nick = room.occupants.entries
-        .firstWhere((e) => identical(e.value, s.from))
-        .key;
-    for (final d in room.occupants.values.toSet()) {
-      d.add(groupPayload(s.to, nick, s.from.user, s.id, s.xml, d));
-    }
-  }
-
-  /// A groupchat payload as the core reports it to [to].
-  static XmppEvent groupPayload(
-    String room,
-    String nick,
-    String realJid,
-    String id,
-    String xml,
-    GroupTransport to,
-  ) => XmppEvent(
-    kind: XmppEventKind.payload,
-    jid: '$room/$nick',
-    id: id,
-    originId: id,
-    text: xml,
-    namespace: EnvelopeXml.namespace,
-    resumed: false,
-    available: false,
-    groupchat: true,
-    room: room,
-    nick: nick,
-    realJid: realJid,
-    outgoing: realJid == to.user,
-  );
-}
-
-/// One device's connection, with the room service.
-class GroupTransport
-    implements XmppChatTransport, XmppPayloadTransport, XmppGroupTransport {
-  GroupTransport(this.server, this.user, this.device) {
-    server.devices.add(this);
-  }
-
-  final GroupServer server;
-  final String user;
-  final String device;
-  final _events = StreamController<XmppEvent>.broadcast();
-  final plain = <String>[];
-  static int _n = 0;
-
-  void add(XmppEvent e) => _events.add(e);
-
-  @override
-  Stream<XmppEvent> get events => _events.stream;
-
-  @override
-  String sendPayload({
-    required String to,
-    required String xml,
-    StoreHint storeHint = StoreHint.none,
-    bool outbox = true,
-    String? fallbackBody,
-    String? encryptionName,
-  }) {
-    final sent = Sent(this, to, '$device-s${++_n}', xml, storeHint);
-    server.stanzas.add(sent);
-    Timer.run(() => server.deliver(sent));
-    return sent.id;
-  }
-
-  @override
-  void registerPayloadNamespace(String ns) {}
-
-  String _plain(String what) {
-    plain.add(what);
-    return 'plain-${++_n}';
-  }
-
-  @override
-  String sendChatMessage({required String to, required String body}) =>
-      _plain('message $to');
-
-  @override
-  void sendChatState({required String to, required String state}) =>
-      _plain('state $to');
-
-  @override
-  void sendDisplayed({required String to, required String id}) =>
-      _plain('displayed $to');
-
-  @override
-  String sendCorrection({
-    required String to,
-    required String replaces,
-    required String body,
-  }) => _plain('correction $to');
-
-  @override
-  String sendRetraction({required String to, required String target}) =>
-      _plain('retraction $to');
-
-  @override
-  String sendReply({
-    required String to,
-    required String body,
-    required String replyTo,
-    String? replyToJid,
-  }) => _plain('reply $to');
-
-  @override
-  String sendReaction({
-    required String to,
-    required String target,
-    required List<String> emojis,
-  }) => _plain('reaction $to');
-
-  // --- rooms ----------------------------------------------------------------
-
-  @override
-  Future<String?> mucService() async => muc;
-
-  JoinedRoom _joined(String room, String nick, {bool created = false}) =>
-      JoinedRoom(
-        room: room,
-        nick: nick,
-        affiliation: server.rooms[room]!.affiliations[user] ?? 'none',
-        role: 'participant',
-        created: created,
-        subject: server.rooms[room]!.subject,
-        joined: true,
-      );
-
-  @override
-  Future<JoinedRoom> joinRoom(String room, String nick) async {
-    final r = server.rooms[room];
-    if (r == null) throw Exception('item-not-found (cancel)');
-    if (r.affiliations[user] == null) {
-      throw Exception('registration-required (auth)');
-    }
-    // Several devices of one account share a nick.
-    final taken = r.occupants[nick];
-    if (taken != null && taken.user != user) {
-      throw Exception('conflict (cancel)');
-    }
-    // A second device of the same account takes a nick of its own here, so
-    // the fake can route by nick.
-    final key = taken == null ? nick : '$nick/$device';
-    r.occupants[key] = this;
-    for (final d in r.occupants.values.toSet()) {
-      if (identical(d, this)) continue;
-      d.add(
-        XmppEvent(
-          kind: XmppEventKind.occupant,
-          jid: '$room/$key',
-          room: room,
-          nick: key,
-          realJid: user,
-          affiliation: r.affiliations[user],
-          role: 'participant',
-          resumed: false,
-          available: true,
-        ),
-      );
-    }
-    return _joined(room, nick);
-  }
-
-  @override
-  Future<void> leaveRoom(String room) async {
-    server.rooms[room]?.occupants.removeWhere((_, d) => identical(d, this));
-  }
-
-  @override
-  List<JoinedRoom> joinedRooms() => [
-    for (final e in server.rooms.entries)
-      for (final o in e.value.occupants.entries)
-        if (identical(o.value, this)) _joined(e.key, o.key),
-  ];
-
-  @override
-  List<Occupant> roomOccupants(String room) => const [];
-
-  @override
-  Future<JoinedRoom> createRoom(
-    String room,
-    String nick,
-    RoomConfig config,
-  ) async {
-    if (server.rooms.containsKey(room)) throw Exception('conflict (cancel)');
-    server.rooms[room] = Room()..affiliations[user] = 'owner';
-    server.rooms[room]!.occupants[nick] = this;
-    return _joined(room, nick, created: true);
-  }
-
-  @override
-  Future<void> setRoomConfig(String room, RoomConfig config) async {}
-
-  @override
-  Future<void> destroyRoom(String room, {String? reason}) async =>
-      server.rooms.remove(room);
-
-  @override
-  Future<List<RoomMember>> roomMembers(String room) async => [
-    for (final e in server.rooms[room]!.affiliations.entries)
-      RoomMember(jid: e.key, affiliation: e.value),
-  ];
-
-  @override
-  Future<void> setRoomAffiliation(
-    String room,
-    String jid,
-    String affiliation, {
-    String? reason,
-  }) async {
-    final r = server.rooms[room]!;
-    if (affiliation == 'none') {
-      r.affiliations.remove(jid);
-      final gone = r.occupants.entries
-          .where((e) => e.value.user == jid)
-          .toList();
-      for (final e in gone) {
-        r.occupants.remove(e.key);
-        e.value.add(
-          XmppEvent(
-            kind: XmppEventKind.roomLeft,
-            room: room,
-            text: 'affiliation',
-            resumed: false,
-            available: false,
-          ),
-        );
-      }
-      for (final d in r.occupants.values.toSet()) {
-        d.add(
-          XmppEvent(
-            kind: XmppEventKind.roomAffiliation,
-            room: room,
-            realJid: jid,
-            affiliation: 'none',
-            resumed: false,
-            available: false,
-          ),
-        );
-      }
-    } else {
-      r.affiliations[jid] = affiliation;
-    }
-  }
-
-  @override
-  Future<String> setRoomSubject(String room, String subject) async {
-    server.rooms[room]!.subject = subject;
-    return 'subject-${++_n}';
-  }
-
-  @override
-  Future<String> sendDirectInvite(
-    String to,
-    String room, {
-    String? reason,
-  }) async {
-    server.toAccount(
-      to,
-      XmppEvent(
-        kind: XmppEventKind.roomInvite,
-        jid: user,
-        room: room,
-        reason: reason,
-        namespace: 'jabber:x:conference',
-        resumed: false,
-        available: false,
-      ),
-    );
-    return 'invite-${++_n}';
-  }
-
-  @override
-  Future<void> declineRoomInvite(
-    String room,
-    String inviter, {
-    String? reason,
-  }) async {}
-
-  @override
-  Future<List<Bookmark>> bookmarks() async =>
-      (server.bookmarks[user] ?? const {}).values.toList();
-
-  @override
-  Future<void> setBookmark(Bookmark bookmark) async {
-    (server.bookmarks[user] ??= {})[bookmark.jid] = bookmark;
-    server.toAccount(
-      user,
-      XmppEvent(
-        kind: XmppEventKind.bookmark,
-        room: bookmark.jid,
-        text: bookmark.name,
-        nick: bookmark.nick,
-        autojoin: bookmark.autojoin,
-        resumed: false,
-        available: false,
-      ),
-    );
-  }
-
-  @override
-  Future<void> removeBookmark(String room) async {
-    server.bookmarks[user]?.remove(room);
-    server.toAccount(
-      user,
-      XmppEvent(
-        kind: XmppEventKind.bookmarkRemoved,
-        room: room,
-        resumed: false,
-        available: false,
-      ),
-    );
-  }
-
-  @override
-  List<RosterItem> roster() => const [];
-}
-
-class Device {
-  Device._(this.transport, this.service, this.messenger, this.repo, this.log);
-
-  static Future<Device> create(
-    GroupServer server,
-    FakeKeyDirectory dir,
-    String user,
-    String device,
-  ) async {
-    final service = E2eeService(
-      ownUser: user,
-      ownDevice: device,
-      keys: dir,
-      store: MemoryE2eeStore(),
-      deviceListTtl: Duration.zero,
-    );
-    await dir.publish(service);
-    final transport = GroupTransport(server, user, device);
-    final log = <String>[];
-    final messenger = E2eeMessenger(
-      transport: transport,
-      service: service,
-      log: log.add,
-    );
-    final repo = XmppChatRepository(
-      transport: transport,
-      selfJid: user,
-      e2ee: messenger,
-      groups: transport,
-      // Everyone here is everyone's contact: invitations are accepted.
-      isContact: (_) => true,
-      log: log.add,
-    );
-    return Device._(transport, service, messenger, repo, log);
-  }
-
-  final GroupTransport transport;
-  final E2eeService service;
-  final E2eeMessenger messenger;
-  final XmppChatRepository repo;
-  final List<String> log;
-
-  Future<List<Message>> messages(String chatId) =>
-      repo.watchMessages(chatId).first;
-
-  Future<Chat?> chat(String chatId) async {
-    for (final c in await repo.watchChats().first) {
-      if (c.id == chatId) return c;
-    }
-    return null;
-  }
-
-  Future<GroupDetails?> group(String chatId) => repo.watchGroup(chatId).first;
-
-  void dispose() {
-    repo.dispose();
-    messenger.dispose();
-  }
-}
-
-Future<void> until(
-  FutureOr<bool> Function() check, {
-  String reason = 'condition',
-}) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 10));
-  while (!await check()) {
-    if (DateTime.now().isAfter(deadline)) fail('timed out waiting: $reason');
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-}
-
-/// Lets queued timers and decrypts run.
-Future<void> settle() =>
-    Future<void>.delayed(const Duration(milliseconds: 300));
 
 Future<void> main() async {
   final skip = await loadRustOrSkipReason();
@@ -574,10 +127,14 @@ Future<void> main() async {
       await until(
         () async => (await a.messages(room)).first.reactions[carol] != null,
       );
+      await until(
+        () async => (await b.messages(room)).first.reactionCounts.isNotEmpty,
+      );
       expect((await b.messages(room)).first.reactionCounts.single.count, 1);
 
       await a.repo.editMessage(room, id, 'first (edited)');
       await until(() async => (await b.messages(room)).first.edited);
+      await until(() async => (await c.messages(room)).first.edited);
       expect((await c.messages(room)).first.text, 'first (edited)');
 
       // Bob can't edit or delete Alice's message: his client won't, and a
@@ -701,6 +258,10 @@ Future<void> main() async {
         final room = await createGroup();
         await a.repo.removeGroupMember(room, carol);
         await until(() async => (await c.group(room))!.removed);
+        // Her own bookmark removal comes back to her device: the group
+        // stays, read-only.
+        await settle();
+        expect((await c.group(room))?.removed, isTrue);
         expect([
           for (final m in (await a.group(room))!.members) m.jid,
         ], unorderedEquals([alice, bob]));
@@ -739,8 +300,236 @@ Future<void> main() async {
         await b.repo.leaveGroup(room);
         expect(await b.chat(room), isNull);
         await until(() async => await b2.chat(room) == null);
-        expect(server.rooms[room]!.affiliations.containsKey(bob), isFalse);
+        // Bob can't give up his membership himself: Alice's device (owner)
+        // does it when it sees his leave announcement.
+        await until(
+          () async => !server.rooms[room]!.affiliations.containsKey(bob),
+          reason: 'bob removed by the owner',
+        );
+        expect(b.transport.affiliationChanges, isEmpty);
+        expect(a.transport.affiliationChanges, contains('$alice: $bob none'));
       },
     );
+
+    test('many silent members: one message split over stanzas', () async {
+      // Five more members with two devices each: 13 devices besides Alice's
+      // desk, none of which ever replied, so each costs a full handshake
+      // (about 7.8 KB): one envelope would pass the stanza limit.
+      final users = [for (var i = 1; i <= 5; i++) 'u$i@localhost'];
+      for (final u in users) {
+        extra.add(await Device.create(server, dir, u, 'desk'));
+        extra.add(await Device.create(server, dir, u, 'laptop'));
+      }
+      final room = await a.repo.createGroup('Big', [bob, carol, ...users]);
+      final readers = [a2, b, c, ...extra];
+      await until(() async {
+        for (final d in readers) {
+          if ((await d.group(room))?.joined != true) return false;
+        }
+        return true;
+      }, reason: 'everyone in the room');
+      server.stanzas.clear();
+      await a.repo.sendText(room, 'hello everyone');
+      expect(server.stanzas.length, greaterThan(1));
+      for (final s in server.stanzas) {
+        expect(s.xml.length, lessThanOrEqualTo(E2eeMessenger.maxPayloadBytes));
+      }
+      for (final d in readers) {
+        await until(
+          () async => (await d.messages(room)).isNotEmpty,
+          reason: '${d.transport.user}/${d.transport.device} got it',
+        );
+      }
+      await settle();
+      for (final d in readers) {
+        final list = await d.messages(room);
+        expect(list, hasLength(1), reason: 'once at ${d.transport.user}');
+        expect(list.single.text, 'hello everyone');
+        expect(list.single.undecryptable, isFalse);
+      }
+      // Alice's own message: once, acked by its last stanza.
+      await until(
+        () async =>
+            (await a.messages(room)).single.status == MessageStatus.sent,
+        reason: 'the ack',
+      );
+      expect(a.log.where((l) => l.contains('split into')), hasLength(1));
+    });
+
+    test(
+      'four members: everyone gets everyone else\'s messages once',
+      () async {
+        final d = await Device.create(server, dir, 'dave@localhost', 'desk');
+        extra.add(d);
+        final room = await a.repo.createGroup('Four', [
+          bob,
+          carol,
+          'dave@localhost',
+        ]);
+        await until(
+          () async =>
+              (await b.group(room))?.joined == true &&
+              (await c.group(room))?.joined == true &&
+              (await d.group(room))?.joined == true &&
+              (await a2.group(room))?.joined == true,
+          reason: 'everyone in the room',
+        );
+        // Everyone knows everyone (members and occupants).
+        for (final x in [a, b, c, d]) {
+          await until(
+            () async =>
+                (await x.group(room))!.members.length == 4 &&
+                (await x.chat(room))!.memberCount == 4,
+            reason: '${x.transport.user} sees four members',
+          );
+        }
+        final senders = {alice: a, bob: b, carol: c, 'dave@localhost': d};
+        server.stanzas.clear();
+        for (final e in senders.entries) {
+          for (var i = 0; i < 3; i++) {
+            await e.value.repo.sendText(room, '${e.key} #$i');
+          }
+        }
+        // One stanza per message, whatever the number of member devices.
+        expect(server.stanzas, hasLength(12));
+        for (final x in [a, a2, b, c, d]) {
+          await until(
+            () async => (await x.messages(room)).length == 12,
+            reason: '${x.transport.user}/${x.transport.device} has all 12',
+          );
+        }
+        await settle();
+        for (final x in [a, a2, b, c, d]) {
+          final list = await x.messages(room);
+          expect(list, hasLength(12), reason: 'no duplicates');
+          for (final m in list) {
+            // Correct sender, and ours shown as ours.
+            expect(m.text, startsWith('${m.senderJid} #'));
+            expect(m.outgoing, m.senderJid == x.transport.user);
+          }
+          // Per-sender order kept.
+          for (final user in senders.keys) {
+            expect(
+              [
+                for (final m in list)
+                  if (m.senderJid == user) m.text,
+              ],
+              ['$user #0', '$user #1', '$user #2'],
+            );
+          }
+        }
+      },
+    );
+
+    test(
+      'leaving: announcement, a line for everyone, removal, no more copies',
+      () async {
+        final room = await createGroup();
+        await c.repo.sendText(room, 'bye all');
+        await until(() async => (await b.messages(room)).isNotEmpty);
+
+        server.stanzas.clear();
+        await c.repo.leaveGroup(room);
+        expect(await c.chat(room), isNull);
+        // One announcement, encrypted, archived (store hint).
+        final announcement = server.stanzas.single;
+        expect(announcement.to, room);
+        expect(announcement.storeHint, StoreHint.store);
+        expect(announcement.xml, isNot(contains('leave')));
+
+        for (final x in [a, a2, b]) {
+          await until(
+            () async =>
+                (await x.messages(room))
+                    .any((m) => m.groupEvent == GroupEvent.memberLeft),
+            reason: '${x.transport.user} shows that carol left',
+          );
+          final line = (await x.messages(room)).last;
+          expect(line.senderJid, carol);
+          expect(line.text, endsWith('left the group'));
+          // Not unread, and carol gone from the member list.
+          expect([
+            for (final m in (await x.group(room))!.members) m.jid,
+          ], isNot(contains(carol)));
+        }
+        expect((await b.chat(room))!.unreadCount, 1); // just "bye all"
+        // Removed by the owner (Alice), not by herself.
+        await until(
+          () async => !server.rooms[room]!.affiliations.containsKey(carol),
+          reason: 'carol removed',
+        );
+        expect(c.transport.affiliationChanges, isEmpty);
+
+        // Messages after that are not encrypted for Carol's devices.
+        server.stanzas.clear();
+        await b.repo.sendText(room, 'after carol left');
+        await until(
+          () async =>
+              (await a.messages(room)).any((m) => m.text == 'after carol left'),
+        );
+        final s = server.stanzas.single;
+        // Even if the room sent it to her: nothing in it for her device.
+        expect(
+          await c.service
+              .decrypt(envelopeOf(s.xml), from: bob, room: room)
+              .then((_) => 'opened', onError: (Object e) => '$e'),
+          isNot('opened'),
+        );
+      },
+    );
+
+    test('a member who announced leaving gets no copies at once', () async {
+      final room = await createGroup();
+      // Carol's announcement reaches Bob before any owner removes her.
+      await c.messenger.sendToRoom(room, [
+        alice,
+        bob,
+      ], GroupLeaveContent(id: 'bye-1', sentAt: DateTime.now().toUtc()));
+      // She is still in the room: Bob waits for her to go...
+      await settle();
+      expect(
+        (await b.messages(room)).where((m) => m.groupEvent != null),
+        isEmpty,
+      );
+      // ...and when she stays, the announcement is dropped (an old one from
+      // the archive, say, after she came back).
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await c.transport.leaveRoom(room);
+      await settle();
+      expect(
+        (await b.messages(room)).where((m) => m.groupEvent != null),
+        isEmpty,
+      );
+
+      // A fresh announcement while she is out of the room counts at once,
+      // for fan-out too, before any owner acts.
+      await c.messenger.sendToRoom(room, [
+        alice,
+        bob,
+      ], GroupLeaveContent(id: 'bye-2', sentAt: DateTime.now().toUtc()));
+      // (Out of the room, the fake doesn't route her stanza: hand it over.)
+      final s = server.stanzas.last;
+      b.transport.add(
+        GroupServer.groupPayload(
+          room,
+          'carol',
+          carol,
+          s.id,
+          s.xml,
+          b.transport,
+        ),
+      );
+      await until(
+        () async => (await b.messages(room)).any((m) => m.groupEvent != null),
+        reason: 'the line at bob',
+      );
+      server.stanzas.clear();
+      await b.repo.sendText(room, 'without carol');
+      final env = envelopeOf(server.stanzas.single.xml);
+      final opened = await c.service
+          .decrypt(env, from: bob, room: room)
+          .then((_) => true, onError: (Object _) => false);
+      expect(opened, isFalse);
+    });
   });
 }

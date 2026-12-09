@@ -182,6 +182,26 @@ class FakeGroups implements XmppChatTransport, XmppGroupTransport {
 
   @override
   List<RosterItem> roster() => const [];
+
+  final namespaces = <String>[];
+
+  @override
+  void registerPayloadNamespace(String ns) => namespaces.add(ns);
+
+  @override
+  String sendPayload({
+    required String to,
+    required String xml,
+    StoreHint storeHint = StoreHint.none,
+    bool outbox = true,
+    String? fallbackBody,
+    String? encryptionName,
+  }) {
+    final id = _id('payload $to $xml ${storeHint.name}');
+    // The server's ack.
+    Timer.run(() => emit(ev(XmppEventKind.acked, id: id)));
+    return id;
+  }
 }
 
 XmppEvent ev(
@@ -252,6 +272,7 @@ void main() {
       selfJid: me,
       groups: t,
       isContact: contacts.contains,
+      leaveGrace: const Duration(milliseconds: 50),
     );
   });
   tearDown(() => repo.dispose());
@@ -441,6 +462,12 @@ void main() {
     expect(m.status, MessageStatus.failed);
     expect(m.error, contains('no longer in this group'));
     expect(t.calls, ['unbookmark $room']); // nothing sent
+    // The server reports the bookmark's removal to this device too: the
+    // chat stays, read-only.
+    t.emit(ev(XmppEventKind.bookmarkRemoved, room: room));
+    await tick();
+    expect((await repo.watchGroup(room).first)?.removed, isTrue);
+    expect(await chat(room), isNotNull);
   });
 
   test('members follow occupant and affiliation events', () async {
@@ -481,13 +508,16 @@ void main() {
     expect((await chat(room))!.title, 'Renamed');
   });
 
-  test('leaving: bookmark, membership and room, on every device', () async {
+  test('leaving: announcement, bookmark and room, on every device', () async {
+    expect(t.namespaces, [XmppChatRepository.groupNamespace]);
     await joinRoom();
     t.calls.clear();
     await repo.leaveGroup(room);
+    // A member can't give up their own membership: no affiliation change,
+    // an archived announcement instead.
     expect(t.calls, [
+      'payload $room <left xmlns="urn:skylar:group:0"/> store',
       'unbookmark $room',
-      'affiliation $me none',
       'leave $room',
     ]);
     expect(await chat(room), isNull);
@@ -525,5 +555,201 @@ void main() {
     );
     await tick();
     expect(t.calls, ['join g-3@groups.localhost alice']);
+  });
+
+  group('a member leaving', () {
+    XmppEvent occupant(
+      String nick,
+      String real, {
+      required bool available,
+      String inRoom = room,
+    }) => ev(
+      XmppEventKind.occupant,
+      jid: '$inRoom/$nick',
+      room: inRoom,
+      nick: nick,
+      realJid: '$real/desk',
+      affiliation: 'member',
+      available: available,
+    );
+
+    XmppEvent leftPayload(
+      String nick,
+      String? real, {
+      String id = 'l1',
+      bool outgoing = false,
+      int? archivedAt,
+      String xml = '<left xmlns="urn:skylar:group:0"/>',
+      String inRoom = room,
+    }) => XmppEvent(
+      kind: XmppEventKind.payload,
+      jid: '$inRoom/$nick',
+      id: id,
+      originId: id,
+      text: xml,
+      namespace: XmppChatRepository.groupNamespace,
+      room: inRoom,
+      nick: nick,
+      realJid: real,
+      groupchat: true,
+      outgoing: outgoing,
+      timestampMs: archivedAt == null ? null : BigInt.from(archivedAt),
+      resumed: false,
+      available: false,
+    );
+
+    const carol = 'carol@localhost';
+
+    /// We own the room; Carol is a member in it.
+    Future<void> ownRoomWithCarol() async {
+      await repo.createGroup('Team', [carol]);
+      final id = (await repo.watchChats().first).single.id;
+      expect(id, startsWith('g-'));
+    }
+
+    String ownRoom() => t.joined.keys.single;
+
+    test(
+      'live: the line once she is gone, then the owner removes her',
+      () async {
+        await ownRoomWithCarol();
+        final r = ownRoom();
+        t.emit(occupant('carol', carol, available: true, inRoom: r));
+        await tick();
+        t.calls.clear();
+        // She announces, then leaves.
+        t.emit(leftPayload('carol', '$carol/desk', inRoom: r));
+        await tick();
+        expect(await repo.watchMessages(r).first, isEmpty); // still there
+        t.emit(occupant('carol', carol, available: false, inRoom: r));
+        await tick();
+        final line = (await repo.watchMessages(r).first).single;
+        expect(line.groupEvent, GroupEvent.memberLeft);
+        expect(line.senderJid, carol);
+        expect(line.senderName, 'carol');
+        expect(line.text, 'carol left the group');
+        expect((await chat(r))!.unreadCount, 0);
+        expect(t.calls, ['affiliation $carol none']);
+        final g = (await repo.watchGroup(r).first)!;
+        expect([for (final m in g.members) m.jid], [me]);
+        expect((await chat(r))!.memberCount, 1);
+        // The same announcement again (catch-up): no second line.
+        t.emit(leftPayload('carol', carol, archivedAt: 1, inRoom: r));
+        await tick();
+        expect(await repo.watchMessages(r).first, hasLength(1));
+      },
+    );
+
+    test('from the archive while she is away: removed at once', () async {
+      await ownRoomWithCarol();
+      final r = ownRoom();
+      t.calls.clear();
+      t.emit(leftPayload('carol', carol, archivedAt: 1000, inRoom: r));
+      await tick();
+      final line = (await repo.watchMessages(r).first).single;
+      expect(line.sentAt, DateTime.fromMillisecondsSinceEpoch(1000));
+      expect(t.calls, ['affiliation $carol none']);
+    });
+
+    test('an old announcement of someone who came back is dropped', () async {
+      await ownRoomWithCarol();
+      final r = ownRoom();
+      t.emit(occupant('carol', carol, available: true, inRoom: r));
+      await tick();
+      t.calls.clear();
+      t.emit(leftPayload('carol', carol, archivedAt: 1000, inRoom: r));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      t.emit(occupant('carol', carol, available: false, inRoom: r));
+      await tick();
+      expect(await repo.watchMessages(r).first, isEmpty);
+      expect(t.calls, isEmpty);
+    });
+
+    test('only the sender the room reports counts, never a nick', () async {
+      await ownRoomWithCarol();
+      final r = ownRoom();
+      t.calls.clear();
+      // No real JID: dropped. Our own reflection: dropped. Another payload
+      // in the namespace: ignored.
+      t.emit(leftPayload('carol', null, inRoom: r));
+      t.emit(leftPayload('alice', me, outgoing: true, inRoom: r));
+      t.emit(
+        leftPayload(
+          'carol',
+          carol,
+          xml: '<lefty xmlns="urn:skylar:group:0"/>',
+          inRoom: r,
+        ),
+      );
+      await tick();
+      expect(await repo.watchMessages(r).first, isEmpty);
+      expect(t.calls, isEmpty);
+      // Bob posing with nick "carol": it is Bob who left, not Carol.
+      t.emit(leftPayload('carol', bob, id: 'l9', inRoom: r));
+      await tick();
+      expect((await repo.watchMessages(r).first).single.senderJid, bob);
+      // Bob isn't a member: nothing to remove; Carol stays.
+      expect(t.calls, isEmpty);
+      expect(t.affiliations[r]![carol], 'member');
+    });
+
+    test('a member sees the line but removes nobody', () async {
+      await joinRoom(); // bob owns it, we are a member
+      t.emit(occupant('carol', carol, available: true));
+      t.affiliations[room]![carol] = 'member';
+      await tick();
+      t.calls.clear();
+      t.emit(leftPayload('carol', carol));
+      t.emit(occupant('carol', carol, available: false));
+      await tick();
+      expect((await messages()).single.groupEvent, GroupEvent.memberLeft);
+      expect(t.calls, isEmpty);
+      // Added again by the owner: listed again.
+      t.emit(
+        ev(
+          XmppEventKind.roomAffiliation,
+          room: room,
+          realJid: carol,
+          affiliation: 'none',
+        ),
+      );
+      t.emit(
+        ev(
+          XmppEventKind.roomAffiliation,
+          room: room,
+          realJid: carol,
+          affiliation: 'member',
+        ),
+      );
+      await tick();
+      expect([
+        for (final m in (await repo.watchGroup(room).first)!.members) m.jid,
+      ], contains(carol));
+    });
+
+    test('the last owner makes another member owner first', () async {
+      await repo.createGroup('Team', [carol, bob]);
+      final r = ownRoom();
+      t.affiliations[r]![bob] = 'admin';
+      t.calls.clear();
+      await repo.leaveGroup(r);
+      expect(t.calls, [
+        'affiliation $bob owner',
+        'payload $r <left xmlns="urn:skylar:group:0"/> store',
+        'unbookmark $r',
+        'leave $r',
+      ]);
+      // We stay owner (XEP-0045 keeps an owner's affiliation).
+      expect(t.affiliations[r]![me], 'owner');
+    });
+
+    test('an owner with another owner just leaves', () async {
+      await repo.createGroup('Team', [carol]);
+      final r = ownRoom();
+      t.affiliations[r]![bob] = 'owner';
+      t.calls.clear();
+      await repo.leaveGroup(r);
+      expect(t.calls.first, startsWith('payload $r'));
+    });
   });
 }

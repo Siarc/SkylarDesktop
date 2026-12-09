@@ -396,6 +396,14 @@
   "groupRoleOwner": "Owner",
   "groupRoleAdmin": "Admin",
   "groupRemovedNote": "You are no longer in this group.",
+  "groupMemberLeft": "{name} left the group",
+  "@groupMemberLeft": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupConnecting": "Connecting to the group…",
   "groupInviteFrom": "{name} invited you to a group",
   "@groupInviteFrom": {

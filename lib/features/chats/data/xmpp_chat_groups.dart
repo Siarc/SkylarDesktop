@@ -32,6 +32,14 @@ class _Group {
   /// Occupants now in the room: nick → real bare JID.
   final Map<String, String> nicks = {};
 
+  /// Members who announced they are leaving: no longer encrypted to or
+  /// listed, until they join the room again or we add them again.
+  final Set<String> left = {};
+
+  /// Leave announcements from someone still in the room, waiting for them
+  /// to go, by bare JID.
+  final Map<String, _PendingLeave> pendingLeaves = {};
+
   /// A display name for [jid]: their nick in the room, if known.
   String? nickOf(String jid) {
     for (final e in nicks.entries) {
@@ -39,6 +47,16 @@ class _Group {
     }
     return null;
   }
+}
+
+/// A leave announcement waiting for its sender to leave the room.
+class _PendingLeave {
+  _PendingLeave(this.id, this.sentAt, this.nick, this.timer);
+
+  final String id;
+  final DateTime sentAt;
+  final String? nick;
+  final Timer timer;
 }
 
 /// Group chats in [XmppChatRepository] (phase 3f).
@@ -59,6 +77,17 @@ class _Group {
 /// receipts or read markers in groups; typing, edits, deletions, reactions
 /// and replies work as in direct chats (only the sender may edit or
 /// delete). The developer sign-in sends plain groupchat messages.
+///
+/// Leaving: XEP-0045 does not let a member give up their own membership
+/// (ejabberd: "not-allowed"), so the leaver first sends a leave
+/// announcement into the room (encrypted: a `group_leave` envelope; plain:
+/// `<left xmlns="urn:skylar:group:0"/>`), archived by the room, then
+/// leaves. Every member stops encrypting to them and shows "X left the
+/// group"; an owner's or admin's device that sees it (live or in the
+/// room's archive) sets the leaver's affiliation to none. The leaver is
+/// always the sender the room reports (real JID), never a nick or anything
+/// in the payload. An owner who leaves stays owner; the last owner first
+/// makes another member owner (docs/E2EE_ENVELOPE.md, section 8b).
 extension _Groups on XmppChatRepository {
   /// Shown when a group has no name yet.
   static const unnamed = 'Group';
@@ -68,7 +97,11 @@ extension _Groups on XmppChatRepository {
   _Group _group(String room) => _groups.putIfAbsent(room, () => _Group(room));
 
   int _memberCount(_Group g) =>
-      ({...g.members.keys, ...g.nicks.values}..remove(selfJid)).length + 1;
+      ({...g.members.keys, ...g.nicks.values}
+            ..remove(selfJid)
+            ..removeAll(g.left))
+          .length +
+      1;
 
   /// Creates or updates the chat of [room] (title, member count).
   void _ensureGroupChat(String room) {
@@ -95,9 +128,13 @@ extension _Groups on XmppChatRepository {
   }
 
   /// Who an encrypted group message goes to: every member and everyone in
-  /// the room, by real bare JID, without ourselves.
+  /// the room, by real bare JID, without ourselves and those who announced
+  /// they are leaving.
   List<String> _recipientsOf(_Group g) =>
-      ({...g.members.keys, ...g.nicks.values}..remove(selfJid)).toList()
+      ({...g.members.keys, ...g.nicks.values}
+            ..remove(selfJid)
+            ..removeAll(g.left))
+          .toList()
         ..sort();
 
   /// Why nothing can be sent to group [chatId] now, or null.
@@ -126,12 +163,13 @@ extension _Groups on XmppChatRepository {
               isSelf: true,
             ),
           for (final e in g.members.entries)
-            GroupMember(
-              jid: e.key,
-              name: nameOf(e.key),
-              role: e.value,
-              online: online.contains(e.key),
-            ),
+            if (!g.left.contains(e.key))
+              GroupMember(
+                jid: e.key,
+                name: nameOf(e.key),
+                role: e.value,
+                online: online.contains(e.key),
+              ),
         ]..sort((a, b) {
           final byRole = a.role.index.compareTo(b.role.index);
           return byRole != 0 ? byRole : a.name.compareTo(b.name);
@@ -326,6 +364,7 @@ extension _Groups on XmppChatRepository {
       try {
         await t.setRoomAffiliation(room, jid, 'member');
         g.members[jid] ??= GroupRole.member;
+        g.left.remove(jid);
         await t.sendDirectInvite(jid, room, reason: g.name);
       } catch (e) {
         _log('Could not add $jid to $room: $e');
@@ -371,26 +410,24 @@ extension _Groups on XmppChatRepository {
     await _bookmark(room);
   }
 
-  /// Leaves [room]: out of the room, the bookmark removed (so our other
-  /// devices leave too), membership given up and the chat removed.
+  /// Leaves [room]: a leave announcement into the room (so an owner or
+  /// admin removes our membership and members stop encrypting to us), the
+  /// bookmark removed (so our other devices leave too), out of the room
+  /// and the chat removed. A member can't give up their own membership
+  /// (XEP-0045), hence the announcement. An owner stays owner; the last
+  /// owner first makes another member owner.
   Future<void> _leave(String room) async {
     final t = groups;
     final g = _groups[room];
     if (t != null && g != null) {
+      if (g.joined && !g.removed) {
+        if (g.myRole == GroupRole.owner) await _handOver(room);
+        await _announceLeave(room);
+      }
       try {
         await t.removeBookmark(room);
       } catch (e) {
         _log('Bookmark of $room not removed: $e');
-      }
-      // An owner stays owner (someone must be able to manage the room);
-      // others give up their membership, so they get no invitations or
-      // messages any more.
-      if (g.joined && g.myRole != GroupRole.owner && !g.removed) {
-        try {
-          await t.setRoomAffiliation(room, selfJid, 'none');
-        } catch (e) {
-          _log('Membership of $room not given up: $e');
-        }
       }
       try {
         await t.leaveRoom(room);
@@ -401,7 +438,194 @@ extension _Groups on XmppChatRepository {
     _dropGroup(room);
   }
 
+  /// Sends the leave announcement and waits (briefly) for the server's ack,
+  /// so it is in the room before we leave. Failures are logged: leaving
+  /// goes ahead.
+  Future<void> _announceLeave(String room) async {
+    final acked = <String>{};
+    String? want;
+    final done = Completer<void>();
+    final sub = transport.events.listen((e) {
+      if (e.kind != XmppEventKind.acked || e.id == null) return;
+      acked.add(e.id!);
+      if (e.id == want && !done.isCompleted) done.complete();
+    });
+    try {
+      if (encrypted) {
+        final sent = await _seal(
+          room,
+          GroupLeaveContent(id: _newId(), sentAt: _now().toUtc()),
+          E2eeDelivery.message,
+        );
+        want = sent.stanzaId;
+      } else {
+        want = _transport().sendPayload(
+          to: room,
+          xml: '<left xmlns="${XmppChatRepository.groupNamespace}"/>',
+          // Archived by the room, so admins who are offline see it later.
+          storeHint: StoreHint.store,
+        );
+      }
+      if (acked.contains(want) && !done.isCompleted) done.complete();
+      await done.future.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () =>
+            _log('Leave announcement to $room not acknowledged yet'),
+      );
+    } catch (e) {
+      _log('Leave announcement to $room not sent: $e');
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  /// We are an owner about to leave: when no other owner is left, makes
+  /// another member owner (an admin first, then by JID), so someone in the
+  /// group can still manage it. Alone in the group, the room just stays.
+  Future<void> _handOver(String room) async {
+    final t = _transport();
+    final g = _groups[room];
+    try {
+      final list = await t.roomMembers(room);
+      String bare(RoomMember m) => XmppChatRepository._bare(m.jid);
+      if (list.any((m) => m.affiliation == 'owner' && bare(m) != selfJid)) {
+        return;
+      }
+      int rank(RoomMember m) => m.affiliation == 'admin' ? 0 : 1;
+      final next =
+          list
+              .where(
+                (m) =>
+                    bare(m) != selfJid &&
+                    !(g?.left.contains(bare(m)) ?? false) &&
+                    (m.affiliation == 'admin' || m.affiliation == 'member'),
+              )
+              .toList()
+            ..sort((a, b) {
+              final byRole = rank(a).compareTo(rank(b));
+              return byRole != 0 ? byRole : bare(a).compareTo(bare(b));
+            });
+      if (next.isEmpty) return;
+      final heir = bare(next.first);
+      await t.setRoomAffiliation(
+        room,
+        heir,
+        'owner',
+        reason: 'The last owner left',
+      );
+      _log('Made $heir owner of $room');
+    } catch (e) {
+      _log('No new owner for $room: $e');
+    }
+  }
+
+  /// A leave announcement from [jid] (the sender the room reported) in
+  /// [room]. Someone still in the room is waited for: live, they leave
+  /// right after announcing; an old announcement from the archive whose
+  /// sender came back since is dropped when they don't go.
+  void _onMemberLeft(
+    String room,
+    String jid, {
+    required String id,
+    required DateTime sentAt,
+  }) {
+    final g = _groups[room];
+    if (g == null || jid == selfJid) return;
+    if (g.nicks.containsValue(jid)) {
+      g.pendingLeaves.remove(jid)?.timer.cancel();
+      g.pendingLeaves[jid] = _PendingLeave(
+        id,
+        sentAt,
+        g.nickOf(jid),
+        Timer(leaveGrace, () => g.pendingLeaves.remove(jid)),
+      );
+      return;
+    }
+    _memberLeft(g, jid, id: id, sentAt: sentAt);
+  }
+
+  void _memberLeft(
+    _Group g,
+    String jid, {
+    required String id,
+    required DateTime sentAt,
+    String? nick,
+  }) {
+    final room = g.room;
+    g.left.add(jid);
+    final lineId = 'left-$id';
+    if (!(_messages[room]?.any((m) => m.id == lineId) ?? false)) {
+      _ensureGroupChat(room);
+      final name = nick ?? XmppChatRepository.displayName(jid);
+      _append(
+        Message(
+          id: lineId,
+          chatId: room,
+          senderJid: jid,
+          senderName: nick,
+          text: '$name left the group',
+          sentAt: sentAt,
+          outgoing: false,
+          groupEvent: GroupEvent.memberLeft,
+        ),
+      );
+    }
+    _groupChanged(room);
+    if (g.joined && !g.removed && (g.myRole?.canManage ?? false)) {
+      unawaited(_removeLeaver(room, jid));
+    }
+  }
+
+  /// We manage [room]: takes away the membership of [jid], who announced
+  /// leaving. Only members, and admins when we are an owner (an owner
+  /// stays owner); the server's member list decides, not ours.
+  Future<void> _removeLeaver(String room, String jid) async {
+    final t = groups;
+    if (t == null) return;
+    try {
+      String? affiliation;
+      for (final m in await t.roomMembers(room)) {
+        if (XmppChatRepository._bare(m.jid) == jid) {
+          affiliation = m.affiliation;
+        }
+      }
+      final mine = _groups[room]?.myRole;
+      if (affiliation != 'member' &&
+          !(affiliation == 'admin' && mine == GroupRole.owner)) {
+        return;
+      }
+      await t.setRoomAffiliation(room, jid, 'none', reason: 'Left the group');
+      _log('Removed $jid from $room (left)');
+      final g = _groups[room];
+      if (g == null) return;
+      g.members.remove(jid);
+      _groupChanged(room);
+    } catch (e) {
+      _log('Could not remove $jid from $room after leaving: $e');
+    }
+  }
+
+  /// A Skylar group payload (developer sign-in): the leave announcement.
+  /// The leaver is the sender the room reports, never a nick.
+  void _onGroupPayload(XmppEvent e) {
+    final room = e.room == null ? null : XmppChatRepository._bare(e.room!);
+    final real = e.realJid == null
+        ? null
+        : XmppChatRepository._bare(e.realJid!);
+    if (room == null || real == null || e.outgoing || real == selfJid) return;
+    if (!RegExp(r'^<left[\s/>]').hasMatch((e.text ?? '').trimLeft())) return;
+    _onMemberLeft(
+      room,
+      real,
+      id: e.originId ?? e.stanzaId ?? e.id ?? _newId(),
+      sentAt: _sentAt(e),
+    );
+  }
+
   void _dropGroup(String room) {
+    for (final p in _groups[room]?.pendingLeaves.values ?? <_PendingLeave>[]) {
+      p.timer.cancel();
+    }
     _groups.remove(room);
     _chats.remove(room);
     _messages.remove(room);
@@ -485,9 +709,24 @@ extension _Groups on XmppChatRepository {
         final self = e.items.contains('110') || real == selfJid;
         final role = GroupRole.fromAffiliation(e.affiliation);
         if (e.available) {
-          if (real != null) g.nicks[nick] = real;
+          if (real != null) {
+            g.nicks[nick] = real;
+            g.left.remove(real); // back in the group
+          }
         } else {
           g.nicks.remove(nick);
+          // Gone after announcing it: they left.
+          final pending = real == null ? null : g.pendingLeaves[real];
+          if (pending != null && !g.nicks.containsValue(real)) {
+            g.pendingLeaves.remove(real)!.timer.cancel();
+            _memberLeft(
+              g,
+              real!,
+              id: pending.id,
+              sentAt: pending.sentAt,
+              nick: pending.nick,
+            );
+          }
         }
         if (e.items.contains('303') && e.text != null && real != null) {
           g.nicks[e.text!] = real; // nick change: the new nick follows
@@ -514,6 +753,8 @@ extension _Groups on XmppChatRepository {
         } else if (role == null) {
           g.members.remove(real);
         } else {
+          // Added again after leaving.
+          if (!g.members.containsKey(real)) g.left.remove(real);
           g.members[real] = role;
         }
         _groupChanged(room);
@@ -549,9 +790,11 @@ extension _Groups on XmppChatRepository {
         _groupChanged(room);
         if (e.autojoin && !g.joined) unawaited(_join(room));
       case XmppEventKind.bookmarkRemoved:
-        // Another of our devices left the group: leave here too.
+        // Another of our devices left the group: leave here too. Not when
+        // we were removed: we drop the bookmark ourselves then, and the
+        // server tells this device too; the chat stays, read-only.
         final g = _groups[room];
-        if (g == null) return;
+        if (g == null || g.removed) return;
         unawaited(
           groups?.leaveRoom(room).catchError((Object _) {}) ??
               Future<void>.value(),
