@@ -790,9 +790,11 @@ extension _Groups on XmppChatRepository {
         _groupChanged(room);
         if (e.autojoin && !g.joined) unawaited(_join(room));
       case XmppEventKind.bookmarkRemoved:
-        // Another of our devices left the group: leave here too.
+        // Another of our devices left the group: leave here too. Not when
+        // we were removed: we drop the bookmark ourselves then, and the
+        // server tells this device too; the chat stays, read-only.
         final g = _groups[room];
-        if (g == null) return;
+        if (g == null || g.removed) return;
         unawaited(
           groups?.leaveRoom(room).catchError((Object _) {}) ??
               Future<void>.value(),

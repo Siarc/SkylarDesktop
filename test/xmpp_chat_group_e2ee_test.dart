@@ -258,6 +258,10 @@ Future<void> main() async {
         final room = await createGroup();
         await a.repo.removeGroupMember(room, carol);
         await until(() async => (await c.group(room))!.removed);
+        // Her own bookmark removal comes back to her device: the group
+        // stays, read-only.
+        await settle();
+        expect((await c.group(room))?.removed, isTrue);
         expect([
           for (final m in (await a.group(room))!.members) m.jid,
         ], unorderedEquals([alice, bob]));

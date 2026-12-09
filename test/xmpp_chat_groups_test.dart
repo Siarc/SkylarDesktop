@@ -462,6 +462,12 @@ void main() {
     expect(m.status, MessageStatus.failed);
     expect(m.error, contains('no longer in this group'));
     expect(t.calls, ['unbookmark $room']); // nothing sent
+    // The server reports the bookmark's removal to this device too: the
+    // chat stays, read-only.
+    t.emit(ev(XmppEventKind.bookmarkRemoved, room: room));
+    await tick();
+    expect((await repo.watchGroup(room).first)?.removed, isTrue);
+    expect(await chat(room), isNotNull);
   });
 
   test('members follow occupant and affiliation events', () async {
