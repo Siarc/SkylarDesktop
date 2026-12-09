@@ -31,6 +31,7 @@ use crate::mam::{self, MamPage};
 use crate::message::{
     call_signal, chat_message, displayed_marker, handle_message, outgoing_chat, Context, Dedup, Source,
 };
+use crate::muc::{self, JoinResult, MucState};
 use crate::outbox::{Outbox, OutboxEntry};
 use crate::payload::{payload_message, PayloadOptions, PayloadRegistry};
 use crate::presence::{handle_presence, own_presence, OwnPresence, PresenceShow};
@@ -84,6 +85,18 @@ pub(crate) enum Command {
     RegisterPayload(String),
     UnregisterPayload(String),
     RestoreOutbox(Vec<OutboxEntry>),
+    /// Join a room (or rejoin after a failed attempt); `reply` gets the
+    /// outcome once our self-presence or an error arrives.
+    Join {
+        room: BareJid,
+        nick: String,
+        password: Option<String>,
+        reply: Option<oneshot::Sender<JoinResult>>,
+    },
+    /// Leave a room; it is not rejoined.
+    Leave { room: BareJid },
+    /// Change our nick in a room.
+    ChangeNick { room: BareJid, nick: String },
     /// `force` cuts the link without probing it first (tests).
     ReconnectNow { force: bool },
     /// Swap the secret used for later reconnects (tests: a password changed
@@ -99,6 +112,8 @@ pub(crate) struct Shared {
     pub outbox: Mutex<Vec<OutboxEntry>>,
     /// The roster, kept by `roster::RosterFeature`.
     pub roster: Mutex<RosterState>,
+    /// The rooms we are in or joining (`muc.rs`).
+    pub rooms: Mutex<MucState>,
 }
 
 /// The secret a session signs in with.
@@ -226,6 +241,8 @@ struct Worker {
     /// Last avatar hash seen per bare JID (XEP-0153).
     avatars: HashMap<String, String>,
     mam: HashMap<String, MamCollector>,
+    /// Joins waiting for our self-presence, with their deadline.
+    joins: HashMap<BareJid, Vec<(oneshot::Sender<JoinResult>, Instant)>>,
     /// When the link was last probed because acks or replies lagged.
     lag_probe_at: Option<Instant>,
 }
@@ -340,10 +357,24 @@ impl Worker {
         }
     }
 
-    /// Incoming message: an archive result, a carbon copy, or a live one.
+    /// Incoming message: an archive result, a carbon copy, a bookmark
+    /// notification, a room notice or invitation, or a live one.
     async fn message(&mut self, m: Message) {
         if let Some(archived) = mam::unwrap_result(&m) {
             self.archived(&m, archived);
+            return;
+        }
+        if let Some(events) = crate::bookmarks::handle_notification(&m, &self.own.bare) {
+            for event in events {
+                self.emit(event);
+            }
+            return;
+        }
+        let notice = muc::handle_room_notice(&mut muc::lock(&self.shared), &m);
+        if let Some(events) = notice {
+            for event in events {
+                self.emit(event);
+            }
             return;
         }
         let own = self.own.bare.clone();
@@ -363,9 +394,115 @@ impl Worker {
             if let Some(reply) = reply {
                 self.send_untracked(reply.into()).await;
             }
-            if let Some(event) = event {
+            if let Some(mut event) = event {
+                if event.groupchat {
+                    muc::annotate(&muc::lock(&self.shared), &own, &mut event, true);
+                    // Our own typing, reflected by the room, is not news.
+                    if event.outgoing && event.kind == XmppEventKind::ChatState {
+                        continue;
+                    }
+                }
                 self.emit(event);
             }
+        }
+    }
+
+    /// A message to the bare JID of a room we know goes as `groupchat`; we
+    /// remember its id to recognise the room's reflection.
+    fn route(&self, message: &mut Message) {
+        let Some(to) = message.to.as_ref() else { return };
+        let mut state = muc::lock(&self.shared);
+        if !state.is_room(to) {
+            return;
+        }
+        let room = to.to_bare();
+        muc::to_groupchat(message);
+        if let (Some(id), Some(rs)) = (muc::outgoing_origin_id(message), state.rooms.get_mut(&room)) {
+            rs.remember_sent(&id);
+        }
+    }
+
+    /// Sends join presence for `room` if online (otherwise the rejoin after
+    /// the next fresh session sends it).
+    async fn join(
+        &mut self,
+        room: BareJid,
+        nick: String,
+        password: Option<String>,
+        reply: Option<oneshot::Sender<JoinResult>>,
+    ) {
+        let presence = match muc::join_presence(&room, &nick, password.as_deref()) {
+            Ok(p) => p,
+            Err(e) => {
+                if let Some(reply) = reply {
+                    let _ = reply.send(Err(IqError::Invalid(e)));
+                }
+                return;
+            }
+        };
+        let already = {
+            let mut state = muc::lock(&self.shared);
+            let rs = state.rooms.entry(room.clone()).or_default();
+            rs.leaving = false;
+            if rs.joined && rs.nick == nick {
+                Some(rs.info(&room))
+            } else {
+                rs.nick = nick;
+                rs.password = password;
+                rs.joined = false;
+                None
+            }
+        };
+        if let Some(mut info) = already {
+            info.created = false;
+            if let Some(reply) = reply {
+                let _ = reply.send(Ok(info));
+            }
+            return;
+        }
+        if let Some(reply) = reply {
+            let deadline = Instant::now() + self.iq_timeout;
+            self.joins.entry(room.clone()).or_default().push((reply, deadline));
+        }
+        if self.online {
+            self.send_untracked(presence.into()).await;
+        }
+    }
+
+    async fn leave(&mut self, room: BareJid) {
+        let nick = {
+            let mut state = muc::lock(&self.shared);
+            let Some(rs) = state.rooms.get_mut(&room) else { return };
+            if self.online && rs.joined {
+                rs.leaving = true;
+                Some(rs.nick.clone())
+            } else {
+                state.rooms.remove(&room);
+                None
+            }
+        };
+        self.finish_joins(
+            &room,
+            Err(IqError::Stanza {
+                error_type: "cancel".into(),
+                condition: "gone".into(),
+                text: Some("left".into()),
+            }),
+        );
+        match nick {
+            Some(nick) => self.send_untracked(muc::leave_presence(&room, &nick).into()).await,
+            None => {
+                let mut e = XmppEvent::new(XmppEventKind::RoomLeft);
+                e.room = Some(room.to_string());
+                e.text = Some("left".into());
+                self.emit(e);
+            }
+        }
+    }
+
+    fn finish_joins(&mut self, room: &BareJid, result: JoinResult) {
+        for (reply, _) in self.joins.remove(room).unwrap_or_default() {
+            let _ = reply.send(result.clone());
         }
     }
 
@@ -390,7 +527,11 @@ impl Worker {
             stamp_ms: archived.stamp_ms,
         };
         let events = handle_message(archived.message, &ctx, &self.payloads, None);
-        collector.messages.extend(events.into_iter().filter_map(|(_, e)| e));
+        let state = muc::lock(&self.shared);
+        collector.messages.extend(events.into_iter().filter_map(|(_, e)| e).map(|mut e| {
+            muc::annotate(&state, &self.own.bare, &mut e, false);
+            e
+        }));
     }
 
     fn start_iq(
@@ -407,9 +548,14 @@ impl Worker {
     async fn command(&mut self, command: Command) -> Option<Exit> {
         match command {
             Command::Close => return Some(Exit::Closed),
-            Command::Send { id, to, body } => self.send_outboxed(id.clone(), outgoing_chat(id, to, body)).await,
+            Command::Send { id, to, body } => {
+                let mut message = outgoing_chat(id.clone(), to, body);
+                self.route(&mut message);
+                self.send_outboxed(id, message).await
+            }
             Command::Payload { id, to, payload, options } => {
-                let message = payload_message(id.clone(), to, payload, &options);
+                let mut message = payload_message(id.clone(), to, payload, &options);
+                self.route(&mut message);
                 if options.outbox {
                     self.send_outboxed(id, message).await;
                 } else {
@@ -421,8 +567,12 @@ impl Worker {
                 self.send_tracked(id.clone(), call_signal(id, to, payload), false).await
             }
             Command::ChatState { to, state } => {
-                self.send_untracked(chat_message(to).with_payload(state).into()).await
+                let mut message = chat_message(to).with_payload(state);
+                self.route(&mut message);
+                self.send_untracked(message.into()).await
             }
+            // No read markers in groups.
+            Command::Displayed { to, .. } if muc::lock(&self.shared).is_room(&to) => {}
             Command::Displayed { to, id } => self.send_untracked(displayed_marker(to, id).into()).await,
             Command::Iq { to, kind, payload, timeout, reply } => {
                 let (iq, rx) = self.start_iq(to, kind, payload, timeout);
@@ -432,7 +582,8 @@ impl Worker {
                     let _ = reply.send(result);
                 });
             }
-            Command::Outgoing { id, message, outbox } => {
+            Command::Outgoing { id, mut message, outbox } => {
+                self.route(&mut message);
                 if outbox {
                     self.send_outboxed(id, message).await;
                 } else {
@@ -502,6 +653,17 @@ impl Worker {
                     self.outbox_changed();
                     if self.online {
                         self.resend(true).await;
+                    }
+                }
+            }
+            Command::Join { room, nick, password, reply } => self.join(room, nick, password, reply).await,
+            Command::Leave { room } => self.leave(room).await,
+            Command::ChangeNick { room, nick } => {
+                let joined = muc::lock(&self.shared).rooms.get(&room).is_some_and(|r| r.joined);
+                if self.online && joined {
+                    match muc::nick_presence(&room, &nick) {
+                        Ok(p) => self.send_untracked(p.into()).await,
+                        Err(e) => log::warn!("{e}"),
                     }
                 }
             }
@@ -611,8 +773,21 @@ impl Worker {
             }
             Event::Stanza(Stanza::Message(m)) => self.message(m).await,
             Event::Stanza(Stanza::Presence(p)) => {
-                for event in handle_presence(&p, &mut self.avatars) {
-                    self.emit(event);
+                let room = muc::handle_presence(&mut muc::lock(&self.shared), &p);
+                match room {
+                    Some(outcome) => {
+                        if let Some((room, result)) = outcome.join {
+                            self.finish_joins(&room, result);
+                        }
+                        for event in outcome.events {
+                            self.emit(event);
+                        }
+                    }
+                    None => {
+                        for event in handle_presence(&p, &mut self.avatars) {
+                            self.emit(event);
+                        }
+                    }
                 }
             }
         }
@@ -684,6 +859,16 @@ impl Worker {
     async fn tick(&mut self) {
         let now = Instant::now();
         self.iq.expire(now);
+        // Joins without an answer in time. The room stays remembered and is
+        // joined again after the next fresh session.
+        for waiters in self.joins.values_mut() {
+            let (expired, kept): (Vec<_>, Vec<_>) = waiters.drain(..).partition(|(_, d)| *d <= now);
+            *waiters = kept;
+            for (reply, _) in expired {
+                let _ = reply.send(Err(IqError::Timeout));
+            }
+        }
+        self.joins.retain(|_, w| !w.is_empty());
         let oldest = match (self.outbox.oldest_unacked(), self.iq.oldest()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
@@ -716,6 +901,11 @@ impl Worker {
             let _ = tokio::time::timeout(Duration::from_secs(5), stream.close()).await;
         }
         self.iq.fail_all(IqError::Closed);
+        for (_, waiters) in self.joins.drain() {
+            for (reply, _) in waiters {
+                let _ = reply.send(Err(IqError::Closed));
+            }
+        }
     }
 }
 
@@ -799,6 +989,7 @@ pub(crate) async fn run(
         server: ServerFeatures::default(),
         avatars: HashMap::new(),
         mam: HashMap::new(),
+        joins: HashMap::new(),
         lag_probe_at: None,
     };
 
@@ -1131,6 +1322,50 @@ mod tests {
         .unwrap();
         wait_for(&mut events, XmppEventKind::OutboxChanged).await;
         assert_eq!(shared.outbox.lock().unwrap().len(), 2);
+        tx.send(Command::Close).unwrap();
+    }
+
+    #[tokio::test]
+    async fn messages_to_a_known_room_go_as_groupchat() {
+        let mut cfg = config("alice@localhost", "pw");
+        cfg.host = "127.0.0.1".into();
+        cfg.port = 1;
+        let (tx, mut events, shared) = start(cfg);
+        let room = BareJid::new("team@conference.localhost").unwrap();
+        // Offline: the join is remembered and sent after the next sign-in.
+        tx.send(Command::Join {
+            room: room.clone(),
+            nick: "alice".into(),
+            password: None,
+            reply: None,
+        })
+        .unwrap();
+        tx.send(Command::Send {
+            id: "g1".into(),
+            to: Jid::from(room.clone()),
+            body: "hi all".into(),
+        })
+        .unwrap();
+        tx.send(Command::Send {
+            id: "c1".into(),
+            to: Jid::new("bob@localhost").unwrap(),
+            body: "hi bob".into(),
+        })
+        .unwrap();
+        wait_for(&mut events, XmppEventKind::OutboxChanged).await;
+        wait_for(&mut events, XmppEventKind::OutboxChanged).await;
+        let outbox = shared.outbox.lock().unwrap().clone();
+        let group = outbox.iter().find(|e| e.id == "g1").unwrap();
+        assert!(group.stanza.contains("type=\"groupchat\"") || group.stanza.contains("type='groupchat'"), "{}", group.stanza);
+        assert!(!group.stanza.contains("urn:xmpp:receipts"));
+        let chat = outbox.iter().find(|e| e.id == "c1").unwrap();
+        assert!(chat.stanza.contains("chat") && chat.stanza.contains("urn:xmpp:receipts"));
+        assert_eq!(muc::lock(&shared).rooms().len(), 1);
+        // Leaving while offline forgets the room at once.
+        tx.send(Command::Leave { room }).unwrap();
+        let left = wait_for(&mut events, XmppEventKind::RoomLeft).await;
+        assert_eq!(left.text.as_deref(), Some("left"));
+        assert!(muc::lock(&shared).rooms().is_empty());
         tx.send(Command::Close).unwrap();
     }
 

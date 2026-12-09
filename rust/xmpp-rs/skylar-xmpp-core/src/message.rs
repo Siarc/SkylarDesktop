@@ -102,7 +102,12 @@ impl Dedup {
 
     /// True the first time (`from`'s bare JID, `id`) is seen.
     pub(crate) fn first_time(&mut self, from: &Jid, id: &str) -> bool {
-        let key = (from.to_bare().to_string(), id.to_owned());
+        self.first_time_key(from.to_bare().to_string(), id)
+    }
+
+    /// True the first time (`sender`, `id`) is seen.
+    pub(crate) fn first_time_key(&mut self, sender: String, id: &str) -> bool {
+        let key = (sender, id.to_owned());
         if self.seen.contains(&key) {
             return false;
         }
@@ -131,8 +136,8 @@ fn origin_id_of(m: &Message) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The XEP-0359 stanza id our own server assigned (`by` our bare JID);
-/// ids from anyone else could be forged by the sender.
+/// The XEP-0359 stanza id assigned `by` `own` (our bare JID, or the room
+/// for group messages); ids from anyone else could be forged by the sender.
 fn stanza_id_by(m: &Message, own: &BareJid) -> Option<String> {
     m.payloads
         .iter()
@@ -208,9 +213,14 @@ pub(crate) fn handle_message(
         }
         return out;
     }
-    // Only person-to-person messages become chat messages; headlines (server
-    // notices) and group messages are not handled yet.
-    let is_chat = matches!(m.type_, MessageType::Chat | MessageType::Normal);
+    // Person-to-person and group messages become chat messages; headlines
+    // (server notices) do not. Group messages come from `room/nick`; the
+    // room's own messages (no nick) are notices, handled in `muc.rs`.
+    let group = m.type_ == MessageType::Groupchat;
+    if group && from.as_ref().is_none_or(|f| f.resource().is_none()) {
+        return out;
+    }
+    let is_chat = group || matches!(m.type_, MessageType::Chat | MessageType::Normal);
 
     // What every event from this message carries.
     let annotate = {
@@ -221,8 +231,15 @@ pub(crate) fn handle_message(
         };
         let stanza_id = match &ctx.source {
             Source::Archive { id } => Some(id.clone()),
+            // The room stamps group messages with its own archive id.
+            _ if group => from.as_ref().and_then(|f| stanza_id_by(&m, &f.to_bare())),
             _ => stanza_id_by(&m, ctx.own),
         };
+        let room = group.then(|| from.as_ref().map(|f| f.to_bare().to_string())).flatten();
+        let nick = group
+            .then(|| from.as_ref().and_then(|f| f.resource()).map(|r| r.as_str().to_owned()))
+            .flatten();
+        let real_jid = if group { crate::muc::message_real_jid(&m) } else { None };
         let origin = origin_id_of(&m);
         let to = m.to.as_ref().map(|j| j.to_string());
         let stamp = ctx.stamp_ms.or_else(|| delay_ms(&m));
@@ -234,17 +251,25 @@ pub(crate) fn handle_message(
             e.carbon = carbon;
             e.outgoing = outgoing;
             e.timestamp_ms = stamp;
+            if group {
+                e.groupchat = true;
+                e.room = room.clone();
+                e.nick = nick.clone();
+                e.real_jid = real_jid.clone();
+            }
             e
         }
     };
 
+    // Group messages: one sender per nick in the room.
     let mut first_copy = || match (&from, &dedup_id, dedup.as_deref_mut()) {
+        (Some(from), Some(id), Some(dedup)) if group => dedup.first_time_key(from.to_string(), id),
         (Some(from), Some(id), Some(dedup)) => dedup.first_time(from, id),
         _ => true,
     };
 
     if let Some(call) = m.payloads.iter().find(|p| p.is("call", SKYLAR_CALL)) {
-        if is_chat && first_copy() {
+        if is_chat && !group && first_copy() {
             let mut e = XmppEvent::new(XmppEventKind::CallSignal);
             e.jid = from_str;
             e.id = id;
@@ -334,7 +359,8 @@ pub(crate) fn handle_message(
         // A re-sent copy still gets its receipt: the sender may be waiting
         // for it. Copies (carbons, archive) never do: the device that got
         // the original answers.
-        let reply = match (live && receipt_requested, &from, &id) {
+        // No receipts in groups (each member would answer).
+        let reply = match (live && receipt_requested && !group, &from, &id) {
             (true, Some(from), Some(id)) => Some(
                 chat_message(from.clone()).with_payload(Received { id: id.clone() }),
             ),
@@ -529,6 +555,65 @@ mod tests {
     fn fixture(xml: &str) -> Message {
         let el: Element = xml.parse().unwrap();
         Message::try_from(el).unwrap()
+    }
+
+    #[test]
+    fn group_messages_carry_room_nick_and_the_room_stanza_id() {
+        let m = fixture(
+            "<message xmlns='jabber:client' type='groupchat' id='g1' from='team@conference.localhost/bob' to='alice@localhost/desk'>\
+               <body>hi all</body><request xmlns='urn:xmpp:receipts'/>\
+               <origin-id xmlns='urn:xmpp:sid:0' id='g1'/>\
+               <stanza-id xmlns='urn:xmpp:sid:0' by='alice@localhost' id='FORGED'/>\
+               <stanza-id xmlns='urn:xmpp:sid:0' by='team@conference.localhost' id='R1'/></message>",
+        );
+        let out = handle(m.clone());
+        assert!(out[0].0.is_none(), "no receipts in groups");
+        let e = out[0].1.as_ref().unwrap();
+        assert_eq!(e.kind, XmppEventKind::Message);
+        assert!(e.groupchat);
+        assert_eq!(e.room.as_deref(), Some("team@conference.localhost"));
+        assert_eq!(e.nick.as_deref(), Some("bob"));
+        assert_eq!(e.stanza_id.as_deref(), Some("R1"));
+        assert_eq!(e.origin_id.as_deref(), Some("g1"));
+        assert!(e.real_jid.is_none(), "filled from the occupant list by the worker");
+
+        // Same origin id from another nick is another message.
+        let mut dedup = Dedup::default();
+        let registry = PayloadRegistry::default();
+        assert_eq!(events(&live(m.clone(), &registry, &mut dedup)).len(), 1);
+        assert!(events(&live(m, &registry, &mut dedup)).is_empty(), "a repeat");
+        let other = fixture(
+            "<message xmlns='jabber:client' type='groupchat' id='g1' from='team@conference.localhost/carol'><body>me too</body></message>",
+        );
+        assert_eq!(events(&live(other, &registry, &mut dedup)).len(), 1);
+
+        // Room messages without a nick are not chat messages.
+        let notice = fixture(
+            "<message xmlns='jabber:client' type='groupchat' from='team@conference.localhost'><body>This room is not anonymous</body></message>",
+        );
+        assert!(handle(notice).is_empty());
+
+        // An archived group message may carry the sender's real JID.
+        let archived = fixture(
+            "<message xmlns='jabber:client' type='groupchat' id='g2' from='team@conference.localhost/bob'>\
+               <body>old</body><x xmlns='http://jabber.org/protocol/muc#user'><item jid='bob@localhost/phone' affiliation='member' role='participant'/></x></message>",
+        );
+        let e = events(&copy(archived, Source::Archive { id: "R0".into() }, Some(1)))[0].clone();
+        assert_eq!(e.real_jid.as_deref(), Some("bob@localhost"));
+        assert_eq!(e.stanza_id.as_deref(), Some("R0"));
+        assert!(!e.outgoing, "decided by the worker from the room state");
+
+        // An encrypted envelope to the room.
+        let mut registry = PayloadRegistry::default();
+        registry.register("urn:skylar:e2ee").unwrap();
+        let env = fixture(
+            "<message xmlns='jabber:client' type='groupchat' id='g3' from='team@conference.localhost/bob'>\
+               <skylar-enc xmlns='urn:skylar:e2ee'>x</skylar-enc><body>This message is end-to-end encrypted.</body></message>",
+        );
+        let e = events(&live(env, &registry, &mut Dedup::default()));
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].kind, XmppEventKind::Payload);
+        assert!(e[0].groupchat);
     }
 
     #[test]

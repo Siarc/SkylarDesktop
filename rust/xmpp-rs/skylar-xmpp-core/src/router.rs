@@ -301,9 +301,11 @@ pub(crate) fn default_router(shared: std::sync::Arc<crate::worker::Shared>) -> R
     Router::new(vec![
         Box::new(PingFeature),
         Box::new(ChatFeature),
-        Box::new(crate::roster::RosterFeature::new(shared)),
+        Box::new(crate::roster::RosterFeature::new(shared.clone())),
         Box::new(crate::blocking::BlockingFeature),
         Box::new(crate::carbons::CarbonsFeature),
+        Box::new(crate::muc::MucFeature::new(shared.clone())),
+        Box::new(crate::bookmarks::BookmarksFeature),
     ])
 }
 
